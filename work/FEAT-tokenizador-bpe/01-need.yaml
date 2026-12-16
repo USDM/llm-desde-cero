@@ -1,0 +1,54 @@
+# Need — FEAT-tokenizador-bpe
+# needId árbitro: NEC-mxqhzqwo-ljwn08 (creado 2026-12-16)
+# Uriel «ok vamos a ello» 2026-12-16 (Q-corpus = A y da la descripción por buena) → specs/01-need-v1.*
+# Origen: fase 1 de la hoja de ruta (README), clase 1 del temario.
+
+id: FEAT-tokenizador-bpe
+needId: NEC-mxqhzqwo-ljwn08
+title: Tokenizador BPE desde cero
+lifecycle: frozen_v1
+usesAI: false
+
+problem: |
+  Uriel quiere entender cómo un LLM convierte texto en números. Un modelo no lee letras:
+  lee una secuencia de enteros (tokens). Hoy el repo no tiene nada que haga esa conversión,
+  así que ninguna pieza posterior (el Transformer, el entrenamiento) puede recibir texto.
+  Usar un tokenizador ya hecho (tiktoken, Hugging Face) resolvería el hueco técnico pero
+  dejaría sin entender la primera pieza del curso.
+
+user: |
+  Uriel, que aprende revisando el código y preguntando sobre él en el PR. También lo usan
+  las fases siguientes del repo (entrenamiento, inferencia), que dependen de que texto →
+  tokens → texto sea fiable. Si sale mal, responde Uriel (dueño del repo).
+
+scope:
+  in:
+    - Entrenar un vocabulario BPE a nivel de bytes a partir de un corpus de texto
+    - Pre-tokenización con la expresión regular de GPT-2 y token especial <|endoftext|>
+    - Codificar texto a tokens y decodificar tokens a texto
+    - Guardar y cargar el vocabulario y las fusiones entrenadas
+    - Tests y explicación en el PR de cómo funciona cada parte
+  out:
+    - Optimizaciones avanzadas (Rust, paralelismo fino) — solo las necesarias para que entrene en tiempo razonable en esta máquina
+    - Tokenizador en español — se decide en la fase de datos (fase 5)
+    - El modelo y su entrenamiento — fases 2 y 3
+
+expectedOutcome: |
+  Uriel entrena el tokenizador con un comando sobre la validación de TinyStories (~22 MB,
+  vocabulario de 10.000) en minutos, escribe una frase cualquiera
+  (con tildes o emojis), la ve convertida en una lista de números y de vuelta en exactamente
+  la misma frase. Puede explicar con sus palabras por qué una palabra frecuente queda en un
+  solo token y una rara en varios.
+
+assumptions:
+  - El corpus es TinyStories en inglés → si se quiere español desde ya, cambia el corpus y el tamaño de vocabulario
+  - Si se entrena con los 2 GB de TinyStories (fase 3) puede hacer falta paralelizar; no entra aquí
+  - Se escribe en Python puro con la librería estándar (regex aparte) → si es demasiado lento en 4 núcleos, hará falta paralelizar la pre-tokenización
+  - Comparar contra tiktoken solo como referencia en los tests, no como dependencia del código
+
+decisions:
+  - id: Q-corpus
+    title: ¿Con qué corpus y vocabulario damos la pieza por buena?
+    answer: A — validación de TinyStories (~22 MB), vocabulario de 10.000 tokens; el corpus completo queda para la fase 3 (Uriel, 2026-12-16, recomendada)
+
+open_questions: []
