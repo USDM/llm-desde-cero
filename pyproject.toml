@@ -1,0 +1,31 @@
+[project]
+name = "llm"
+version = "0.1.0"
+description = "Un modelo de lenguaje construido desde cero, pieza a pieza, siguiendo el temario tipo CS336."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "torch>=2.5",
+    "einops>=0.8",
+    "numpy>=2.0",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["uv_build>=0.8,<0.13"]
+build-backend = "uv_build"
+
+# Sin GPU en esta máquina: torch en versión CPU (mucho más ligero).
+# Cuando entrenemos en una GPU alquilada, allí se instala la versión CUDA.
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
