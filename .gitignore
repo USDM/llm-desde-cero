@@ -4,3 +4,4 @@ checkpoints/
 runs/
 *.pt
 *.bin
+tokenizers/
