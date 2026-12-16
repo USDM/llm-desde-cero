@@ -2,7 +2,7 @@
 # Base: specs/FEAT-tokenizador-bpe/01-need-v1.* + 02b-module-v1.*
 # Modalidad: automático + ahorro (heredada del Paso 2, 2026-12-16)
 id: FEAT-tokenizador-bpe
-lifecycle: borrador
+lifecycle: frozen_v1  # Uriel «firmo» 2026-12-16
 camino: A
 rigor: 1
 pieces:

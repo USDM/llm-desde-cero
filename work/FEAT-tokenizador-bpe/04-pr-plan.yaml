@@ -1,6 +1,6 @@
 # PR Plan — FEAT-tokenizador-bpe (Paso 4)
 id: FEAT-tokenizador-bpe
-lifecycle: borrador
+lifecycle: frozen_v1  # Uriel «firmo» 2026-12-16
 base: main
 tickets:
   - id: TK-tokenizador-bpe-1
