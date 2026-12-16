@@ -1,0 +1,153 @@
+# Module Spec 2B — FEAT-tokenizador-bpe
+# needId: NEC-mxqhzqwo-ljwn08 · Need v1 (specs/FEAT-tokenizador-bpe/01-need-v1.*)
+# Modalidad: automático + ahorro (Uriel, 2026-12-16) · Camino A (sin IA de producto)
+
+id: FEAT-tokenizador-bpe
+needRef: specs/FEAT-tokenizador-bpe/01-need-v1.yaml
+lifecycle: frozen_v1
+rigor: 1          # repo de aprendizaje, sin producción ni datos personales
+camino: A
+
+# ---------- A.1 Comportamiento observable ----------
+behaviors:
+  - id: BEH-train
+    text: >
+      `uv run python -m llm.tokenizer train --input data/TinyStoriesV2-GPT4-valid.txt
+      --vocab-size 10000 --out tokenizers/tinystories-10k` entrena y escribe vocab.json y
+      merges.txt en la carpeta indicada; muestra progreso (fusiones hechas) y tiempo total.
+  - id: BEH-encode
+    text: >
+      `uv run python -m llm.tokenizer encode --tokenizer tokenizers/tinystories-10k "texto"`
+      imprime los ids y, debajo, cada pieza como texto, para ver dónde cortó.
+  - id: BEH-decode
+    text: "`... decode --tokenizer DIR 15 284 ...` imprime el texto reconstruido."
+  - id: BEH-api
+    text: >
+      Desde Python: train_bpe(input_path, vocab_size, special_tokens) -> (vocab, merges);
+      Tokenizer(vocab, merges, special_tokens) con encode(str)->list[int],
+      decode(list[int])->str, save(dir) y Tokenizer.from_dir(dir).
+  - id: BEH-descarga
+    text: "Un script descarga la validación de TinyStories (22,5 MB) a data/."
+
+rules:
+  - id: R-bytes
+    text: "Ids 0–255 = los 256 bytes; luego los tokens especiales; luego una entrada por fusión, en orden."
+  - id: R-vocab-size
+    text: "vocab_size cuenta todo: 256 bytes + especiales + fusiones."
+  - id: R-pretok
+    text: "Antes de BPE el texto se corta con la expresión regular de GPT-2; las fusiones nunca cruzan esos cortes."
+  - id: R-special
+    text: >
+      Los tokens especiales (por defecto <|endoftext|>) separan el texto antes de pre-tokenizar:
+      nunca se fusionan con nada y al codificar se convierten en su id único. Si hay varios,
+      gana el más largo.
+  - id: R-empate
+    text: "Entre pares igual de frecuentes se fusiona el mayor en orden lexicográfico de bytes (determinista; convención CS336)."
+  - id: R-encode-orden
+    text: "Codificar aplica las fusiones aprendidas por orden de creación (rango), dentro de cada pre-token."
+  - id: R-roundtrip
+    text: "decode(encode(s)) == s para cualquier texto Unicode válido."
+  - id: R-decode-invalido
+    text: "Ids que formen bytes UTF-8 inválidos se decodifican con el carácter de reemplazo (U+FFFD), sin fallar."
+
+errors:
+  - id: ERR-vocab-pequeno
+    text: "vocab_size < 256 + nº de especiales → error claro, código de salida ≠ 0."
+  - id: ERR-fichero
+    text: "Entrada inexistente o no UTF-8 → error claro con la ruta, código ≠ 0."
+  - id: ERR-id-desconocido
+    text: "decode con un id fuera del vocabulario → error claro."
+
+# ---------- A.3 Factibilidad ----------
+feasibility:
+  repo: "Solo esqueleto (src/llm/__init__.py, tests de entorno). Nada que reutilizar ni romper."
+  dependencias_nuevas:
+    - "regex (la regex de GPT-2 usa \\p{L}/\\p{N}, que `re` no soporta)"
+    - "tiktoken solo en el grupo dev, como referencia en tests"
+  datos: "TinyStoriesV2-GPT4-valid.txt en Hugging Face, 22.502.601 bytes, comprobado accesible (2026-12-16)."
+  rendimiento: >
+    Recontar todos los pares en cada fusión (versión ingenua) son ~10⁹ operaciones Python
+    para 10.000 fusiones: demasiado lento. Con conteo incremental (solo se recalculan las
+    palabras que contienen el par fusionado) entra en minutos. Pre-tokenizar 22 MB con un
+    núcleo: decenas de segundos; no hace falta multiproceso.
+
+# ---------- A.4 Diseño ----------
+design:
+  ficheros:
+    - "src/llm/tokenizer/bpe.py — pre-tokenización y entrenamiento (train_bpe), versión incremental + versión ingenua de referencia"
+    - "src/llm/tokenizer/tokenizer.py — clase Tokenizer: encode, decode, save, from_dir"
+    - "src/llm/tokenizer/__main__.py — CLI (train / encode / decode) con argparse"
+    - "scripts/descargar_tinystories.sh — descarga a data/"
+    - "tests/test_tokenizer_*.py"
+  datos_internos:
+    - "Entrenamiento sobre palabras únicas con su frecuencia (Counter de tuplas de bytes), no sobre el texto entero."
+    - "Índice par → palabras que lo contienen, para el conteo incremental."
+    - "Codificación con caché por pre-token (las palabras se repiten muchísimo)."
+  formato_guardado: >
+    Formato GPT-2: vocab.json (pieza→id) y merges.txt (una fusión por línea), con el mapeo
+    byte→carácter visible de GPT-2 (por eso el espacio se ve como «Ġ»). Legible a ojo y
+    compatible con el de GPT-2, lo que permite cargar el vocabulario oficial en los tests.
+  seguridad: "Sin red salvo el script de descarga; sin pickle (no se ejecuta nada al cargar)."
+
+# ---------- A.5 Límites no funcionales ----------
+nfr:
+  - id: NFR-tiempo
+    text: "Entrenar 10.000 sobre la validación de TinyStories en ≤ 5 min en esta máquina (4 núcleos, CPU)."
+    medida: "Tiempo total que imprime el comando train."
+  - id: NFR-memoria
+    text: "Pico de memoria ≤ 4 GB durante el entrenamiento."
+    medida: "/usr/bin/time -v (Maximum resident set size)."
+  - id: NFR-tests
+    text: "uv run pytest completo en ≤ 60 s (sin contar la primera descarga de tiktoken)."
+
+# ---------- A.6 Criterios de aceptación y DONE ----------
+acceptance:
+  - id: AC-ejemplo-mano
+    text: >
+      Dado el corpus de juguete «low×5 lower×2 newest×6 widest×3», cuando se entrena,
+      entonces las primeras fusiones son s+t, e+st, o+w, l+ow (empate resuelto por R-empate).
+  - id: AC-incremental-igual
+    text: "En corpus pequeños, la versión incremental produce exactamente las mismas fusiones que la ingenua."
+  - id: AC-roundtrip
+    text: "Frases con tildes, ñ, emojis, saltos de línea, espacios repetidos, cadena vacía y <|endoftext|> vuelven idénticas."
+  - id: AC-gpt2
+    text: "Con el vocabulario y fusiones oficiales de GPT-2, encode da los mismos ids que tiktoken (se salta si no hay red)."
+  - id: AC-especiales
+    text: "<|endoftext|> codifica a un único id y el texto a ambos lados nunca se fusiona a través de él."
+  - id: AC-guardar-cargar
+    text: "save + from_dir reproduce exactamente los mismos ids."
+  - id: AC-errores
+    text: "ERR-vocab-pequeno, ERR-fichero y ERR-id-desconocido dan mensaje claro y código ≠ 0."
+  - id: AC-tinystories
+    text: >
+      El comando train sobre la validación de TinyStories termina dentro de NFR-tiempo y NFR-memoria;
+      en el resultado « the», « Once», « upon» son un solo token y una palabra rara se parte en varios.
+done:
+  - "Todos los AC con test automático salvo AC-tinystories, que se comprueba a mano y queda anotado en el PR con tiempos."
+  - "uv run pytest en verde."
+  - "PR con sección «Cómo funciona» y enlaces a las líneas clave; Uriel lo revisa y hace merge."
+  - "Fichas en docs/sistema (caso de uso «Tokenizar texto» e infraestructura «Formato del tokenizador»)."
+
+out_of_scope_confirmado:
+  - "encode_iterable / tokenizar los 2 GB en streaming → fase 3"
+  - "Multiproceso en la pre-tokenización → fase 3 si hace falta"
+
+# ---------- A.7 Red-team ----------
+redteam:
+  modo: rápido (rigor 1)
+  hallazgos:
+    - id: RT-1
+      text: "La explicación del chat fusionaba e+s primero; con R-empate es s+t. → El PR lo aclara (cambio de prosa, no de spec)."
+    - id: RT-2
+      text: "Especiales que se contienen entre sí (<|a|> dentro de <|a|><|a|>) → R-special: gana el más largo. Aplicado."
+    - id: RT-3
+      text: "Finales de línea \\r\\n: se tratan como texto normal (bytes); round-trip exacto lo cubre. Sin cambio."
+    - id: RT-4
+      text: "AC-gpt2 depende de red la primera vez → riesgo aceptado: el test se salta sin red, el resto no."
+    - id: RT-5
+      text: "Leer el fichero entero en memoria no escala a 2 GB → riesgo aceptado, fase 3 (fuera de alcance por Need)."
+
+# ---------- A.8 Gate ----------
+gate:
+  estado: firmado  # Uriel «ok firmo» 2026-12-16 (intención, dominio, ingeniería)
+  firmas: [intención, dominio, ingeniería]   # las tres las firma Uriel (único dueño)

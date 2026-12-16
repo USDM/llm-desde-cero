@@ -19,3 +19,9 @@
   - encode_iterable y multiproceso → fase 3.
 - Red-team rápido: 5 hallazgos (2 aplicados, 1 sin cambio, 2 riesgos aceptados).
 - Siguiente: A.8, firma humana.
+
+## 2026-12-16 — Firma y freeze
+
+- Uriel preguntó si seguir con la metodología o pasar al código; recomendado seguir
+  (lo caro ya hecho). Propuesto para próximas: **una FEAT por fase**, no por pieza (pendiente de respuesta).
+- Uriel: «ok firmo y continua» → Module Spec congelada en `specs/FEAT-tokenizador-bpe/02b-module-v1.*`.

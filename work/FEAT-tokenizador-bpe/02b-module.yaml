@@ -4,7 +4,7 @@
 
 id: FEAT-tokenizador-bpe
 needRef: specs/FEAT-tokenizador-bpe/01-need-v1.yaml
-lifecycle: borrador
+lifecycle: frozen_v1
 rigor: 1          # repo de aprendizaje, sin producción ni datos personales
 camino: A
 
@@ -149,5 +149,5 @@ redteam:
 
 # ---------- A.8 Gate ----------
 gate:
-  estado: pendiente_firma_humana
+  estado: firmado  # Uriel «ok firmo» 2026-12-16 (intención, dominio, ingeniería)
   firmas: [intención, dominio, ingeniería]   # las tres las firma Uriel (único dueño)

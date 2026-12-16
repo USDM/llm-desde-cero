@@ -96,4 +96,4 @@ Queda fuera: tokenizar los 2 GB en streaming y repartir el trabajo entre núcleo
 
 ## A.8 — Firma
 
-Pendiente de Uriel: intención, dominio e ingeniería.
+Firmado por Uriel el 2026-12-16 (intención, dominio e ingeniería). Congelada v1.
