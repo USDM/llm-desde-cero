@@ -1,0 +1,24 @@
+schema_version: 1
+tipo: infraestructura
+id: INF-formato-tokenizador
+version: 1
+estado: vigente
+titulo: Formato del tokenizador en disco
+que_es: >
+  Cómo se guarda un tokenizador entrenado: una carpeta con vocab.json (pieza → id) y
+  merges.txt (una fusión por línea, en orden), en el formato de GPT-2.
+sirve_a: [CU-tokenizar-texto, CU-entrenar-tokenizador]
+decisiones:
+  - id: DEC1
+    decision: Formato GPT-2 con el mapeo byte → carácter visible (el espacio se escribe «Ġ»).
+    porque: Legible a ojo y compatible con el vocabulario oficial de GPT-2, que usamos como referencia en los tests.
+  - id: DEC2
+    decision: Nada de pickle.
+    porque: Cargar un tokenizador no debe poder ejecutar código.
+estado_guardado:
+  persistente: []
+  se_pierde_al_reiniciar: []
+limites: []
+codigo: []
+vigilado_por:
+  - comando: uv run pytest tests/test_tokenizer.py

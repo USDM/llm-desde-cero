@@ -1,0 +1,45 @@
+schema_version: 1
+tipo: caso_de_uso
+id: CU-tokenizar-texto
+version: 1
+estado: vigente
+titulo: Tokenizar texto (codificar y decodificar)
+que_hace: >
+  Con un vocabulario y unas fusiones ya entrenados, convierte cualquier texto en una lista
+  de números (encode) y una lista de números de vuelta en texto (decode).
+decide:
+  agente: el código aplica las fusiones; el resultado es determinista
+  persona: elige qué tokenizador cargar y qué texto convertir
+entrada: Tokenizer.encode / Tokenizer.decode y los comandos encode / decode
+reglas:
+  - id: R1
+    regla: decode(encode(texto)) devuelve exactamente el texto original, sea cual sea.
+    porque: El modelo trabaja con números; si la vuelta pierde algo, lo que escriba saldrá corrupto.
+  - id: R2
+    regla: Dentro de cada palabra se aplican las fusiones por su orden de aprendizaje (rango), la de menor rango primero.
+    porque: Es el orden en que se aprendieron; aplicarlas en otro orden daría otros tokens que el modelo nunca vio.
+  - id: R3
+    regla: Los tokens especiales se reconocen antes de cortar en palabras y se convierten en su único id.
+    porque: «<|endoftext|>» tiene que llegar al modelo como una sola marca, no como «<», «|», «end»…
+  - id: R4
+    regla: Si los ids forman bytes que no son UTF-8 válido, decode pone «�» (U+FFFD) en vez de fallar.
+    porque: El modelo puede generar cualquier secuencia; mostrar algo es mejor que romperse.
+  - id: R5
+    regla: Un id que no está en el vocabulario es un error con el id en el mensaje.
+    porque: Indica un tokenizador equivocado; seguir en silencio escondería el fallo.
+  - id: R6
+    regla: Con el vocabulario oficial de GPT-2, encode da los mismos ids que tiktoken.
+    porque: Prueba de que el algoritmo es el de verdad y no uno parecido.
+antes: [Hay un tokenizador cargado (en memoria o desde una carpeta)]
+despues: [Lista de ids, o texto reconstruido]
+contrato:
+  entradas:
+    texto: {tipo: str, obligatorio: true}
+    token_ids: {tipo: lista de enteros, obligatorio: true}
+  devuelve: "encode → list[int]; decode → str"
+  rechazos: ["decode con un id desconocido → ValueError con el id"]
+codigo: []
+vigilado_por:
+  - comando: uv run pytest tests/test_tokenizer.py tests/test_cli.py
+    cubre: [R1, R2, R3, R4, R5, R6]
+divergencias: []
