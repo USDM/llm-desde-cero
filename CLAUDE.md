@@ -9,6 +9,13 @@
   llano, el porqué de cada decisión y a qué clase del temario corresponde, con
   enlaces a las líneas clave. Las dudas de Uriel van como comentarios en línea
   del PR y se contestan ahí mismo.
+- Cada PR incluye un **recorrido** en `docs/recorridos/<ticket>.md` (y su fila en
+  `docs/recorridos/README.md`) con dos partes: (1) **la fábrica**: un ejemplo de entrada
+  pequeño que pasa por cada función, mostrando qué entra, qué función lo transforma y qué
+  sale en cada estación, hasta el producto final. La salida se genera **ejecutando** un
+  script `scripts/fabrica_<pieza>.py` (nunca inventada) que Uriel puede correr con su propio
+  texto; (2) **el código** función por función, con el fragmento y la explicación en llano
+  debajo, y enlace a la línea.
 - El código se comenta para quien aprende: qué hace cada bloque y por qué, con
   las formas de los tensores (`# (batch, seq, d_model)`).
 - Sin GPU local: tests y entrenamientos diminutos en CPU; entrenamientos reales

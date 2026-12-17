@@ -1,0 +1,8 @@
+# Recorridos
+
+Un documento por PR con **la fábrica** (una entrada real pasando por cada función hasta el
+producto final) y **el código explicado** función por función.
+
+| PR | Recorrido |
+|---|---|
+| #7 Entrenamiento BPE | [tk2-entrenamiento.md](tk2-entrenamiento.md) |

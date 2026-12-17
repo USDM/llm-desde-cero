@@ -1,0 +1,66 @@
+schema_version: 1
+tipo: caso_de_uso
+id: CU-entrenar-tokenizador
+version: 1
+estado: vigente
+titulo: Entrenar el tokenizador
+sellada_en: {commit: "ae5561c1", fecha: 2026-12-17}
+que_hace: >
+  A partir de un fichero de texto, aprende qué pares de piezas fusionar (BPE a nivel de
+  bytes) hasta llegar al tamaño de vocabulario pedido, y devuelve el vocabulario y la
+  lista ordenada de fusiones.
+decide:
+  agente: el código cuenta y fusiona; el resultado es determinista
+  persona: elige el texto, el tamaño de vocabulario y los tokens especiales
+entrada: train_bpe(input_path, vocab_size, special_tokens)
+reglas:
+  - id: R1
+    regla: Los ids 0–255 son los 256 bytes; luego los tokens especiales; luego una entrada por fusión, en orden.
+    porque: Con los 256 bytes cualquier texto se puede representar; nunca hay «palabra desconocida».
+  - id: R2
+    regla: vocab_size cuenta todo (bytes + especiales + fusiones).
+    porque: Es el tamaño real de la tabla de embeddings del modelo.
+  - id: R3
+    regla: Antes de contar, el texto se corta con la expresión regular de GPT-2; las fusiones nunca cruzan esos cortes.
+    porque: Evita tokens que mezclan palabra y puntuación («dog.» «dog!» «dog?» serían tokens distintos).
+  - id: R4
+    regla: Los tokens especiales separan el texto y no se cuentan; si uno contiene a otro, gana el más largo.
+    porque: «<|endoftext|>» marca límites de documento; fusionarlo con el texto vecino rompería esa marca.
+  - id: R5
+    regla: Entre pares igual de frecuentes se fusiona el mayor comparando bytes.
+    porque: Resultado determinista y comparable con la convención de CS336.
+  - id: R6
+    regla: La versión incremental da exactamente las mismas fusiones que la de libro.
+    porque: La incremental es solo una optimización; no puede cambiar el resultado.
+medido:
+  tinystories_valid_10k: "19 s y 98 MB de pico (2026-12-17, 4 núcleos, CPU); la versión de libro tardaría ~7 min"
+antes: [Hay un fichero de texto UTF-8 con el corpus]
+despues: [Vocabulario y fusiones en memoria, listos para el Tokenizer (TK-3 los guarda en disco)]
+contrato:
+  entradas:
+    input_path: {tipo: ruta a texto UTF-8, obligatorio: true}
+    vocab_size: {tipo: entero ≥ 256 + nº de especiales, obligatorio: true}
+    special_tokens: {tipo: lista de textos, obligatorio: false}
+  devuelve: "(vocab: id → bytes, merges: lista de pares de bytes en orden)"
+  rechazos:
+    - "vocab_size demasiado pequeño → ValueError que nombra vocab_size"
+    - "fichero inexistente → FileNotFoundError con la ruta"
+    - "fichero no UTF-8 → ValueError con la ruta"
+recorrido:
+  pasos:
+    - {paso: 1, archivo: src/llm/tokenizer/bpe.py, linea: 241, simbolo: "if vocab_size < minimum_vocab_size:", huella: "1be51414107ba5", que_hace: Comprueba que caben los 256 bytes y los especiales., regla: [R2]}
+    - {paso: 2, archivo: src/llm/tokenizer/bpe.py, linea: 220, simbolo: "def read_training_text", huella: "1cef2f1e775bb5", que_hace: Lee el fichero como UTF-8 con errores que nombran la ruta.}
+    - {paso: 3, archivo: src/llm/tokenizer/bpe.py, linea: 62, simbolo: "longest_first = sorted", huella: "07b87c49e9827b", que_hace: Separa los tokens especiales, el más largo primero., regla: [R4]}
+    - {paso: 4, archivo: src/llm/tokenizer/bpe.py, linea: 41, simbolo: "GPT2_PRETOKENIZE_PATTERN = (", huella: "19b5eba05d723b", que_hace: Corta en palabras con la regla de GPT-2., regla: [R3]}
+    - {paso: 5, archivo: src/llm/tokenizer/bpe.py, linea: 81, simbolo: "def count_word_frequencies", huella: "0647c0705621a1", que_hace: Cuenta cada palabra distinta una sola vez con su frecuencia., regla: [R4]}
+    - {paso: 6, archivo: src/llm/tokenizer/bpe.py, linea: 133, simbolo: "return max(pair_counts, key=lambda pair: (pair_counts[pair], pair))", huella: "148e94304c4346", que_hace: Elige el par más frecuente con desempate por bytes., regla: [R5]}
+    - {paso: 7, archivo: src/llm/tokenizer/bpe.py, linea: 187, simbolo: "for word_index in list(words_containing_pair[best_pair]):", huella: "04ba2b0b03cc6e", que_hace: Solo actualiza las palabras que contienen el par fusionado., regla: [R6]}
+    - {paso: 8, archivo: src/llm/tokenizer/bpe.py, linea: 210, simbolo: "def build_vocab", huella: "0f5766d54a8b8e", que_hace: Monta el vocabulario en el orden bytes, especiales, fusiones., regla: [R1]}
+codigo:
+  - {archivo: src/llm/tokenizer/bpe.py, simbolo: "def train_bpe(", huella: "001f6c33d2f8a9", linea: 230}
+  - {archivo: src/llm/tokenizer/bpe.py, simbolo: "def learn_merges(", huella: "0beb6db40c53b7", linea: 157}
+  - {archivo: src/llm/tokenizer/bpe.py, simbolo: "def learn_merges_naive(", huella: "126d0599dac6ae", linea: 136}
+vigilado_por:
+  - comando: uv run pytest tests/test_bpe_entrenamiento.py
+    cubre: [R1, R2, R3, R4, R5, R6]
+divergencias: []
