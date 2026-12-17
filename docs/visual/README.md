@@ -1,11 +1,13 @@
 # Animaciones
 
-Páginas animadas, paso a paso, con los **números reales** del código (las genera un script que
+Páginas animadas. Cada concepto se define con un dibujo antes de usarse, y cada paso es un bloque con
+qué es · por qué · para qué · cómo · entrada · salida. Todo con los **números reales** del código (las genera un script que
 ejecuta el modelo; no hay números escritos a mano).
 
 | Pieza | Página | Cómo regenerarla |
 |---|---|---|
-| Atención y RoPE (PR #20) | [atencion.html](atencion.html) | `uv run python scripts/visual_atencion.py ["tu frase"]` |
+| Atención y RoPE (PR #20) · **una página con scroll por bloques** | [atencion.html](atencion.html) | `uv run python scripts/visual_atencion.py ["tu frase"]` |
+| Atención y RoPE (PR #20) · en diapositivas | [atencion-diapositivas.html](atencion-diapositivas.html) | (el mismo comando genera las dos) |
 
 Para verla: abre el `.html` en el navegador (doble clic), o sírvela con
 `python3 -m http.server 8765` desde esta carpeta y entra en `http://localhost:8765/atencion.html`.

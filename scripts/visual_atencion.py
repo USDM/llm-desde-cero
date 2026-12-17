@@ -1,8 +1,9 @@
-"""Genera docs/visual/atencion.html: la animación de la atención con los números REALES.
+"""Genera docs/visual/atencion.html (una página con scroll por bloques) y
+docs/visual/atencion-diapositivas.html: la atención animada con los números REALES.
 
 Ejecuta las mismas piezas y la misma miniatura que scripts/fabrica_atencion.py --mini
 (semilla 0, «Once upon a time», 4 números en 2 cabezas de 2), guarda todos los tensores
-intermedios en JSON y los inyecta en la plantilla scripts/plantillas/visual_atencion.html.
+intermedios en JSON y los inyecta en las plantillas de scripts/plantillas/.
 
 Uso:
     uv run python scripts/visual_atencion.py ["tu frase"]
@@ -23,8 +24,10 @@ from llm.tokenizer import Tokenizer
 from llm.tokenizer.gpt2_format import piece_to_visible_text
 
 ROOT = Path(__file__).parent.parent
-TEMPLATE = ROOT / "scripts" / "plantillas" / "visual_atencion.html"
-OUTPUT = ROOT / "docs" / "visual" / "atencion.html"
+PAGES = {  # plantilla → página generada
+    ROOT / "scripts" / "plantillas" / "visual_atencion_scroll.html": ROOT / "docs" / "visual" / "atencion.html",
+    ROOT / "scripts" / "plantillas" / "visual_atencion.html": ROOT / "docs" / "visual" / "atencion-diapositivas.html",
+}
 D_MODEL, NUM_HEADS, ROPE_THETA = 4, 2, 10000.0
 
 
@@ -81,7 +84,8 @@ def export(text: str) -> dict:
 
 if __name__ == "__main__":
     data = export(sys.argv[1] if len(sys.argv) > 1 else "Once upon a time")
-    html = TEMPLATE.read_text(encoding="utf-8").replace("__DATOS__", json.dumps(data, ensure_ascii=False))
-    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-    OUTPUT.write_text(html, encoding="utf-8")
-    print(f"Escrito {OUTPUT} ({len(data['palabras'])} palabras)")
+    for template, output in PAGES.items():
+        html = template.read_text(encoding="utf-8").replace("__DATOS__", json.dumps(data, ensure_ascii=False))
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(html, encoding="utf-8")
+        print(f"Escrito {output}")
