@@ -2,6 +2,8 @@
 
 > Código: [`src/llm/model/attention.py`](../../src/llm/model/attention.py) · Issue #13 · Ficha: [Modelo Transformer](../sistema/infraestructura/modelo-transformer.md)
 
+> 🎬 **Animación paso a paso** con los mismos números: [`docs/visual/atencion.html`](../visual/atencion.html) (ábrela en el navegador; se regenera con `uv run python scripts/visual_atencion.py`).
+
 ---
 
 # Parte 1 — La fábrica
