@@ -1,0 +1,48 @@
+schema_version: 1
+tipo: caso_de_uso
+id: CU-entrenar-tokenizador
+version: 1
+estado: vigente
+titulo: Entrenar el tokenizador
+que_hace: >
+  A partir de un fichero de texto, aprende qué pares de piezas fusionar (BPE a nivel de
+  bytes) hasta llegar al tamaño de vocabulario pedido, y devuelve el vocabulario y la
+  lista ordenada de fusiones.
+decide:
+  agente: el código cuenta y fusiona; el resultado es determinista
+  persona: elige el texto, el tamaño de vocabulario y los tokens especiales
+entrada: train_bpe(input_path, vocab_size, special_tokens)
+reglas:
+  - id: R1
+    regla: Los ids 0–255 son los 256 bytes; luego los tokens especiales; luego una entrada por fusión, en orden.
+    porque: Con los 256 bytes cualquier texto se puede representar; nunca hay «palabra desconocida».
+  - id: R2
+    regla: vocab_size cuenta todo (bytes + especiales + fusiones).
+    porque: Es el tamaño real de la tabla de embeddings del modelo.
+  - id: R3
+    regla: Antes de contar, el texto se corta con la expresión regular de GPT-2; las fusiones nunca cruzan esos cortes.
+    porque: Evita tokens que mezclan palabra y puntuación («dog.» «dog!» «dog?» serían tokens distintos).
+  - id: R4
+    regla: Los tokens especiales separan el texto y no se cuentan; si uno contiene a otro, gana el más largo.
+    porque: «<|endoftext|>» marca límites de documento; fusionarlo con el texto vecino rompería esa marca.
+  - id: R5
+    regla: Entre pares igual de frecuentes se fusiona el mayor comparando bytes.
+    porque: Resultado determinista y comparable con la convención de CS336.
+  - id: R6
+    regla: La versión incremental da exactamente las mismas fusiones que la de libro.
+    porque: La incremental es solo una optimización; no puede cambiar el resultado.
+contrato:
+  entradas:
+    input_path: {tipo: ruta a texto UTF-8, obligatorio: true}
+    vocab_size: {tipo: entero ≥ 256 + nº de especiales, obligatorio: true}
+    special_tokens: {tipo: lista de textos, obligatorio: false}
+  devuelve: "(vocab: id → bytes, merges: lista de pares de bytes en orden)"
+  rechazos:
+    - "vocab_size demasiado pequeño → ValueError que nombra vocab_size"
+    - "fichero inexistente → FileNotFoundError con la ruta"
+    - "fichero no UTF-8 → ValueError con la ruta"
+codigo: []
+vigilado_por:
+  - comando: uv run pytest tests/test_bpe_entrenamiento.py
+    cubre: [R1, R2, R3, R4, R5, R6]
+divergencias: []
