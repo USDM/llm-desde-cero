@@ -11,3 +11,6 @@
   retomar = no parar; antes/después de generar en el PR.
 - Red-team rápido: 5 hallazgos (RT-1 con plan de decisión humana; resto aplicados/aceptados).
 - Siguiente: A.8, firma.
+
+## 2026-12-17 — Firma
+- Uriel: «firmo» → Module Spec congelada en specs/FEAT-transformer/02b-module-v1.*

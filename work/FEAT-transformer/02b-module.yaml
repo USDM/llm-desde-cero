@@ -3,7 +3,7 @@
 # Modalidad: automático + ahorro (la de la fase 1; ofrecida al firmar la Need, sin objeción) · Camino A
 id: FEAT-transformer
 needRef: specs/FEAT-transformer/01-need-v1.yaml
-lifecycle: borrador
+lifecycle: frozen_v1
 rigor: 1
 camino: A
 
@@ -141,5 +141,5 @@ redteam:
     - {id: RT-5, text: "Generar sin KV cache recalcula todo en cada token: lento con textos largos. → aceptado; con 100 tokens y 3,4 M parámetros son segundos."}
 
 gate:
-  estado: pendiente_firma_humana
+  estado: firmado  # Uriel «firmo» 2026-12-17 (intención, dominio, ingeniería)
   firmas: [intención, dominio, ingeniería]

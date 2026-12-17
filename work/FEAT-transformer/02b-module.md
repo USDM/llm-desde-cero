@@ -103,4 +103,4 @@ compartir pesos entre la entrada y la salida.
 
 ## A.8 — Firma
 
-Pendiente de Uriel: intención, dominio e ingeniería.
+Firmado por Uriel el 2026-12-17 (intención, dominio e ingeniería). Congelada v1.

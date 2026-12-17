@@ -1,0 +1,16 @@
+# PR Plan — FEAT-transformer (Paso 4)
+id: FEAT-transformer
+lifecycle: borrador
+base: main
+tickets:
+  - {id: TK-transformer-1, piece: P1-suite, title: "Las promesas del Transformer están escritas como tests", rama: feat/transformer-1-suite, parada: ninguna, fichas: {crea: [], modifica: [], no_toca_piezas: true}}
+  - {id: TK-transformer-2, piece: P2-capas, title: "Las capas básicas dan lo mismo que las de PyTorch", rama: feat/transformer-2-capas, parada: ninguna, fichas: {crea: [INF-modelo-transformer], modifica: [], no_toca_piezas: false}}
+  - {id: TK-transformer-3, piece: P3-atencion, title: "Cada palabra mira a las anteriores sabiendo a qué distancia están", rama: feat/transformer-3-atencion, parada: ninguna, fichas: {crea: [], modifica: [INF-modelo-transformer], no_toca_piezas: false}}
+  - {id: TK-transformer-4, piece: P4-modelo, title: "Una lista de números entra al modelo y sale una predicción para cada posición", rama: feat/transformer-4-modelo, parada: ninguna, fichas: {crea: [], modifica: [INF-modelo-transformer], no_toca_piezas: false}}
+  - {id: TK-transformer-5, piece: P5-optimizacion, title: "El modelo mide su error y se corrige", rama: feat/transformer-5-optimizacion, parada: ninguna, fichas: {crea: [INF-optimizacion], modifica: [], no_toca_piezas: false}}
+  - {id: TK-transformer-6, piece: P6-entrenamiento, title: "El modelo se entrena con TinyStories en la CPU y se puede retomar", rama: feat/transformer-6-entrenamiento, parada: "parcial — Uriel entrena 15 min y mira la curva", fichas: {crea: [CU-preparar-datos, CU-entrenar-modelo, INF-checkpoint], modifica: [], no_toca_piezas: false}}
+  - {id: TK-transformer-7, piece: P7-generar, title: "El modelo continúa «Once upon a time»", rama: feat/transformer-7-generar, parada: "completa — antes/después con sus propias frases", fichas: {crea: [CU-generar-texto], modifica: [], no_toca_piezas: false}}
+revision_paso7: "No (rigor 1). Cada PR pasa la autocomprobación: tests, fichas, fábrica re-ejecutada = recorrido, código que se lee."
+contrato_revision:
+  - "Recorrido con mapa de todas las funciones del PR y la forma de los tensores en cada estación."
+  - "Ningún xfail pasa a verde sin el código que lo justifica; ningún atajo de PyTorch en model/ ni training/."
