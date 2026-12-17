@@ -11,7 +11,7 @@ modelo grande. Cada fase deja algo que funciona y tiene tests.
 | Fase | Pieza | Clases | Estado |
 |---|---|---|---|
 | 1 | Tokenizador BPE desde cero | 1 | en curso |
-| 2 | Transformer desde cero (RMSNorm, RoPE, SwiGLU, atención, AdamW, bucle de entrenamiento) | 2–3 | pendiente |
+| 2 | Transformer desde cero (RMSNorm, RoPE, SwiGLU, atención, AdamW, bucle de entrenamiento) | 2–3 | en curso |
 | 3 | Primer entrenamiento real (TinyStories, GPU alquilada), barrido de LR/batch, mini ley de escala | 9, 11 | pendiente |
 | 4 | Inferencia (KV cache, sampling) y evaluación (perplejidad, benchmarks) | 10, 12 | pendiente |
 | 5 | Datos: filtrado, deduplicación y mezcla (p. ej. un trozo de FineWeb; posible paso a español) | 13–14 | pendiente |

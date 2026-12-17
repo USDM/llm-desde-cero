@@ -1,0 +1,145 @@
+# Module Spec 2B — FEAT-transformer
+# needId: NEC-mxrt3h8j-8kows4 · Need v1 (specs/FEAT-transformer/01-need-v1.*)
+# Modalidad: automático + ahorro (la de la fase 1; ofrecida al firmar la Need, sin objeción) · Camino A
+id: FEAT-transformer
+needRef: specs/FEAT-transformer/01-need-v1.yaml
+lifecycle: frozen_v1
+rigor: 1
+camino: A
+
+# ---------- A.1 Comportamiento observable ----------
+behaviors:
+  - id: BEH-prepare
+    text: >
+      `uv run python -m llm.data prepare --tokenizer tokenizers/tinystories-10k
+      --input data/TinyStoriesV2-GPT4-valid.txt --out data/tinystories-valid` convierte el texto
+      en números una vez y deja train.npy (95 %) y val.npy (5 %), separando por cuentos; imprime
+      cuántos tokens hay en cada uno.
+  - id: BEH-train
+    text: >
+      `uv run python -m llm.train --data data/tinystories-valid --out runs/tiny --max-minutes 15`
+      entrena el modelo diminuto; cada 10 pasos imprime paso, pérdida, learning rate y tokens/s;
+      cada 100 pasos la pérdida de validación; guarda un checkpoint al empezar (paso 0), cada
+      200 pasos y al terminar. `--resume runs/tiny` continúa donde se quedó.
+  - id: BEH-generate
+    text: >
+      `uv run python -m llm.generate --run runs/tiny --prompt "Once upon a time" --max-tokens 100
+      --temperature 0.8 [--step 0]` continúa el texto y para en <|endoftext|> o al llegar al
+      máximo; con `--step 0` usa el modelo sin entrenar, para comparar.
+  - id: BEH-api
+    text: >
+      Desde Python: TransformerLM(config).forward(token_ids) → logits de forma
+      (lote, posiciones, vocabulario); cada pieza (Linear, Embedding, RMSNorm, RoPE, softmax,
+      atención, SwiGLU, bloque, cross_entropy, AdamW, programa de LR, recorte de gradiente)
+      es una clase o función propia usable y testeable por separado.
+
+config_por_defecto:
+  vocab_size: 10000          # el tokenizador de la fase 1
+  context_length: 128
+  d_model: 128
+  num_layers: 4
+  num_heads: 4               # 32 dimensiones por cabeza
+  d_ff: 384                  # ≈ 8/3 · d_model redondeado a múltiplo de 64 (SwiGLU)
+  rope_theta: 10000
+  parametros_aprox: "≈ 3,4 M (2,56 M en las dos tablas de 10.000 × 128)"
+  batch_size: 32
+  max_learning_rate: 1.0e-3
+  min_learning_rate: 1.0e-4
+  warmup_steps: 100
+  weight_decay: 0.1
+  betas: [0.9, 0.95]
+  grad_clip: 1.0
+
+rules:
+  - {id: R-causal, text: "La predicción de la posición i solo depende de los tokens 0…i (cambiar un token futuro no cambia logits pasados)."}
+  - {id: R-contexto, text: "forward con más de context_length tokens es un error; generate se queda con los últimos context_length."}
+  - {id: R-sin-atajos, text: "El modelo, la pérdida y el optimizador no usan nn.Linear, nn.Embedding, nn.RMSNorm, F.scaled_dot_product_attention, F.cross_entropy, torch.softmax ni torch.optim; solo tensores, nn.Parameter, nn.Module y autograd. Las oficiales solo aparecen en los tests."}
+  - {id: R-llama, text: "Arquitectura estilo Llama: pre-norm con RMSNorm, RoPE en q y k, SwiGLU, sin bias, norma final y capa de salida propia (sin compartir pesos con la de entrada)."}
+  - {id: R-perdida, text: "Pérdida = entropía cruzada media en nats de predecir el token siguiente; un modelo al azar empieza cerca de ln(10000) ≈ 9,21."}
+  - {id: R-adamw, text: "AdamW con corrección de sesgo y decaimiento de pesos desacoplado (como torch.optim.AdamW)."}
+  - {id: R-lr, text: "Learning rate: subida lineal durante warmup_steps y bajada en coseno hasta min_learning_rate al final."}
+  - {id: R-clip, text: "Antes de cada paso, si la norma global del gradiente supera grad_clip se escala para que valga grad_clip."}
+  - {id: R-reproducible, text: "Con la misma semilla, dos entrenamientos dan los mismos números; retomar desde un checkpoint da exactamente lo mismo que no haber parado."}
+  - {id: R-checkpoint, text: "Un checkpoint guarda configuración, pesos, estado del optimizador, paso y estado del generador aleatorio."}
+  - {id: R-generar, text: "generate elige cada token muestreando de softmax(logits / temperatura); temperatura 0 = el más probable."}
+
+errors:
+  - {id: ERR-datos, text: "Carpeta de datos o tokenizador inexistente → error claro con la ruta, código ≠ 0."}
+  - {id: ERR-nan, text: "Si la pérdida se vuelve NaN o infinita, el entrenamiento para con un mensaje y guarda el último checkpoint bueno."}
+  - {id: ERR-contexto, text: "forward con secuencia más larga que context_length → ValueError con ambas longitudes."}
+  - {id: ERR-cabezas, text: "d_model no divisible por num_heads → error al crear el modelo."}
+
+# ---------- A.3 Factibilidad ----------
+feasibility:
+  repo: "Tokenizador listo (llm.tokenizer, 0,35 s por 2 MB). No hay nada de modelo: todo es nuevo en src/llm/model/, src/llm/training/."
+  entorno: "torch 2.16.0+cpu, 4 hilos; tiene nn.RMSNorm y F.scaled_dot_product_attention para usarlos como referencia en tests. numpy ya instalado."
+  rendimiento_medido: "matmul 183 GFLOP/s en esta CPU → ≈ 1,1 s por paso de 32 × 128 tokens con 3,4 M parámetros → ≈ 800 pasos (≈ 3,3 M tokens) en 15 min."
+  datos: "TinyStories valid ≈ 5,4 M tokens con nuestro tokenizador: sobra para 15 min. El fichero de 2 GB sigue en fase 3."
+  dependencia_nueva: "ninguna"
+
+# ---------- A.4 Diseño ----------
+design:
+  ficheros:
+    - "src/llm/model/layers.py — Linear, Embedding, RMSNorm, SwiGLU, softmax"
+    - "src/llm/model/attention.py — RotaryPositionalEmbedding, scaled_dot_product_attention, MultiHeadSelfAttention"
+    - "src/llm/model/transformer.py — TransformerBlock, TransformerLM, ModelConfig"
+    - "src/llm/training/loss.py — cross_entropy"
+    - "src/llm/training/optimizer.py — AdamW, cosine_learning_rate, clip_gradient_norm"
+    - "src/llm/training/data.py — preparar .npy y sacar lotes (get_batch)"
+    - "src/llm/training/checkpoint.py — guardar / cargar"
+    - "src/llm/train.py, src/llm/generate.py, src/llm/data.py — comandos"
+  decisiones:
+    - {id: D-init, text: "Pesos con normal truncada: Linear std = sqrt(2/(entrada+salida)), Embedding std = 1, recortada a ±3 std (CS336)."}
+    - {id: D-rmsnorm-fp32, text: "RMSNorm calcula en float32 y vuelve al tipo de entrada (estabilidad)."}
+    - {id: D-softmax, text: "softmax resta el máximo antes de exponenciar; cross_entropy usa logsumexp (nunca exp de números grandes)."}
+    - {id: D-rope-buffers, text: "RoPE precalcula senos y cosenos una vez (buffers no entrenables) hasta context_length."}
+    - {id: D-datos-npy, text: "Tokens en uint16 (10.000 < 65.536) en .npy cargados con memmap: no se lee todo a memoria."}
+    - {id: D-split, text: "La separación train/val se hace por cuentos completos (en los <|endoftext|>), no a mitad de uno."}
+    - {id: D-lotes, text: "get_batch elige posiciones al azar con un torch.Generator propio cuyo estado va en el checkpoint."}
+    - {id: D-checkpoint, text: "torch.save de un diccionario; se carga con weights_only=True (sin ejecutar código)."}
+  formas_tensores: "Cada función documenta las formas: (lote, posiciones, d_model), (lote, cabezas, posiciones, d_cabeza), etc."
+
+# ---------- A.5 Límites no funcionales ----------
+nfr:
+  - {id: NFR-aprende, text: "En ≤ 15 min de CPU, la pérdida de validación baja de ≈ 9,2 a < 5,0.", medida: "log de validación de llm.train"}
+  - {id: NFR-memoria, text: "Entrenar usa ≤ 4 GB de pico.", medida: "/usr/bin/time -v"}
+  - {id: NFR-prepare, text: "Preparar los datos de TinyStories valid en ≤ 1 min.", medida: "tiempo del comando"}
+  - {id: NFR-tests, text: "uv run pytest completo en ≤ 90 s.", medida: "pytest"}
+
+# ---------- A.6 Criterios y DONE ----------
+acceptance:
+  - {id: AC-capas-vs-oficiales, text: "Linear, Embedding, RMSNorm, softmax, atención (causal) y SwiGLU dan lo mismo que su equivalente oficial de PyTorch (tolerancia 1e-5) con los mismos pesos."}
+  - {id: AC-rope, text: "RoPE conserva la longitud de los vectores y el producto q·k solo depende de la distancia entre posiciones; coincide con una implementación de referencia con números complejos."}
+  - {id: AC-causal, text: "Cambiar el último token no cambia los logits de las posiciones anteriores."}
+  - {id: AC-formas-parametros, text: "forward devuelve (lote, posiciones, 10000) y el número de parámetros coincide con la fórmula."}
+  - {id: AC-perdida, text: "cross_entropy = F.cross_entropy (1e-5), también con logits enormes sin NaN."}
+  - {id: AC-adamw, text: "Tras 10 pasos, nuestros pesos = los de torch.optim.AdamW con los mismos hiperparámetros (1e-6)."}
+  - {id: AC-lr-clip, text: "El programa de LR da los valores calculados a mano en warmup, mitad y final; el recorte = clip_grad_norm_."}
+  - {id: AC-sobreajuste, text: "Un modelo minúsculo memoriza un solo lote (pérdida < 0,5) en ≤ 300 pasos: prueba de que todo encaja y aprende."}
+  - {id: AC-retomar, text: "10 pasos seguidos = 5 pasos + guardar + cargar + 5 pasos, con pesos idénticos."}
+  - {id: AC-errores, text: "ERR-datos, ERR-contexto y ERR-cabezas con mensaje claro."}
+  - {id: AC-sin-atajos, text: "Un test busca en src/llm/model y src/llm/training los atajos prohibidos (R-sin-atajos) y falla si aparece alguno."}
+  - {id: AC-cpu-15min, text: "A mano: llm.train 15 min en esta CPU cumple NFR-aprende y NFR-memoria; tiempos y curva en el PR."}
+  - {id: AC-escribe, text: "A mano: generate con «Once upon a time» en el paso 0 da ruido y tras entrenar da frases con forma de cuento; ambas salidas en el PR."}
+done:
+  - "Todos los AC automáticos en verde; AC-cpu-15min y AC-escribe documentados en el PR con la salida real."
+  - "Cada PR con recorrido: fábrica que pasa por todas sus funciones (con las formas de los tensores en cada estación) + código explicado."
+  - "Fichas del sistema de las piezas nuevas, validador en verde."
+fuera_confirmado:
+  - "KV cache, top-p/top-k, evaluación seria → fase 4"
+  - "GPU, mixed precision, torch.compile, búsqueda de hiperparámetros → fase 3"
+  - "Compartir pesos entrada/salida (weight tying) → no en esta FEAT"
+
+# ---------- A.7 Red-team ----------
+redteam:
+  modo: rápido (rigor 1)
+  hallazgos:
+    - {id: RT-1, text: "«< 5,0 en 15 min» es una estimación (≈ 800 pasos). Si no se alcanza, se mide y se decide con Uriel (más minutos o modelo menor) antes de cambiar el criterio. → riesgo aceptado con plan."}
+    - {id: RT-2, text: "Validar y entrenar con el mismo fichero (valid) podría filtrar cuentos repetidos entre train y val. → D-split por cuentos; duplicados exactos se aceptan (fase 5 trata deduplicación)."}
+    - {id: RT-3, text: "Comparar AdamW con torch exige el mismo orden de operaciones; diferencias de 1e-7 son normales. → tolerancia 1e-6."}
+    - {id: RT-4, text: "Un test que «busca atajos» por texto puede dar falsos positivos (p. ej. en comentarios). → busca solo llamadas en código, no en comentarios ni docstrings."}
+    - {id: RT-5, text: "Generar sin KV cache recalcula todo en cada token: lento con textos largos. → aceptado; con 100 tokens y 3,4 M parámetros son segundos."}
+
+gate:
+  estado: firmado  # Uriel «firmo» 2026-12-17 (intención, dominio, ingeniería)
+  firmas: [intención, dominio, ingeniería]
