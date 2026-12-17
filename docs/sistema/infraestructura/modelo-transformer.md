@@ -16,7 +16,18 @@ precisión, para no perder exactitud al elevar al cuadrado. [[5]](#ref-5) Conver
 puntuaciones en probabilidades resta primero la mayor, así los números enormes no se
 desbordan y el resultado es el mismo. [[6]](#ref-6)
 
-Todavía no hay atención: cada posición se procesa sola, sin mirar a las demás. [[7]](#ref-7)
+Encima de esas capas está la **atención**, la pieza que deja que cada palabra mire a las
+anteriores. Para que sepa a qué distancia está cada una, sus consultas y claves se **giran**
+un ángulo que crece con la posición, con varias velocidades de giro: las rápidas distinguen
+distancias cortas y las lentas, largas. [[8]](#ref-8) Esos giros se calculan una sola vez al
+crear la pieza, porque siempre son los mismos. [[9]](#ref-9) Las puntuaciones se dividen por la
+raíz del tamaño de cada cabeza, para que no crezcan tanto que la atención se vuelva todo o
+nada. [[10]](#ref-10) Las posiciones futuras reciben una puntuación de menos infinito, que tras
+convertirlas en probabilidades vale exactamente cero: nadie mira el futuro. [[11]](#ref-11) El
+vector se reparte en varias cabezas, cada una con su trozo, y las formas se escriben como
+texto legible. [[12]](#ref-12)
+
+Todavía no están montados el bloque ni el modelo completo. [[7]](#ref-7)
 
 ## Referencias al código
 
@@ -28,4 +39,9 @@ Todavía no hay atención: cada posición se procesa sola, sin mirar a las demá
 | <a id="ref-4"></a>4 | Multiplicación sin sesgo | `src/llm/model/layers.py:42` | [abrir](../../../src/llm/model/layers.py#L42) |
 | <a id="ref-5"></a>5 | Normalizar en precisión completa | `src/llm/model/layers.py:74` | [abrir](../../../src/llm/model/layers.py#L74) |
 | <a id="ref-6"></a>6 | Restar el máximo | `src/llm/model/layers.py:87` | [abrir](../../../src/llm/model/layers.py#L87) |
-| <a id="ref-7"></a>7 | Capa de proceso por posición | `src/llm/model/layers.py:98` | [abrir](../../../src/llm/model/layers.py#L98) |
+| <a id="ref-7"></a>7 | Atención multi-cabeza, aún suelta | `src/llm/model/attention.py:75` | [abrir](../../../src/llm/model/attention.py#L75) |
+| <a id="ref-8"></a>8 | Velocidades de giro de RoPE | `src/llm/model/attention.py:29` | [abrir](../../../src/llm/model/attention.py#L29) |
+| <a id="ref-9"></a>9 | Giros calculados una vez | `src/llm/model/attention.py:34` | [abrir](../../../src/llm/model/attention.py#L34) |
+| <a id="ref-10"></a>10 | Dividir por la raíz | `src/llm/model/attention.py:62` | [abrir](../../../src/llm/model/attention.py#L62) |
+| <a id="ref-11"></a>11 | Máscara: el futuro a −∞ | `src/llm/model/attention.py:65` | [abrir](../../../src/llm/model/attention.py#L65) |
+| <a id="ref-12"></a>12 | Repartir en cabezas | `src/llm/model/attention.py:98` | [abrir](../../../src/llm/model/attention.py#L98) |
