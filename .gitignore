@@ -5,3 +5,9 @@ runs/
 *.pt
 *.bin
 tokenizers/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
