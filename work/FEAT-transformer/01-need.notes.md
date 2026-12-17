@@ -8,3 +8,8 @@
 - Abiertas Q-desde-cero y Q-ver-texto (ambas bloquean).
 - Nota: el PR #9 (certificación del tokenizador) sigue pendiente de merge/firma; «sí a tu
   recomendación» se tomó solo como respuesta a la granularidad.
+
+## 2026-12-17 — Preguntas cerradas
+- Uriel: «sí a tu recomendación» → Q-desde-cero = A (todo nuestro, PyTorch solo tensores y
+  autograd, tests contra las oficiales) y Q-ver-texto = A (generación sencilla en esta FEAT).
+- No se toma como firma: pendiente «firmo» explícito para congelar.
