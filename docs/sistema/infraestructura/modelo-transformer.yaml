@@ -1,0 +1,33 @@
+schema_version: 1
+tipo: infraestructura
+id: INF-modelo-transformer
+version: 1
+estado: vigente
+titulo: Modelo Transformer (estilo Llama, escrito desde cero)
+que_es: >
+  Las piezas con las que se construye el modelo de lenguaje: capas básicas (Linear, Embedding,
+  RMSNorm, softmax, SwiGLU) y, en los siguientes PRs, RoPE, atención, bloque y modelo completo.
+sirve_a: []
+decisiones:
+  - id: DEC1
+    decision: Ninguna pieza usa las versiones hechas de PyTorch; solo tensores, nn.Parameter, nn.Module y autograd.
+    porque: El objetivo es entender cada pieza (Need v1, Q-desde-cero = A). Un test lo vigila.
+  - id: DEC2
+    decision: Pesos iniciales con normal truncada; Linear std = sqrt(2/(entrada+salida)), Embedding std = 1, recortadas a ±3 std.
+    porque: Valores de partida ni demasiado grandes ni demasiado pequeños, como en CS336; recortar evita valores extremos raros.
+  - id: DEC3
+    decision: RMSNorm calcula en float32 y devuelve el tipo de entrada.
+    porque: Elevar al cuadrado y promediar en baja precisión pierde exactitud.
+  - id: DEC4
+    decision: softmax resta el máximo antes de exponenciar.
+    porque: exp(1000) desborda; restar el máximo da el mismo resultado sin desbordar.
+  - id: DEC5
+    decision: Linear sin sesgo (bias).
+    porque: Arquitectura estilo Llama; el sesgo apenas aporta y ahorra parámetros.
+estado_guardado:
+  persistente: []
+  se_pierde_al_reiniciar: []
+limites: []
+codigo: []
+vigilado_por:
+  - comando: uv run pytest tests/test_t2_capas.py tests/test_sin_atajos.py
