@@ -1,0 +1,35 @@
+# Feature Breakdown — FEAT-tokenizador-bpe (Paso 3)
+# Base: specs/FEAT-tokenizador-bpe/01-need-v1.* + 02b-module-v1.*
+# Modalidad: automático + ahorro (heredada del Paso 2, 2026-12-16)
+id: FEAT-tokenizador-bpe
+lifecycle: frozen_v1  # Uriel «firmo» 2026-12-16
+camino: A
+rigor: 1
+pieces:
+  - id: P1-suite
+    title: Suite de pruebas y datos
+    entrega: >
+      Tests de todos los criterios automáticos (AC-ejemplo-mano, AC-incremental-igual, AC-roundtrip,
+      AC-gpt2, AC-especiales, AC-guardar-cargar, AC-errores) marcados como «pendiente» (xfail estricto),
+      dependencias regex/tiktoken y script de descarga de TinyStories.
+    resuelve: "Qué significa exactamente «funciona» antes de escribir el código."
+    done: "uv run pytest en verde con los tests nuevos en xfail; el script deja data/TinyStoriesV2-GPT4-valid.txt (22.502.601 bytes)."
+    fichas: {crea: [], modifica: [], no_toca_piezas: true}
+  - id: P2-entrenamiento
+    title: Entrenamiento BPE
+    entrega: "Pre-tokenización GPT-2, separación por tokens especiales y train_bpe (de libro + incremental)."
+    cubre: [R-bytes, R-vocab-size, R-pretok, R-special, R-empate, ERR-vocab-pequeno, ERR-fichero, NFR-tiempo, NFR-memoria]
+    resuelve: "Cómo se aprende la tabla de fusiones y por qué la versión incremental es igual pero más rápida."
+    done: "AC-ejemplo-mano y AC-incremental-igual pasan de xfail a verde."
+    fichas: {crea: [CU-entrenar-tokenizador], modifica: [], no_toca_piezas: false}
+  - id: P3-tokenizer
+    title: Codificar, decodificar, guardar y comandos
+    entrega: "Clase Tokenizer (encode/decode/save/from_dir) en formato GPT-2 y CLI train/encode/decode."
+    cubre: [R-encode-orden, R-roundtrip, R-decode-invalido, R-special, ERR-id-desconocido, BEH-train, BEH-encode, BEH-decode]
+    resuelve: "Cómo se usa la tabla para convertir texto en números y de vuelta."
+    done: "Todos los tests en verde (ningún xfail) y AC-tinystories comprobado a mano con tiempos en el PR."
+    fichas: {crea: [CU-tokenizar-texto, INF-formato-tokenizador], modifica: [CU-entrenar-tokenizador], no_toca_piezas: false}
+orden: "P1 → P2 → P3, en serie (cada una usa la anterior)."
+cobertura: "Todos los BEH/R/ERR/NFR/AC del Module Spec v1 tienen pieza; AC-tinystories cae en P3."
+fuera: ["encode_iterable y multiproceso (fase 3)", "tokenizador de dominio (fase 5)"]
+supuestos: ["xfail estricto permite mergear la suite sin romper main y obliga a quitar la marca cuando el código llega"]

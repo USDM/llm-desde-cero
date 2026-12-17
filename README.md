@@ -10,7 +10,7 @@ modelo grande. Cada fase deja algo que funciona y tiene tests.
 
 | Fase | Pieza | Clases | Estado |
 |---|---|---|---|
-| 1 | Tokenizador BPE desde cero | 1 | pendiente |
+| 1 | Tokenizador BPE desde cero | 1 | en curso |
 | 2 | Transformer desde cero (RMSNorm, RoPE, SwiGLU, atención, AdamW, bucle de entrenamiento) | 2–3 | pendiente |
 | 3 | Primer entrenamiento real (TinyStories, GPU alquilada), barrido de LR/batch, mini ley de escala | 9, 11 | pendiente |
 | 4 | Inferencia (KV cache, sampling) y evaluación (perplejidad, benchmarks) | 10, 12 | pendiente |
@@ -29,7 +29,11 @@ adelante) se harán en una GPU alquilada por horas.
 ```bash
 uv sync          # instala dependencias (torch CPU, einops, pytest)
 uv run pytest    # corre los tests
+./scripts/descargar_tinystories.sh   # baja TinyStories (validación, 22,5 MB) a data/
 ```
+
+Los tests marcados `xfail` son promesas pendientes: se escribieron antes que el
+código y se desmarcan en el PR que las cumple.
 
 ## Estructura
 

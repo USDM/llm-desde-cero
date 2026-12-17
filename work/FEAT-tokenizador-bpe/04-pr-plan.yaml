@@ -1,0 +1,33 @@
+# PR Plan — FEAT-tokenizador-bpe (Paso 4)
+id: FEAT-tokenizador-bpe
+lifecycle: frozen_v1  # Uriel «firmo» 2026-12-16
+base: main
+tickets:
+  - id: TK-tokenizador-bpe-1
+    piece: P1-suite
+    title: "La suite de pruebas del tokenizador existe y se pueden bajar los datos"
+    rama: feat/tokenizador-bpe-1-suite
+    pr: "Suite de pruebas + descarga de TinyStories (+ Need/Spec/Plan congelados de la FEAT)"
+    parada: ninguna
+    revisa: Uriel (lee los tests como lista de promesas)
+    fichas: {crea: [], modifica: [], no_toca_piezas: true}
+  - id: TK-tokenizador-bpe-2
+    piece: P2-entrenamiento
+    title: "El tokenizador aprende sus fusiones a partir de un texto"
+    rama: feat/tokenizador-bpe-2-entrenamiento
+    pr: "Pre-tokenización + train_bpe (de libro e incremental)"
+    parada: ninguna
+    revisa: Uriel (pregunta en comentarios del PR)
+    fichas: {crea: [CU-entrenar-tokenizador], modifica: [], no_toca_piezas: false}
+  - id: TK-tokenizador-bpe-3
+    piece: P3-tokenizer
+    title: "Una frase se convierte en números y vuelve idéntica, desde Python o desde un comando"
+    rama: feat/tokenizador-bpe-3-tokenizer
+    pr: "Tokenizer (encode/decode/save/load) + CLI"
+    parada: completa — Uriel entrena con TinyStories y prueba encode/decode con sus frases
+    revisa: Uriel
+    fichas: {crea: [CU-tokenizar-texto, INF-formato-tokenizador], modifica: [CU-entrenar-tokenizador], no_toca_piezas: false}
+revision_paso7: "No (rigor 1, sin piezas sensibles)."
+contrato_revision:
+  - "Cada PR: sección «Cómo funciona» con enlaces a líneas, tests en verde, fichas validadas (node validar-fichas.mjs)."
+  - "Ningún test pasa de xfail a verde sin el código que lo justifica."
