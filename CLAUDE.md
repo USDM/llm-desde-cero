@@ -21,6 +21,13 @@
   script `scripts/fabrica_<pieza>.py` (nunca inventada) que Uriel puede correr con su propio
   texto; (2) **el código** función por función, con el fragmento y la explicación en llano
   debajo, y enlace a la línea.
+- **Página visual por PR** (formato validado por Uriel en el PR #20, `docs/visual/atencion.html`):
+  una sola página con scroll, generada por `scripts/visual_<pieza>.py` con los números reales
+  (plantilla en `scripts/plantillas/`). Estructura fija: (0) qué queremos conseguir;
+  (1) **diccionario**: cada idea nueva definida con un dibujo antes de usarla; (2) un **bloque
+  por paso** con *qué es · por qué (el problema) · para qué · palabras nuevas · entrada → salida
+  (con la forma dicha en palabras) · cómo (animación que arranca al llegar, con «repetir»)*;
+  (3) todo junto. Mapa lateral fijo. Nunca suponer que Uriel conoce un término.
 - El código se comenta para quien aprende: qué hace cada bloque y por qué, con
   las formas de los tensores (`# (batch, seq, d_model)`).
 - Sin GPU local: tests y entrenamientos diminutos en CPU; entrenamientos reales

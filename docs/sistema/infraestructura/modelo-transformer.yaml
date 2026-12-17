@@ -1,7 +1,7 @@
 schema_version: 1
 tipo: infraestructura
 id: INF-modelo-transformer
-version: 2
+version: 3
 estado: vigente
 titulo: Modelo Transformer (estilo Llama, escrito desde cero)
 sellada_en: {commit: "2f7a0100", fecha: 2026-12-17}
@@ -56,6 +56,15 @@ decisiones:
     decision: Partir y juntar cabezas con einops (rearrange), RoPE solo en consultas y claves.
     porque: "Las formas quedan escritas en texto legible («b s (h d) -> b h s d»); los valores no necesitan posición."
     en: {archivo: src/llm/model/attention.py, linea: 98, simbolo: "queries = rearrange(self.q_proj(inputs)", huella: "1866e4cbe3be2d"}
+  - id: DEC12
+    decision: "Bloque pre-norm con atajos residuales: x + atención(RMSNorm(x)), y después + SwiGLU(RMSNorm(·))."
+    porque: "El atajo deja pasar el vector original sin tocar y cada parte solo añade una corrección; así, apilando bloques, la información y los gradientes no se pierden. Normalizar antes (pre-norm) estabiliza el entrenamiento."
+  - id: DEC13
+    decision: Una sola tabla de RoPE compartida por todos los bloques.
+    porque: Los ángulos son los mismos en todos; no hace falta repetirlos.
+  - id: DEC14
+    decision: El modelo comprueba al crearse que d_model se reparte entre las cabezas y, al usarse, que la frase cabe en el contexto.
+    porque: Un error claro y temprano en vez de un fallo raro dentro de una multiplicación.
 estado_guardado:
   persistente: []
   se_pierde_al_reiniciar: []
