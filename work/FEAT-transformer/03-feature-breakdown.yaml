@@ -1,7 +1,7 @@
 # Feature Breakdown — FEAT-transformer (Paso 3)
 # Base: specs/FEAT-transformer/01-need-v1.* + 02b-module-v1.* · Modalidad: automático + ahorro
 id: FEAT-transformer
-lifecycle: borrador
+lifecycle: frozen_v1  # Uriel «firmo» 2026-12-17
 camino: A
 rigor: 1
 pieces:

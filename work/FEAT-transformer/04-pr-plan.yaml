@@ -1,6 +1,6 @@
 # PR Plan — FEAT-transformer (Paso 4)
 id: FEAT-transformer
-lifecycle: borrador
+lifecycle: frozen_v1  # Uriel «firmo» 2026-12-17
 base: main
 tickets:
   - {id: TK-transformer-1, piece: P1-suite, title: "Las promesas del Transformer están escritas como tests", rama: feat/transformer-1-suite, parada: ninguna, fichas: {crea: [], modifica: [], no_toca_piezas: true}}
