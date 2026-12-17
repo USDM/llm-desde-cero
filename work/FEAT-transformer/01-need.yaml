@@ -1,0 +1,56 @@
+# Need — FEAT-transformer
+# needId árbitro: NEC-mxrt3h8j-8kows4 (creado 2026-12-17)
+# Origen: fase 2 de la hoja de ruta (README), clases 2–3 del temario.
+# Granularidad: una FEAT por fase, con varios PRs (Uriel, 2026-12-17, opción A recomendada).
+
+id: FEAT-transformer
+needId: NEC-mxrt3h8j-8kows4
+title: Transformer desde cero
+lifecycle: borrador
+usesAI: false
+
+problem: |
+  Ya convertimos texto en números (fase 1), pero esos números no significan nada todavía:
+  no hay ningún modelo que aprenda de ellos ni que prediga la palabra siguiente. Uriel quiere
+  entender cómo un Transformer moderno (como Llama) convierte una lista de números en una
+  predicción y cómo aprende a mejorarla, construyendo cada pieza en vez de usar una ya hecha.
+
+user: |
+  Uriel, que aprende revisando cada PR con su recorrido. Lo usan después la fase 3
+  (entrenamiento real en GPU) y la fase 4 (inferencia), que dependen de que el modelo y el
+  bucle de entrenamiento sean correctos. Si sale mal, responde Uriel.
+
+scope:
+  in:
+    - Las piezas del Transformer moderno, cada una con su test - embeddings, RMSNorm, RoPE, atención causal multi-cabeza, SwiGLU, bloque y modelo completo
+    - La función de pérdida (entropía cruzada) y el optimizador AdamW con su programa de learning rate
+    - Un bucle de entrenamiento que lee los números del tokenizador, entrena, guarda y retoma (checkpoints)
+    - Un entrenamiento diminuto en CPU que demuestre que el modelo aprende
+    - Recorrido (fábrica + código) en cada PR
+  out:
+    - Entrenamiento real en GPU y búsqueda de hiperparámetros — fase 3
+    - KV cache, inferencia rápida y evaluación seria — fase 4
+    - Kernels propios, MoE, paralelismo — fase 7
+
+expectedOutcome: |
+  Uriel lanza un entrenamiento diminuto en su CPU con un trozo de TinyStories, ve bajar la
+  pérdida en pocos minutos y puede explicar con sus palabras qué hace cada pieza del modelo
+  con los números que entran (qué forma tienen y por qué).
+
+assumptions:
+  - Modelo diminuto (≈1–5 M parámetros) para que entrene en CPU en minutos → si se quiere más grande, hace falta GPU ya
+  - Arquitectura estilo Llama (pre-norm, RMSNorm, RoPE, SwiGLU, sin bias) como en la clase 3 → si se prefiere GPT-2 clásico, cambian varias piezas
+  - Se usa PyTorch para los tensores y el cálculo de gradientes (autograd) → escribir el autograd a mano queda fuera
+
+decisions:
+  - id: Q-granularidad
+    title: ¿Una FEAT por fase o por pieza?
+    answer: A — una FEAT por fase con varios PRs (Uriel, 2026-12-17, recomendada)
+
+open_questions:
+  - id: Q-desde-cero
+    title: ¿Hasta dónde «desde cero»?
+    blocks: true
+  - id: Q-ver-texto
+    title: ¿El éxito incluye ver al modelo escribir texto?
+    blocks: true
