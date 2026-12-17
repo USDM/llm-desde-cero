@@ -8,3 +8,5 @@ cómo funciona por dentro. La primera pieza es el tokenizador, que convierte tex
 | Si querés… | Leé |
 | --- | --- |
 | Entender cómo aprende el tokenizador qué trozos fusionar | [Entrenar el tokenizador](casos-de-uso/entrenar-tokenizador.md) |
+| Convertir una frase en números y de vuelta | [Tokenizar texto](casos-de-uso/tokenizar-texto.md) |
+| Qué hay en vocab.json y merges.txt y por qué se ve «Ġ» | [Formato del tokenizador](infraestructura/formato-tokenizador.md) |

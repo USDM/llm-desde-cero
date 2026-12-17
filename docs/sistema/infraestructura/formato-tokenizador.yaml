@@ -1,0 +1,34 @@
+schema_version: 1
+tipo: infraestructura
+id: INF-formato-tokenizador
+version: 1
+estado: vigente
+titulo: Formato del tokenizador en disco
+sellada_en: {commit: "14753928", fecha: 2026-12-17}
+que_es: >
+  Cómo se guarda un tokenizador entrenado: una carpeta con vocab.json (pieza → id) y
+  merges.txt (una fusión por línea, en orden), en el formato de GPT-2.
+sirve_a: [CU-tokenizar-texto, CU-entrenar-tokenizador]
+decisiones:
+  - id: DEC1
+    decision: Formato GPT-2 con el mapeo byte → carácter visible (el espacio se escribe «Ġ»).
+    porque: Legible a ojo y compatible con el vocabulario oficial de GPT-2, que usamos como referencia en los tests.
+    en: {archivo: src/llm/tokenizer/gpt2_format.py, linea: 26, simbolo: "def build_gpt2_byte_to_character", huella: "1c24fc879ed909"}
+  - id: DEC2
+    decision: Nada de pickle.
+    porque: Cargar un tokenizador no debe poder ejecutar código.
+    en: {archivo: src/llm/tokenizer/gpt2_format.py, linea: 73, simbolo: "def load_vocab_and_merges", huella: "05d93e352dbb14"}
+  - id: DEC3
+    decision: En merges.txt la izquierda y la derecha se separan por el único espacio de la línea.
+    porque: Ninguna pieza contiene un espacio, porque el espacio se escribe «Ġ».
+    en: {archivo: src/llm/tokenizer/gpt2_format.py, linea: 86, simbolo: "left_text, right_text = line.split", huella: "1a1c7e004581c8"}
+estado_guardado:
+  persistente:
+    - {que: "vocab.json y merges.txt en la carpeta elegida", en: {archivo: src/llm/tokenizer/gpt2_format.py, linea: 56, simbolo: "def save_vocab_and_merges(", huella: "068071dfedc262"}}
+  se_pierde_al_reiniciar: []
+limites:
+  - {limite: "Los tokens especiales no se guardan aparte: hay que pasarlos al cargar (por defecto <|endoftext|>).", en: {archivo: src/llm/tokenizer/tokenizer.py, linea: 100, simbolo: "def from_dir(", huella: "04f131d8d89640"}}
+codigo:
+  - {archivo: src/llm/tokenizer/gpt2_format.py}
+vigilado_por:
+  - comando: uv run pytest tests/test_tokenizer.py -k "guardar or gpt2"

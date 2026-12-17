@@ -6,3 +6,4 @@ producto final) y **el código explicado** función por función.
 | PR | Recorrido |
 |---|---|
 | #7 Entrenamiento BPE | [tk2-entrenamiento.md](tk2-entrenamiento.md) |
+| #8 Codificar, decodificar y comandos | [tk3-tokenizer.md](tk3-tokenizer.md) |
