@@ -19,3 +19,5 @@ das «Once upon a time» y continúa la historia, y sabes explicar qué hace cad
 
 **Decidido.** Todo desde cero como en CS336 (Q-desde-cero = A) y el éxito incluye ver al
 modelo escribir (Q-ver-texto = A).
+
+**Estado.** Congelada (v1), 2026-12-17.

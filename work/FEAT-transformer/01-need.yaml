@@ -1,12 +1,13 @@
 # Need — FEAT-transformer
 # needId árbitro: NEC-mxrt3h8j-8kows4 (creado 2026-12-17)
 # Origen: fase 2 de la hoja de ruta (README), clases 2–3 del temario.
+# Uriel «firmo» 2026-12-17 → specs/FEAT-transformer/01-need-v1.*
 # Granularidad: una FEAT por fase, con varios PRs (Uriel, 2026-12-17, opción A recomendada).
 
 id: FEAT-transformer
 needId: NEC-mxrt3h8j-8kows4
 title: Transformer desde cero
-lifecycle: borrador
+lifecycle: frozen_v1
 usesAI: false
 
 problem: |

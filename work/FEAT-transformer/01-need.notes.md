@@ -13,3 +13,6 @@
 - Uriel: «sí a tu recomendación» → Q-desde-cero = A (todo nuestro, PyTorch solo tensores y
   autograd, tests contra las oficiales) y Q-ver-texto = A (generación sencilla en esta FEAT).
 - No se toma como firma: pendiente «firmo» explícito para congelar.
+
+## 2026-12-17 — Firma
+- Uriel: «firmo» → descripción dada por buena (sin IA de producto); Need congelada en specs/FEAT-transformer/01-need-v1.*. Abierto Paso 2 en modo automático + ahorro (el mismo de la fase 1).
