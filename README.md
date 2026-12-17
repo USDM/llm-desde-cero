@@ -30,10 +30,14 @@ adelante) se harán en una GPU alquilada por horas.
 uv sync          # instala dependencias (torch CPU, einops, pytest)
 uv run pytest    # corre los tests
 ./scripts/descargar_tinystories.sh   # baja TinyStories (validación, 22,5 MB) a data/
+
+# Tokenizador (fase 1)
+uv run python -m llm.tokenizer train --input data/TinyStoriesV2-GPT4-valid.txt --vocab-size 10000 --out tokenizers/tinystories-10k
+uv run python -m llm.tokenizer encode --tokenizer tokenizers/tinystories-10k "Once upon a time"
+uv run python -m llm.tokenizer decode --tokenizer tokenizers/tinystories-10k 427 437 259 396
 ```
 
-Los tests marcados `xfail` son promesas pendientes: se escribieron antes que el
-código y se desmarcan en el PR que las cumple.
+Cada PR trae un recorrido en `docs/recorridos/` (la fábrica + el código explicado).
 
 ## Estructura
 

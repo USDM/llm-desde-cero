@@ -2,7 +2,7 @@
 
 import pytest
 
-from conftest import FIXTURES, pendiente_tk3
+from conftest import FIXTURES
 from llm.tokenizer import Tokenizer
 from llm.tokenizer.bpe import train_bpe
 
@@ -18,13 +18,11 @@ FRASES_IDA_Y_VUELTA = [
 
 
 def tokenizer_pequeno() -> Tokenizer:
-    """Pendiente de TK-2 y TK-3: se construye dentro de cada test, no como fixture,
-    para que el NotImplementedError caiga dentro del test y cuente como xfail."""
+    """Tokenizador de 400 piezas entrenado con los cuentos de prueba (milisegundos)."""
     vocab, merges = train_bpe(FIXTURES / "corpus_pequeno.txt", vocab_size=400)
     return Tokenizer(vocab, merges)
 
 
-@pendiente_tk3
 @pytest.mark.parametrize("frase", FRASES_IDA_Y_VUELTA)
 def test_ida_y_vuelta(frase):
     """AC-roundtrip / R-roundtrip."""
@@ -32,7 +30,6 @@ def test_ida_y_vuelta(frase):
     assert tokenizer.decode(tokenizer.encode(frase)) == frase
 
 
-@pendiente_tk3
 def test_endoftext_es_un_unico_id_y_no_se_pega():
     """AC-especiales."""
     tokenizer = tokenizer_pequeno()
@@ -44,20 +41,17 @@ def test_endoftext_es_un_unico_id_y_no_se_pega():
     assert tokenizer.decode(ids[posicion + 1 :]) == "The"
 
 
-@pendiente_tk3
 def test_bytes_invalidos_se_decodifican_como_reemplazo():
     """R-decode-invalido: el byte 0xFF solo no es UTF-8 válido."""
     assert tokenizer_pequeno().decode([0xFF]) == "�"
 
 
-@pendiente_tk3
 def test_id_desconocido_da_error():
     """ERR-id-desconocido."""
     with pytest.raises(ValueError, match="999999"):
         tokenizer_pequeno().decode([999999])
 
 
-@pendiente_tk3
 def test_guardar_y_cargar_no_cambia_nada(tmp_path):
     """AC-guardar-cargar."""
     tokenizer = tokenizer_pequeno()
@@ -68,7 +62,6 @@ def test_guardar_y_cargar_no_cambia_nada(tmp_path):
         assert cargado.encode(frase) == tokenizer.encode(frase)
 
 
-@pendiente_tk3
 def test_igual_que_gpt2(gpt2_dir):
     """AC-gpt2: con el vocabulario oficial de GPT-2 damos los mismos ids que tiktoken."""
     tiktoken = pytest.importorskip("tiktoken")

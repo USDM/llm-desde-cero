@@ -15,3 +15,14 @@
 - Medido: TinyStories valid, 10.000 → 19 s, 98 MB pico (límites: 5 min, 4 GB). 13.111 palabras únicas.
   Versión de libro: 4,5 s / 100 fusiones (~7 min estimado para todas) vs 0,38 s incremental; iguales.
 - 12 passed, 14 xfailed.
+
+## 2026-12-17 — TK-3
+- Uriel: «haz merge de la pr y vamos con lo que sigue». El merge de #7 por API devolvía 500
+  (GitHub); se mergeó en local con --no-ff y se empujó a main (PR #7 queda merged=true).
+  Incidente: un comando borró la rama remota de TK-2 antes del merge y cerró #7; se restauró
+  desde la copia local y se reabrió. Sin pérdida.
+- Se dejó de versionar __pycache__ (se había colado en TK-1/TK-2).
+- Fichas: CU-tokenizar-texto, INF-formato-tokenizador nuevas; CU-entrenar-tokenizador v2 (comando train).
+- train_bpe/learn_merges ganan `on_progress` (opcional) para el avance del comando.
+- Medido: comando train TinyStories 10k → 16,3 s, 99 MB. 26 passed (igual que tiktoken con GPT-2).
+- Parada completa: docs/partial_test/tokenizador-bpe.md.

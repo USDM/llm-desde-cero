@@ -4,6 +4,7 @@ id: CU-tokenizar-texto
 version: 1
 estado: vigente
 titulo: Tokenizar texto (codificar y decodificar)
+sellada_en: {commit: "14753928", fecha: 2026-12-17}
 que_hace: >
   Con un vocabulario y unas fusiones ya entrenados, convierte cualquier texto en una lista
   de números (encode) y una lista de números de vuelta en texto (decode).
@@ -38,8 +39,23 @@ contrato:
     token_ids: {tipo: lista de enteros, obligatorio: true}
   devuelve: "encode → list[int]; decode → str"
   rechazos: ["decode con un id desconocido → ValueError con el id"]
-codigo: []
+recorrido:
+  pasos:
+    - {paso: 1, archivo: src/llm/tokenizer/tokenizer.py, linea: 51, simbolo: "if chunk in self.special_token_set:", huella: "0ee93afda91043", que_hace: Las marcas especiales van directas a su único id., regla: [R3]}
+    - {paso: 2, archivo: src/llm/tokenizer/tokenizer.py, linea: 58, simbolo: "def encode_pretoken", huella: "1e95de603002f9", que_hace: Cada palabra se codifica una vez y se recuerda.}
+    - {paso: 3, archivo: src/llm/tokenizer/tokenizer.py, linea: 74, simbolo: "earliest_learned_pair = min(known_pairs, key=self.merge_rank.__getitem__)", huella: "1204a568cfbfb8", que_hace: Fusiona la pareja aprendida antes (rango más bajo) hasta que no quede ninguna conocida., regla: [R2, R6]}
+    - {paso: 4, archivo: src/llm/tokenizer/tokenizer.py, linea: 85, simbolo: "raise ValueError(f\"Ids que no están en el vocabulario", huella: "1b5c1d829adcef", que_hace: Un id desconocido es un error con el id., regla: [R5]}
+    - {paso: 5, archivo: src/llm/tokenizer/tokenizer.py, linea: 89, simbolo: "return all_bytes.decode(\"utf-8\", errors=\"replace\")", huella: "1ee9709a1bcfbf", que_hace: Pega los bytes y los convierte en texto; lo inválido sale como «�»., regla: [R1, R4]}
+    - {paso: 6, archivo: src/llm/tokenizer/__main__.py, linea: 35, simbolo: "def run_encode", huella: "1cd2b143e1830f", que_hace: El comando encode imprime los ids y debajo cada pieza.}
+usa: [INF-formato-tokenizador, CU-entrenar-tokenizador]
+codigo:
+  - {archivo: src/llm/tokenizer/tokenizer.py, simbolo: "def encode(self", huella: "0dfd46c74c0304", linea: 48}
+  - {archivo: src/llm/tokenizer/tokenizer.py, simbolo: "def apply_merges", huella: "06ed7d95c5db65", linea: 65}
+  - {archivo: src/llm/tokenizer/tokenizer.py, simbolo: "def decode(self", huella: "03f98fac987513", linea: 82}
+  - {archivo: src/llm/tokenizer/__main__.py, simbolo: "def run_decode", huella: "05724c46c46746", linea: 43}
 vigilado_por:
   - comando: uv run pytest tests/test_tokenizer.py tests/test_cli.py
     cubre: [R1, R2, R3, R4, R5, R6]
+medido:
+  igual_que_tiktoken: "7 frases (tildes, emojis, \\r\\n, vacía, <|endoftext|>) con el vocabulario oficial de GPT-2"
 divergencias: []

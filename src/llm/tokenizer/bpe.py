@@ -13,7 +13,7 @@ La idea completa en cuatro pasos:
 """
 
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 
 import regex
@@ -24,6 +24,8 @@ Piece = bytes
 Merge = tuple[Piece, Piece]
 # Una palabra partida en piezas, p. ej. (b" ", b"t", b"he").
 Word = tuple[Piece, ...]
+# Se llama con (fusiones hechas, fusiones pedidas) para enseñar el avance.
+ProgressCallback = Callable[[int, int], None]
 
 DEFAULT_SPECIAL_TOKENS: tuple[str, ...] = ("<|endoftext|>",)
 
@@ -154,7 +156,11 @@ def learn_merges_naive(word_frequencies: dict[Word, int], number_of_merges: int)
     return merges
 
 
-def learn_merges(word_frequencies: dict[Word, int], number_of_merges: int) -> list[Merge]:
+def learn_merges(
+    word_frequencies: dict[Word, int],
+    number_of_merges: int,
+    on_progress: ProgressCallback | None = None,
+) -> list[Merge]:
     """Versión incremental: mismas fusiones que la de libro, pero mucho más rápida.
 
     La observación clave: al fusionar un par, solo cambian las palabras que lo
@@ -182,6 +188,8 @@ def learn_merges(word_frequencies: dict[Word, int], number_of_merges: int) -> li
             break
         best_pair = pick_most_frequent_pair(pair_counts)
         merges.append(best_pair)
+        if on_progress is not None:
+            on_progress(len(merges), number_of_merges)
 
         # `list(...)` porque el conjunto cambia mientras actualizamos.
         for word_index in list(words_containing_pair[best_pair]):
@@ -231,6 +239,7 @@ def train_bpe(
     input_path: str | Path,
     vocab_size: int,
     special_tokens: Sequence[str] = DEFAULT_SPECIAL_TOKENS,
+    on_progress: ProgressCallback | None = None,
 ) -> tuple[dict[int, bytes], list[Merge]]:
     """Entrena un tokenizador BPE con el texto de `input_path`.
 
@@ -246,5 +255,5 @@ def train_bpe(
 
     text = read_training_text(Path(input_path))
     word_frequencies = count_word_frequencies(text, special_tokens)
-    merges = learn_merges(word_frequencies, vocab_size - minimum_vocab_size)
+    merges = learn_merges(word_frequencies, vocab_size - minimum_vocab_size, on_progress)
     return build_vocab(special_tokens, merges), merges

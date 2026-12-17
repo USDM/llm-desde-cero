@@ -3,8 +3,6 @@
 import subprocess
 import sys
 
-import pytest
-
 from conftest import FIXTURES
 
 
@@ -16,12 +14,6 @@ def ejecutar(*argumentos: str) -> subprocess.CompletedProcess:
     )
 
 
-# Los comandos todavía no existen: el subproceso no lanza NotImplementedError hacia
-# aquí, así que estos tests se marcan con un xfail estricto sin `raises`.
-pendiente_cli = pytest.mark.xfail(strict=True, reason="Se implementa en TK-tokenizador-bpe-3")
-
-
-@pendiente_cli
 def test_train_encode_decode(tmp_path):
     """BEH-train, BEH-encode, BEH-decode."""
     salida = tmp_path / "tok"
@@ -41,7 +33,6 @@ def test_train_encode_decode(tmp_path):
     assert decodificar.stdout.rstrip("\n") == "Once upon a time"
 
 
-@pendiente_cli
 def test_vocab_demasiado_pequeno_sale_con_error(tmp_path):
     """ERR-vocab-pequeno desde el comando: mensaje claro y código ≠ 0."""
     resultado = ejecutar(
