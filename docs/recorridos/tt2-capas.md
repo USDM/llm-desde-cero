@@ -1,41 +1,293 @@
 # Recorrido — TK-transformer-2: las capas básicas
 
-> Código: [`src/llm/model/layers.py`](../../src/llm/model/layers.py) · Issue #12 · Ficha: [Modelo Transformer](../sistema/infraestructura/modelo-transformer.md)
-
-**La idea en una imagen.** Un Transformer está hecho con muy pocas piezas que se repiten. Este PR
-construye las cinco más pequeñas:
-
-- **Embedding**: el diccionario que convierte cada número en un vector de 128 números.
-- **Linear**: la multiplicación por una matriz de pesos, la operación que más se repite.
-- **RMSNorm**: pone cada vector a una «escala» parecida.
-- **SwiGLU**: el «taller» donde se procesa cada posición.
-- **softmax**: convierte puntuaciones en probabilidades.
-
-Con estas cinco piezas ya se puede pasar una frase de números a probabilidades. Solo falta la
-atención (PR 3), que es la que permite que las palabras se miren entre sí.
+> Código: [`src/llm/model/layers.py`](../../src/llm/model/layers.py) · PR #19 · Issue #12 · Ficha: [Modelo Transformer](../sistema/infraestructura/modelo-transformer.md)
 
 ---
 
 # Parte 1 — La fábrica
 
-## El mapa: las funciones del PR
+## Antes de empezar: ¿qué queremos lograr al final?
 
-| Estación | Función | Qué hace |
+El modelo recibe una frase y, **para cada posición, tiene que decir qué palabra viene
+después**:
+
+| Posición | Ha leído hasta aquí | Debería predecir |
 |---|---|---|
-| 0 | `truncated_normal_parameter` | Crea pesos al azar, recortados (la usan Linear y Embedding) |
-| 1 | `Embedding.__init__` / `forward` | Número → fila de la tabla |
-| 2 | `RMSNorm.__init__` / `forward` | Normaliza cada vector |
-| 3 | `SwiGLU.__init__` / `forward` | Procesa cada posición (usa 3 `Linear` y `silu`) |
-| 3 | `Linear.__init__` / `forward` | x · Wᵀ |
-| 3 | `silu` | x · sigmoide(x) |
-| 4 | `Linear` (capa de salida) | Vector → una puntuación por pieza del vocabulario |
-| 5 | `softmax` | Puntuaciones → probabilidades |
+| 0 | «Once» | « upon» |
+| 1 | «Once upon» | « a» |
+| 2 | «Once upon a» | « time» |
+| 3 | «Once upon a time» | «,» |
 
-## La salida real
+Su respuesta, para cada posición, es una **probabilidad para cada una de las 10.000 piezas** del
+vocabulario. Por eso el producto final tiene forma `(1, 4, 10000)`: 1 frase, 4 posiciones y
+10.000 probabilidades en cada una.
+
+Todo lo que pasa en medio sirve para llegar ahí. Este PR construye las piezas de ese camino
+**excepto la atención** (PR 3). Hoy los pesos son al azar: lo que importa es entender **qué
+hace cada pieza y por qué**, no acertar.
+
+## Las palabras que vas a ver
+
+| Término | Qué es | Ejemplo |
+|---|---|---|
+| **Tensor** | Una tabla de números con cualquier número de dimensiones: una lista (1 dimensión), una tabla (2), varias tablas apiladas (3)… | `[427, 437, 259, 396]` |
+| **Forma** | Cuántos números hay en cada dimensión | `(1, 4, 128)` = 1 frase × 4 posiciones × 128 números |
+| **Lote** | Cuántas frases se procesan a la vez. Hoy 1; al entrenar, 32 | el primer número de la forma |
+| **Posición** | El lugar de cada token en la frase | 0 = «Once», 1 = «upon»… |
+| **Vector** | La lista de números que representa una palabra en una posición | `[+0.12, -0.61, -0.25, +1.17]` |
+| **d_model** | Cuántos números tiene cada vector | 128 (4 en la miniatura) |
+| **Peso / parámetro** | Un número que el modelo **aprende**. Empieza al azar; entrenar = ajustarlos | la tabla de Embedding son 10.000 × 128 pesos |
+| **Puntuación (logit)** | Un número sin límites que el modelo da a cada palabra candidata. Más alto = le gusta más | `+2.3`, `-0.7` |
+| **Probabilidad** | Entre 0 y 1; todas las de una posición suman 1 | `0.0001` |
+
+## La fábrica en miniatura
+
+Para que se vean **todos** los números, la miniatura usa vectores de **4** números en vez de
+128, y un taller (SwiGLU) de **6** en vez de 384. Las operaciones son exactamente las mismas;
+solo cambia el tamaño.
+
+```bash
+uv run python scripts/fabrica_capas.py --mini
+uv run python scripts/fabrica_capas.py --mini "tu frase"
+```
+
+### Estación 0 · Pesos iniciales al azar
+
+```text
+━━ Estación 0 · truncated_normal_parameter (la usan Linear y Embedding)
+   entra: una forma y una desviación
+   sale:  un tensor de pesos al azar, recortado
+
+   forma (400, 600) · media -0.0002 · desviación 0.0493 · máximo |0.1500| ≤ 3·0,05 = 0,15
+
+```
+
+**Qué entra.** Una forma (cuántos números queremos y cómo ordenados) y una «desviación» (cuánto
+pueden alejarse de 0).
+
+**Por qué hace falta.** Todas las capas tienen **pesos**: los números que el modelo aprenderá.
+Antes de aprender hay que darles un valor inicial. ¿Por qué al azar y no todos a 0?
+- Si todos los pesos fueran iguales, todas las «neuronas» de una capa calcularían lo mismo y
+  aprenderían lo mismo: sería como tener una sola. El azar hace que cada una empiece distinta.
+- ¿Por qué pequeños? Si empezaran grandes, los números se dispararían al multiplicarse capa tras
+  capa.
+
+**Qué hace.** Saca números de una campana de Gauss centrada en 0 y **recorta** los que se pasan
+de 3 desviaciones, para que ninguno empiece extremo por mala suerte.
+
+**Qué sale.** Una tabla de pesos. En la salida: media ≈ 0, desviación ≈ 0,05 y ninguno pasa de 0,15.
+
+### La entrada
+
+```text
+ENTRADA: 'Once upon a time'
+   tokenizador (fase 1) → [427, 437, 259, 396]  ['Once', 'Ġupon', 'Ġa', 'Ġtime']
+   forma (1, 4) = (lote, posiciones)
+
+```
+
+**Qué entra.** La frase «Once upon a time».
+
+**Por qué así.** El modelo solo sabe hacer cuentas, así que primero el tokenizador de la fase 1
+la convierte en números: `[427, 437, 259, 396]`, uno por pieza.
+
+**La forma `(1, 4)`** quiere decir **1 frase con 4 posiciones**. El 1 es el **lote**: cuando
+entrenemos meteremos 32 frases a la vez y será `(32, 128)`.
+
+### Estación 1 · Embedding: de número a vector
+
+```text
+━━ Estación 1 · Embedding(10000, 4)
+   entra: números (1, 4)
+   sale:  un vector de 4 por posición
+
+   peso de la tabla: (10000, 4)
+   (1, 4) → (1, 4, 4)
+   «Once» → fila 427 de la tabla: [+0.12, -0.61, -0.25, +1.17]
+   ¿es exactamente la fila? True
+   vector de cada posición:
+       Once → [+0.12, -0.61, -0.25, +1.17]
+      Ġupon → [+1.83, -0.21, +1.17, +0.39]
+         Ġa → [+0.85, -0.21, +1.24, -1.06]
+      Ġtime → [-0.67, +1.12, +0.92, -0.28]
+
+```
+
+**Qué entra.** Los 4 números, forma `(1, 4)`.
+
+**El problema.** Un número de token no significa nada por sí mismo. 427 («Once») y 428 pueden
+ser palabras sin ninguna relación, y sumar o comparar esos números no tiene sentido. El modelo
+necesita una forma de representar cada palabra con la que **sí se pueda calcular**.
+
+**Qué hace.** Tiene una **tabla** de 10.000 filas, una por pieza del vocabulario, y cada fila
+es un vector (aquí de 4 números; en el modelo real, de 128). El número del token dice **qué fila
+copiar**: el 427 copia la fila 427. No hace cuentas: solo busca.
+
+**Qué queremos lograr.** Que cada palabra tenga unas «coordenadas» en un espacio de
+significados. Hoy son al azar. Al entrenar, el modelo irá moviendo las filas para que palabras
+que aparecen en contextos parecidos («dog» y «cat», «happy» y «glad») acaben con vectores
+parecidos.
+
+**Qué sale.** Forma `(1, 4, 4)`: 1 frase, 4 posiciones, 4 números por posición. En la salida,
+«Once» es ahora `[+0.12, -0.61, -0.25, +1.17]`.
+
+### Estación 2 · RMSNorm: todos al mismo tamaño
+
+```text
+━━ Estación 2 · RMSNorm(4)
+   entra: vectores (1, 4, 4)
+   sale:  los mismos vectores, con RMS ≈ 1
+
+   (1, 4, 4) → (1, 4, 4)
+   RMS de cada posición antes:   [0.676, 1.107, 0.927, 0.811]
+   RMS de cada posición después: [1.0, 1.0, 1.0, 1.0]
+   vectores normalizados:
+       Once → [+0.18, -0.91, -0.37, +1.73]
+      Ġupon → [+1.65, -0.19, +1.05, +0.35]
+         Ġa → [+0.91, -0.23, +1.34, -1.14]
+      Ġtime → [-0.83, +1.38, +1.13, -0.34]
+
+```
+
+**Qué entra.** Los 4 vectores. Fíjate en su RMS («tamaño típico» de sus números): van de 0,68
+a 1,11. Cada uno tiene un tamaño distinto.
+
+**El problema.** El modelo apila muchas capas. Si un vector es grande, al multiplicarlo por pesos
+sale más grande, y capa tras capa puede dispararse, o al revés, apagarse hasta casi 0. Además,
+entrenar se vuelve inestable si los tamaños cambian mucho.
+
+**Qué hace.** Divide cada vector por su RMS. «Once» tenía RMS 0,676:
+`[+0.12, -0.61, -0.25, +1.17] ÷ 0,676 = [+0.18, -0.91, -0.37, +1.73]`. Después multiplica por un
+peso aprendido (hoy vale 1, así que no cambia nada).
+
+**Qué queremos lograr.** Que todos los vectores tengan **el mismo tamaño (RMS = 1)** sin perder
+su **dirección**. Las proporciones entre sus números se mantienen: el −0,91 sigue siendo unas
+5 veces el +0,18, y eso es lo que el vector «significa».
+
+**Qué sale.** La misma forma `(1, 4, 4)`, con RMS 1,0 en cada posición.
+
+### Estación 3 · SwiGLU: el taller de cada palabra
+
+```text
+━━ Estación 3 · SwiGLU(4, 6) → Linear w1, silu, Linear w3, Linear w2
+   entra: vectores (1, 4, 4)
+   sale:  vectores procesados, misma forma
+
+   w1 (Linear 4→6): (1, 4, 4) → (1, 4, 6)   pesos (6, 4)
+   silu:                (1, 4, 6) → (1, 4, 6)
+        ej. «Once»: [+0.43, +0.73, -0.47, +0.12, +0.27, -1.64] → [+0.26, +0.50, -0.18, +0.07, +0.15, -0.27]
+   w3 (Linear 4→6): (1, 4, 4) → (1, 4, 6)   (la «puerta»)
+   silu(w1) ⊙ w3:       (1, 4, 6) ⊙ (1, 4, 6) → (1, 4, 6)
+   w2 (Linear 6→4): (1, 4, 6) → (1, 4, 4)
+   ¿SwiGLU de una vez da lo mismo? True
+   «Once» paso a paso:
+     entra             [+0.18, -0.91, -0.37, +1.73]
+     w1                [+0.43, +0.73, -0.47, +0.12, +0.27, -1.64]
+     silu(w1)          [+0.26, +0.50, -0.18, +0.07, +0.15, -0.27]
+     w3 (puerta)       [-0.18, -0.12, -0.03, -0.24, -0.41, -0.50]
+     silu(w1) × w3     [-0.05, -0.06, +0.00, -0.02, -0.06, +0.13]
+     w2 (sale)         [-0.07, -0.13, +0.05, +0.09]
+
+```
+
+**Qué entra.** El vector normalizado de cada palabra.
+
+**El problema.** Hasta ahora solo hemos buscado y reescalado. El modelo necesita **combinar**
+los números de cada vector para sacar rasgos nuevos, por ejemplo «esto es un nombre de
+persona» o «esto va en plural». SwiGLU es el **taller** donde se hace.
+
+**Qué hace, en 4 pasos** (mira «Once» paso a paso en la salida):
+1. **w1 ensancha** de 4 a 6 números (de 128 a 384 en el modelo real). Cada número nuevo es una
+   **mezcla** de los 4 de entrada, cada uno multiplicado por un peso y sumados. Más números = más
+   espacio para rasgos.
+2. **silu** deja casi intactos los positivos (+0,43 → +0,26) y aplasta los negativos hacia 0
+   (−1,64 → −0,27). Sin este paso, varias multiplicaciones seguidas equivaldrían a una sola, y
+   el modelo solo podría aprender relaciones «en línea recta». silu le permite aprender cosas del
+   tipo «si pasa esto, entonces aquello».
+3. **w3, la puerta**, calcula otras 6 mezclas. Se multiplican número a número con las del paso
+   2: donde la puerta vale casi 0, ese rasgo se apaga; donde vale mucho, pasa amplificado.
+4. **w2 resume** de 6 a 4 para volver al tamaño de partida. Así el resultado podrá sumarse al
+   vector original dentro del bloque (PR 4).
+
+**Qué sale.** La misma forma `(1, 4, 4)`. Es el vector «procesado» de cada palabra: `«Once» →
+[-0.07, -0.13, +0.05, +0.09]`.
+
+### Estación 4 · Linear de salida: una puntuación por palabra posible
+
+```text
+━━ Estación 4 · Linear(4, 10000) — la capa de salida
+   entra: vectores (1, 4, 4)
+   sale:  una puntuación (logit) por cada pieza del vocabulario
+
+   (1, 4, 4) → (1, 4, 10000)   pesos (10000, 4)
+
+```
+
+**Qué entra.** El vector procesado de cada posición: 4 números (128 en el modelo real).
+
+**El problema.** Al final queremos opinar sobre **cada una de las 10.000 piezas** posibles: ¿es
+«time» la siguiente? ¿es «dog»? ¿es «.»? Con 4 números no tenemos 10.000 opiniones.
+
+**Qué hace.** Es otra `Linear`, pero de 4 a 10.000. Tiene una fila de pesos por cada pieza del
+vocabulario, y la puntuación de una pieza es lo mucho que el vector «se parece» a su fila (se
+multiplican número a número y se suman).
+
+**Qué sale.** Forma `(1, 4, 10000)`: **para cada una de las 4 posiciones, 10.000 puntuaciones**.
+Se llaman *logits*. Pueden ser cualquier número, también negativo: todavía no son probabilidades.
+
+### Estación 5 · softmax: de puntuaciones a probabilidades
+
+```text
+━━ Estación 5 · softmax(dim=-1)
+   entra: puntuaciones (1, 4, 10000)
+   sale:  probabilidades: cada posición suma 1
+
+   (1, 4, 10000) → (1, 4, 10000)
+   suma por posición: [1.0, 1.0, 1.0, 1.0]
+   tras «Ġtime», las 3 más probables: 'Ġwatch' 0.00010, 'ĠZoey' 0.00010, 'ince' 0.00010
+   (sin entrenar: todas rondan 1/10000 = 0,0001; la elección es aleatoria)
+
+   números enormes [1000.0, 1001.0, 1002.0] → [0.09, 0.2447, 0.6652]   (exp(1000) desbordaría; restar el máximo lo evita)
+
+```
+
+**Qué entra.** Las 10.000 puntuaciones de cada posición.
+
+**El problema.** Queremos **probabilidades**: números entre 0 y 1 que sumen 1. Las puntuaciones
+no lo son: hay negativas y no suman nada en particular.
+
+**Qué hace.**
+1. Eleva *e* a cada puntuación (`e^x`). Todo pasa a ser positivo, y las diferencias se
+   amplifican: una puntuación un poco más alta se convierte en bastante más probable.
+2. Divide cada una por la suma de todas. Ahora suman 1.
+
+Antes resta la puntuación más alta, un truco para no desbordarse que no cambia el resultado. Lo
+ves con `[1000, 1001, 1002]`.
+
+**Qué sale.** La respuesta final del modelo. Para cada posición, la probabilidad de cada pieza
+de ser **la siguiente**. Sin entrenar, todas valen ≈ 1/10.000 = 0,0001, y por eso las «más
+probables» tras «time» (`watch`, `Zoey`, `ince`) salen al azar. Al entrenar (PR 6), tras «Once
+upon a» la probabilidad de « time» subirá muchísimo.
+
+### El producto, y lo que falta
+
+```text
+PRODUCTO: (1, 4) números → (1, 4, 10000) probabilidades
+   (falta la atención: hoy cada posición se procesa sola, sin mirar a las demás)
+```
+
+**Lo que falta, y es lo más importante.** Fíjate en que cada posición ha viajado **sola**. La
+predicción que sale de «time» solo ha visto la palabra «time»: no sabe que antes iba «Once upon
+a». Por eso, sin el PR 3, el modelo nunca podría saber que después de «Once upon a time» suele
+venir una coma. La **atención** es la pieza que deja que cada palabra mire a las anteriores.
+
+## Lo mismo a tamaño real
+
+Igual que la miniatura, con los tamaños del modelo de verdad (128 y 384). Ya no caben todos los
+números, así que solo se muestran los primeros de cada vector.
 
 ```bash
 uv run python scripts/fabrica_capas.py
-uv run python scripts/fabrica_capas.py "tu frase"
 ```
 
 ```text
@@ -72,7 +324,7 @@ ENTRADA: 'Once upon a time'
 
    w1 (Linear 128→384): (1, 4, 128) → (1, 4, 384)   pesos (384, 128)
    silu:                (1, 4, 384) → (1, 4, 384)
-        ej. [-0.202, +0.026, -0.248, +0.060, …] → [-0.091, +0.013, -0.109, +0.031, …]
+        ej. «Once»: [-0.202, +0.026, -0.248, +0.060, …] → [-0.091, +0.013, -0.109, +0.031, …]
    w3 (Linear 128→384): (1, 4, 128) → (1, 4, 384)   (la «puerta»)
    silu(w1) ⊙ w3:       (1, 4, 384) ⊙ (1, 4, 384) → (1, 4, 384)
    w2 (Linear 384→128): (1, 4, 384) → (1, 4, 128)
@@ -99,29 +351,32 @@ PRODUCTO: (1, 4) números → (1, 4, 10000) probabilidades
    (falta la atención: hoy cada posición se procesa sola, sin mirar a las demás)
 ```
 
-## Qué mirar: sigue las formas
+## Resumen: cómo cambian las formas
 
-| De | A | Por qué cambia |
+| De | A | Pieza | Por qué cambia |
+|---|---|---|---|
+| `(1, 4)` | `(1, 4, 128)` | Embedding | Cada número se convierte en un vector de 128 |
+| `(1, 4, 128)` | `(1, 4, 128)` | RMSNorm | No cambia la forma, solo el tamaño de los números (RMS → 1) |
+| `(1, 4, 128)` | `(1, 4, 384)` | SwiGLU: w1 y w3 | Ensanchan: más espacio para rasgos |
+| `(1, 4, 384)` | `(1, 4, 128)` | SwiGLU: w2 | Resume y vuelve al tamaño de partida |
+| `(1, 4, 128)` | `(1, 4, 10000)` | Linear de salida | Una puntuación por cada palabra posible |
+| `(1, 4, 10000)` | `(1, 4, 10000)` | softmax | No cambia la forma: puntuaciones → probabilidades |
+
+Los dos primeros números (lote y posiciones) **nunca cambian**: estas piezas tratan cada posición
+por separado. Solo cambia el último.
+
+## El mapa: las funciones del PR
+
+| Estación | Función | Qué hace |
 |---|---|---|
-| `(1, 4)` | `(1, 4, 128)` | Embedding: cada uno de los 4 números se convierte en un vector de 128 |
-| `(1, 4, 128)` | `(1, 4, 128)` | RMSNorm no cambia la forma: solo la escala (RMS de 0,92–1,09 → exactamente 1,0) |
-| `(1, 4, 128)` | `(1, 4, 384)` | w1 y w3 **ensanchan** cada vector a 384, el «espacio de trabajo» de SwiGLU |
-| `(1, 4, 384)` | `(1, 4, 128)` | w2 lo devuelve a 128 |
-| `(1, 4, 128)` | `(1, 4, 10000)` | La capa de salida da una puntuación a cada una de las 10.000 piezas |
-| `(1, 4, 10000)` | `(1, 4, 10000)` | softmax no cambia la forma: convierte puntuaciones en probabilidades que suman 1 |
-
-El primer número de cada forma (el **lote**) y el segundo (las **posiciones**) nunca cambian:
-estas capas tratan cada posición por separado. Solo cambia el **último**.
-
-Otros detalles:
-
-- **Estación 1:** el vector de «Once» es **exactamente** la fila 427 de la tabla. Un embedding no
-  calcula nada: busca.
-- **Estación 3:** `silu` deja casi igual los positivos (+0,026 → +0,013) y aplasta los negativos
-  hacia 0 (−0,248 → −0,109).
-- **Estación 5:** sin entrenar, las tres «más probables» tras «time» son `mommies`, `cereal` y
-  `fet`, todas con ≈ 0,0001 = 1/10.000. El modelo todavía no sabe nada: reparte la probabilidad
-  casi por igual.
+| 0 | `truncated_normal_parameter` | Crea pesos al azar, recortados (la usan Linear y Embedding) |
+| 1 | `Embedding.__init__` / `forward` | Número → fila de la tabla |
+| 2 | `RMSNorm.__init__` / `forward` | Normaliza cada vector |
+| 3 | `SwiGLU.__init__` / `forward` | Procesa cada posición (usa 3 `Linear` y `silu`) |
+| 3 | `Linear.__init__` / `forward` | x · Wᵀ |
+| 3 | `silu` | x · sigmoide(x) |
+| 4 | `Linear` (capa de salida) | Vector → una puntuación por pieza del vocabulario |
+| 5 | `softmax` | Puntuaciones → probabilidades |
 
 ---
 
