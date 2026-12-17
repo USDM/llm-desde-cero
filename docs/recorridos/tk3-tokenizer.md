@@ -293,6 +293,102 @@ uv run python scripts/fabrica_tokenizer.py "tu propia frase"
 
 ---
 
+# Lo que el tokenizador guarda por dentro
+
+El tokenizador es un **traductor con un diccionario**: recibe lo que salió del entrenamiento
+y, antes de trabajar, se prepara **fichas de consulta rápida**. Todo ocurre en `__init__`:
+
+```python
+def __init__(self, vocab, merges, special_tokens=("<|endoftext|>",)):
+    # Lo que recibe
+    self.vocab = vocab                       # número → pieza
+    self.merges = list(merges)               # abreviaturas en orden
+    self.special_tokens = list(special_tokens)
+    # Lo que se prepara
+    self.id_by_piece = {piece: token_id for token_id, piece in vocab.items()}
+    self.merge_rank = {merge: rank for rank, merge in enumerate(self.merges)}
+    self.special_token_set = set(self.special_tokens)
+    self.ids_by_pretoken = {}
+```
+
+| Qué | Problema que resuelve | Ejemplo | Quién lo usa |
+|---|---|---|---|
+| `vocab` | Saber qué texto es cada número | `262 → b" the"` | `decode` |
+| `merges` | Saber qué abreviaturas existen **y en qué orden** se inventaron | `[(Ġ,t), (h,e), …]` | se convierte en `merge_rank` |
+| `special_tokens` | Que `<|endoftext|>` no se corte como texto normal | `["<|endoftext|>"]` | `encode` |
+| `id_by_piece` | `vocab` va de número a pieza; `encode` necesita lo contrario | `b" the" → 262` | `encode_pretoken` |
+| `merge_rank` | Saber si una pareja existe y cuál se aprendió antes, sin recorrer la lista | `(h,e) → 1`, `(T,h) → 387` | `apply_merges` |
+| `special_token_set` | Preguntar «¿es una marca?» al instante | `{"<|endoftext|>"}` | `encode` |
+| `ids_by_pretoken` | No traducir dos veces la misma palabra | `{" cat": [453]}` | `encode_pretoken` |
+
+**Por qué merecen la pena** (medido con 2 MB de TinyStories):
+
+| | Sin la ayuda | Con la ayuda |
+|---|---|---|
+| Buscar la fusión #9000, 2.000 veces | 0,25 s recorriendo `merges` | 0,00013 s con `merge_rank` (~2.000× más rápido) |
+| Codificar 2 MB (482.660 palabras, solo 5.876 distintas) | ~3,1 s sin memoria | **0,35 s** con `ids_by_pretoken` (~9×) |
+
+Ninguna ayuda cambia el resultado: todas lo hacen más rápido.
+
+```
+encode(" cat")
+ ├─ special_token_set   ¿es una marca?                → no
+ ├─ ids_by_pretoken     ¿ya traduje " cat"?           → no (primera vez)
+ ├─ apply_merges        Ġ c a t
+ │    ├─ merge_rank     candidatas Ġ+c #21, a+t #40    → aplica #21 → Ġc a t
+ │    ├─ merge_rank     candidatas a+t #40, Ġc+a #782  → aplica #40 → Ġc at
+ │    └─ merge_rank     candidata Ġc+at #196           → aplica     → Ġcat
+ ├─ id_by_piece         b" cat"                       → 453
+ └─ ids_by_pretoken     apunto " cat" → [453]
+
+decode([453])
+ └─ vocab               453 → b" cat"                 → " cat"
+```
+
+---
+
+# ¿Cómo se eligen las candidatas? (y por qué no está `c+a`)
+
+En la fábrica, `Ġ c a t` tiene como candidatas `Ġ+c #21` y `a+t #40`, pero **no** `c+a`.
+Las candidatas salen de dos filtros:
+
+```python
+known_pairs = [pair for pair in adjacent_pairs(word) if pair in self.merge_rank]
+```
+
+1. **`adjacent_pairs(word)`**: todas las parejas vecinas de la palabra **tal como está ahora**.
+   `Ġ c a t` → `(Ġ,c)`, `(c,a)`, `(a,t)`.
+2. **`if pair in self.merge_rank`**: de esas, solo las que **están en la lista de
+   abreviaturas aprendidas**.
+
+| Pareja vecina | ¿En `merge_rank`? | ¿Candidata? |
+|---|---|---|
+| `(Ġ,c)` | sí, #21 | ✓ |
+| `(c,a)` | **no existe** | ✗ |
+| `(a,t)` | sí, #40 | ✓ |
+
+**`c+a` no es candidata porque el entrenamiento nunca la aprendió.** No es que pierda: es
+que no está en la lista.
+
+### ¿Y por qué no se aprendió, si «ca» es común?
+
+Lo medimos con TinyStories:
+
+| Momento del entrenamiento | Veces que aparece `c+a` |
+|---|---|
+| Al empezar | 79.921, mucho, pero menos que `Ġ+c` (130.235) y `a+t` (104.203) |
+| Tras la fusión #21 (`Ġ+c`) | **19.593**: en ` cat`, ` can` o ` came`, la `c` ya está pegada al espacio (`Ġc`), así que esas parejas pasan a ser `Ġc+a` |
+| Al terminar | **0**: las palabras que aún la tenían (` scared` 6.370, ` became` 4.681, ` because` 4.564…) consiguieron sus propias abreviaturas por otro camino |
+
+`c+a` nunca llegó a ser la pareja más frecuente de su ronda: primero le ganaron otras y luego
+se quedó sin apariciones. Es una consecuencia del **orden**: las fusiones tempranas deciden qué
+parejas siguen existiendo después.
+
+Por eso, al codificar, `Ġ c a t` sigue el mismo camino que se siguió al entrenar:
+`Ġ+c` → `a+t` → `Ġc+at`.
+
+---
+
 # Parte 2 — El código, en el mismo orden que la fábrica
 
 ## A · Entrenar y guardar
