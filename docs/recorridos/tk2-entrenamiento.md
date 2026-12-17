@@ -114,7 +114,7 @@ PRODUCTO: un vocabulario de 263 piezas; las nuevas son 'at', 'th', 'the', 'cat',
 | 1 | `split_on_special_tokens` | el texto entero | 3 trozos | La marca `<|endoftext|>` queda aparte: el final de un cuento nunca se pega al principio del siguiente. |
 | 2 | `pretokenize` | cada trozo | palabras | El espacio va **delante**: `the` (inicio de frase) y `␣the` (en medio) son palabras distintas. |
 | 3 | `count_word_frequencies` + `split_into_bytes` | palabras | palabras únicas en bytes, con su cuenta | `␣cat` aparece 2 veces pero se guarda **una**, con «× 2». |
-| 4 | `adjacent_pairs` → `pick_most_frequent_pair` → `merge_pair_in_word` | palabras en piezas | una fusión por ronda | Ronda 1: `(a,t)` sale 4 veces (c**at**, s**at**, h**at** ×2… contando frecuencias). Ronda 2: **empate** a 3 entre `(t,h)` y `(h,e)`; gana `(t,h)` porque `t` va después de `h`. Ronda 3: `th+e` = `the`, que ya es una palabra entera. |
+| 4 | `adjacent_pairs` → `pick_most_frequent_pair` → `merge_pair_in_word` | palabras en piezas | una fusión por ronda | Ronda 1: `(a,t)` suma 4: `␣cat` aparece 2 veces, más `␣sat` y `␣hat` una cada una. Ronda 2: **empate** a 3 entre `(t,h)` y `(h,e)`; gana `(t,h)` porque `t` va después de `h`. Ronda 3: `th+e` = `the`, que ya es una palabra entera. |
 | 5 | `learn_merges` | lo mismo que la 4 | las mismas 6 fusiones | Hace la estación 4 de golpe y más rápido; el «¿igual?» lo comprueba. |
 | 6 | `build_vocab` | fusiones | piezas numeradas | 0–255 bytes, 256 la marca, 257+ cada fusión **en orden**. |
 | 7 | `train_bpe` | un fichero | vocabulario + fusiones | La función que usarás: lee el fichero y encadena 1→6. |
