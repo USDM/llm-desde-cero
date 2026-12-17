@@ -181,7 +181,7 @@ Cargar hace lo contrario. Fíjate en el truco de [la L86](../../src/llm/tokenize
 (`line.split(" ")`): como el espacio de verdad se escribe `Ġ`, el único espacio de cada línea
 es el que separa las dos mitades.
 
-## 3. Prepararse para codificar · `Tokenizer.__init__` · [L28](../../src/llm/tokenizer/tokenizer.py#L28)
+## 3. Prepararse para codificar · `Tokenizer.__init__` · [L26](../../src/llm/tokenizer/tokenizer.py#L26)
 
 ```python
         self.id_by_piece = {piece: token_id for token_id, piece in vocab.items()}
