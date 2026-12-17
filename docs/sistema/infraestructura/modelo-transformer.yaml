@@ -1,0 +1,47 @@
+schema_version: 1
+tipo: infraestructura
+id: INF-modelo-transformer
+version: 1
+estado: vigente
+titulo: Modelo Transformer (estilo Llama, escrito desde cero)
+sellada_en: {commit: "484da65d", fecha: 2026-12-17}
+que_es: >
+  Las piezas con las que se construye el modelo de lenguaje: capas básicas (Linear, Embedding,
+  RMSNorm, softmax, SwiGLU) y, en los siguientes PRs, RoPE, atención, bloque y modelo completo.
+# PROVISIONAL: todavía no la usa ningún caso de uso; el validador exige al menos una ficha existente.
+# Se sustituye por los casos de uso de entrenar y generar cuando nazcan (TK-transformer-6 y 7).
+sirve_a: [INF-modelo-transformer]
+decisiones:
+  - id: DEC1
+    decision: Ninguna pieza usa las versiones hechas de PyTorch; solo tensores, nn.Parameter, nn.Module y autograd.
+    porque: El objetivo es entender cada pieza (Need v1, Q-desde-cero = A). Un test lo vigila.
+    en: {archivo: tests/test_sin_atajos.py, linea: 14, simbolo: "FORBIDDEN_NAMES = {", huella: "17aa3d9f5d34d7"}
+  - id: DEC2
+    decision: Pesos iniciales con normal truncada; Linear std = sqrt(2/(entrada+salida)), Embedding std = 1, recortadas a ±3 std.
+    porque: Valores de partida ni demasiado grandes ni demasiado pequeños, como en CS336; recortar evita valores extremos raros.
+    en: {archivo: src/llm/model/layers.py, linea: 37, simbolo: "standard_deviation = math.sqrt(2.0 / (in_features + out_features))", huella: "0a652dedd03f7d"}
+  - id: DEC3
+    decision: RMSNorm calcula en float32 y devuelve el tipo de entrada.
+    porque: Elevar al cuadrado y promediar en baja precisión pierde exactitud.
+    en: {archivo: src/llm/model/layers.py, linea: 74, simbolo: "inputs_in_float32 = inputs.to(torch.float32)", huella: "18e25348c982fc"}
+  - id: DEC4
+    decision: softmax resta el máximo antes de exponenciar.
+    porque: exp(1000) desborda; restar el máximo da el mismo resultado sin desbordar.
+    en: {archivo: src/llm/model/layers.py, linea: 87, simbolo: "shifted = inputs - inputs.max(dim=dim, keepdim=True).values", huella: "0e1d3b0224bd4b"}
+  - id: DEC5
+    decision: Linear sin sesgo (bias).
+    porque: Arquitectura estilo Llama; el sesgo apenas aporta y ahorra parámetros.
+    en: {archivo: src/llm/model/layers.py, linea: 42, simbolo: "return inputs @ self.weight.T", huella: "11acfce2c93057"}
+  - id: DEC6
+    decision: La inicialización usa nn.init.trunc_normal_ de PyTorch (permitido; no es una capa).
+    porque: Rellenar números al azar recortados no es parte de lo que queremos aprender; la regla prohíbe capas y funciones del modelo, no utilidades de inicialización.
+    en: {archivo: src/llm/model/layers.py, linea: 23, simbolo: "nn.init.trunc_normal_", huella: "1aaa85a20d36eb"}
+estado_guardado:
+  persistente: []
+  se_pierde_al_reiniciar: []
+limites:
+  - {limite: "Todavía sin atención: cada posición se procesa sola (llega en TK-transformer-3).", en: {archivo: src/llm/model/layers.py, linea: 98, simbolo: "class SwiGLU", huella: "19aff9b5b62449"}}
+codigo:
+  - {archivo: src/llm/model/layers.py}
+vigilado_por:
+  - comando: uv run pytest tests/test_t2_capas.py tests/test_sin_atajos.py

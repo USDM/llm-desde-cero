@@ -13,7 +13,11 @@
   `docs/recorridos/README.md`) con dos partes: (1) **la fábrica**: un ejemplo de entrada
   pequeño que pasa por **todas** las funciones que crea o cambia el PR (empieza con un
   mapa función → estación; si una no aparece, la fábrica está incompleta), mostrando qué entra, qué función lo transforma y qué
-  sale en cada estación, hasta el producto final. La salida se genera **ejecutando** un
+  sale en cada estación, hasta el producto final. Antes de las estaciones: **qué queremos lograr al final** y un
+  **glosario** de los términos que aparecen. Cada estación lleva su trozo de salida y, debajo,
+  en llano: **qué entra · el problema que resuelve · qué hace · qué queremos lograr · qué
+  sale**, citando los números de la salida. Si los tensores son grandes, una versión
+  **en miniatura** (`--mini`) donde se vean todos los números. La salida se genera **ejecutando** un
   script `scripts/fabrica_<pieza>.py` (nunca inventada) que Uriel puede correr con su propio
   texto; (2) **el código** función por función, con el fragmento y la explicación en llano
   debajo, y enlace a la línea.

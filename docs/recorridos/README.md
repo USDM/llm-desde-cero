@@ -8,3 +8,4 @@ producto final) y **el código explicado** función por función.
 | #7 Entrenamiento BPE | [tk2-entrenamiento.md](tk2-entrenamiento.md) |
 | #8 Codificar, decodificar y comandos | [tk3-tokenizer.md](tk3-tokenizer.md) |
 | #18 Suite del Transformer | [tt1-suite-transformer.md](tt1-suite-transformer.md) |
+| #19 Capas básicas | [tt2-capas.md](tt2-capas.md) |
