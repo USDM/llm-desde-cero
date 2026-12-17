@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>El modelo completo, de principio a fin</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-0: #f4f4f1; --surface-1: #ffffff; --border: #e0e0dc;
+  --text-primary: #191919; --text-secondary: #666666;
+  --q: #257de0; --k: #f47230; --v: #00b894;
+  --head0: #257de0; --head1: #6a4ce2;
+  --neg: #ec4647; --mid: #efefef; --pos: #257de0; --masked: #d6d6d2; --seq-strong: #1757ac;
+  --w0: #257de0; --w1: #f47230; --w2: #00b894; --w3: #f2a600;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --surface-0: #111111; --surface-1: #191919; --border: #333333; --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --q: #338ced; --k: #e76624; --v: #00a888; --head0: #338ced; --head1: #9887ef;
+    --neg: #eb6263; --mid: #383838; --pos: #338ced; --masked: #2a2a2a; --seq-strong: #84b9f3;
+    --w0: #338ced; --w1: #e76624; --w2: #00a888; --w3: #d28e05;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.viz-root { background: var(--surface-0); color: var(--text-primary); min-height: 100vh; }
+.layout { display: grid; grid-template-columns: 220px 1fr; max-width: 1240px; margin: 0 auto; gap: 24px; padding: 0 20px; }
+@media (max-width: 900px) { .layout { grid-template-columns: 1fr; } nav.map { display: none; } }
+nav.map { position: sticky; top: 0; align-self: start; height: 100vh; overflow: auto; padding: 24px 0; font-size: 13px; }
+nav.map a { display: block; color: var(--text-secondary); text-decoration: none; padding: 4px 10px; border-left: 3px solid var(--border); }
+nav.map a.on { color: var(--text-primary); border-left-color: var(--text-primary); font-weight: 600; }
+nav.map .grp { margin: 14px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-secondary); }
+main { padding: 24px 0 120px; min-width: 0; }
+h1 { font-size: 30px; margin: 10px 0 4px; }
+.lead { color: var(--text-secondary); max-width: 760px; }
+h2.part { margin: 56px 0 6px; font-size: 22px; }
+.block { background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; padding: 22px 24px; margin: 18px 0; scroll-margin-top: 16px; }
+.block h3 { margin: 0 0 2px; font-size: 21px; }
+.block .kicker { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-secondary); }
+.flow-arrow { text-align: center; font-size: 26px; color: var(--text-secondary); margin: -6px 0; }
+.six { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+@media (max-width: 700px) { .six { grid-template-columns: 1fr; } }
+.q6 { border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; background: var(--surface-0); }
+.q6 .qt { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 4px; }
+.q6.wide { grid-column: 1 / -1; background: var(--surface-1); }
+.q6 p { margin: 4px 0; }
+.io { display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; align-items: center; margin-top: 12px; }
+@media (max-width: 700px) { .io { grid-template-columns: 1fr; } }
+.io .side { border: 2px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--surface-1); min-width: 0; overflow-x: auto; }
+.io .side .qt { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.io .side .desc { font-size: 13px; color: var(--text-secondary); margin: 2px 0 8px; }
+.io .mid { font-size: 28px; color: var(--text-secondary); text-align: center; }
+.words-new { margin-top: 12px; font-size: 14px; }
+.words-new b { white-space: nowrap; }
+.mono { font-family: ui-monospace, Menlo, monospace; }
+.row { display: flex; align-items: center; gap: 8px; margin: 5px 0; flex-wrap: wrap; }
+.word { min-width: 52px; text-align: right; font-weight: 600; font-size: 14px; }
+.vec { display: inline-flex; gap: 2px; }
+.cell { width: 48px; height: 28px; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center;
+  font: 12px ui-monospace, Menlo, monospace; transition: all .5s ease; }
+.cell.s { width: 42px; height: 24px; font-size: 11px; }
+.label { font: 12px ui-monospace, Menlo, monospace; padding: 1px 6px; border-radius: 4px; border: 1.5px solid; }
+.lq { border-color: var(--q); } .lk { border-color: var(--k); } .lv { border-color: var(--v); }
+.tag { font-size: 12px; color: var(--text-secondary); }
+.fade { opacity: 0; transform: translateY(6px); transition: opacity .5s, transform .5s; }
+.fade.in { opacity: 1; transform: none; }
+.hl { outline: 2px solid var(--text-primary); outline-offset: 2px; border-radius: 4px; }
+.grid { display: inline-grid; gap: 2px; }
+.gh { font: 11px ui-monospace, Menlo, monospace; color: var(--text-secondary); display: flex; align-items: center; justify-content: center; }
+.heads { display: flex; gap: 26px; flex-wrap: wrap; align-items: flex-start; }
+.headtitle { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+.h0 { color: var(--head0); } .h1 { color: var(--head1); }
+svg text { font: 12px system-ui, sans-serif; fill: var(--text-primary); }
+svg .axis { stroke: var(--border); }
+button.ctl { font: inherit; font-size: 13px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary);
+  border-radius: 8px; padding: 4px 12px; cursor: pointer; }
+.how { margin-top: 8px; }
+.how-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.stage { margin-top: 8px; min-height: 120px; overflow-x: auto; }
+.dict { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; margin-top: 14px; }
+.dict .card { border: 1px solid var(--border); border-radius: 12px; padding: 14px; background: var(--surface-1); }
+.dict .card h4 { margin: 0 0 4px; font-size: 16px; }
+.dict .card p { margin: 4px 0 8px; font-size: 14px; }
+.legend { display: inline-flex; gap: 10px; font-size: 12px; color: var(--text-secondary); align-items: center; flex-wrap: wrap; }
+.sw { width: 14px; height: 14px; border-radius: 3px; display: inline-block; vertical-align: middle; margin-right: 4px; }
+.chip { display: inline-block; border: 2px solid var(--border); border-radius: 8px; padding: 4px 10px; font-weight: 600; background: var(--surface-1); }
+.pipeline { display: flex; flex-direction: column; gap: 4px; }
+table.t { border-collapse: collapse; font-size: 14px; }
+table.t td, table.t th { border-bottom: 1px solid var(--border); padding: 5px 10px; text-align: left; vertical-align: top; }
+.piece { position: absolute; display: flex; gap: 2px; transition: transform 1.2s cubic-bezier(.4,.1,.2,1); }
+.bar { height: 22px; border-radius: 4px; background: var(--seq-strong); transition: width .8s ease; }
+input[type=range] { width: 200px; }
+
+.stack { display: flex; flex-direction: column; align-items: stretch; gap: 4px; max-width: 520px; }
+.stack .box { border: 1.5px solid var(--border); border-radius: 8px; padding: 6px 12px; background: var(--surface-0); transition: all .35s; display: flex; justify-content: space-between; gap: 10px; }
+.stack .box.on { border-color: var(--text-primary); box-shadow: 0 0 0 2px var(--text-primary) inset; background: var(--surface-1); }
+.stack .box .sh { font: 12px ui-monospace, Menlo, monospace; color: var(--text-secondary); }
+.stack .inner { margin-left: 22px; border-left: 3px solid var(--border); padding-left: 8px; display: flex; flex-direction: column; gap: 4px; }
+.sumrow { display: grid; grid-template-columns: 210px auto; gap: 8px; align-items: center; margin: 3px 0; }
+.sumrow .lbl { font-size: 13px; text-align: right; color: var(--text-secondary); }
+.sumrow .lbl b { color: var(--text-primary); }
+.hbar { display: grid; grid-template-columns: 250px 1fr 110px; gap: 10px; align-items: center; margin: 6px 0; font-size: 14px; }
+.hbar .track { background: var(--surface-0); border-radius: 4px; height: 20px; }
+.hbar .fill { height: 20px; border-radius: 0 4px 4px 0; background: var(--seq-strong); width: 0; transition: width 1s ease; }
+.hbar .val { font: 13px ui-monospace, Menlo, monospace; }
+.pred { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; margin: 8px 0; background: var(--surface-0); }
+.pred .bars .hbar { grid-template-columns: 170px 1fr 90px; }
+.ref { position: relative; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div class="layout">
+<nav class="map" id="map"></nav>
+<main id="main"></main>
+</div>
+</div>
+<script>
+const D = {"frase": "Once upon a time", "palabras": ["Once", " upon", " a", " time"], "ids": [427, 437, 259, 396], "config": {"vocab_size": 10000, "context_length": 128, "d_model": 4, "num_layers": 2, "num_heads": 2, "d_ff": 6}, "embedding": [[0.8364, -0.3622, -1.1538, -0.5612], [0.0292, -0.6343, -0.4678, 0.3774], [0.6052, 1.3177, 1.071, -1.2217], [-0.4711, -1.047, 0.4255, -1.5516]], "bloques": [{"entra": [[0.8364, -0.3622, -1.1538, -0.5612], [0.0292, -0.6343, -0.4678, 0.3774], [0.6052, 1.3177, 1.071, -1.2217], [-0.4711, -1.047, 0.4255, -1.5516]], "norm1": [[1.0628, -0.4603, -1.4663, -0.7131], [0.0668, -1.451, -1.07, 0.8632], [0.5558, 1.2102, 0.9836, -1.1221], [-0.4767, -1.0594, 0.4306, -1.57]], "atencion": [[-0.481, 0.7535, -0.4174, 0.7525], [-0.8506, 0.0502, -0.0827, 0.379], [-0.0814, 0.864, -0.0668, -0.158], [0.3026, 0.2958, -0.313, 0.4646]], "tras_atencion": [[0.3553, 0.3913, -1.5712, 0.1913], [-0.8214, -0.5842, -0.5505, 0.7564], [0.5237, 2.1817, 1.0042, -1.3797], [-0.1685, -0.7511, 0.1125, -1.087]], "norm2": [[0.4258, 0.469, -1.8831, 0.2293], [-1.1946, -0.8496, -0.8005, 1.1001], [0.3716, 1.5479, 0.7125, -0.9789], [-0.2521, -1.1239, 0.1682, -1.6263]], "swiglu": [[0.1859, -0.127, -0.476, 0.259], [-0.1687, -0.0944, -0.1081, 0.1626], [-0.5198, -0.0854, 0.0304, 0.0736], [-0.216, 0.6852, -0.845, -0.667]], "sale": [[0.5412, 0.2643, -2.0472, 0.4503], [-0.9901, -0.6786, -0.6585, 0.919], [0.0039, 2.0963, 1.0346, -1.3061], [-0.3844, -0.0659, -0.7325, -1.754]]}, {"entra": [[0.5412, 0.2643, -2.0472, 0.4503], [-0.9901, -0.6786, -0.6585, 0.919], [0.0039, 2.0963, 1.0346, -1.3061], [-0.3844, -0.0659, -0.7325, -1.754]], "norm1": [[0.4963, 0.2424, -1.8773, 0.4129], [-1.2009, -0.8231, -0.7987, 1.1147], [0.0029, 1.5657, 0.7727, -0.9755], [-0.3962, -0.068, -0.755, -1.8078]], "atencion": [[-1.3919, 0.6207, 0.6982, 0.4853], [-1.2463, -0.0135, 0.5475, 0.7873], [-0.2073, 0.4844, 0.0094, 0.0219], [0.0696, 0.5934, -0.1063, -0.2369]], "tras_atencion": [[-0.8507, 0.8849, -1.3491, 0.9356], [-2.2364, -0.6922, -0.1111, 1.7064], [-0.2034, 2.5807, 1.044, -1.2842], [-0.3148, 0.5275, -0.8389, -1.9908]], "norm2": [[-0.83, 0.8634, -1.3162, 0.9128], [-1.5428, -0.4775, -0.0766, 1.1772], [-0.1324, 1.6798, 0.6796, -0.8359], [-0.2803, 0.4697, -0.747, -1.7728]], "swiglu": [[-0.0367, -0.053, 0.1667, 0.5726], [-0.3789, -0.0393, -0.158, 0.3967], [-0.229, -0.2123, -0.1153, 0.5952], [1.659, -1.3013, 1.1313, 0.7282]], "sale": [[-0.8874, 0.832, -1.1824, 1.5081], [-2.6153, -0.7314, -0.2691, 2.1031], [-0.4324, 2.3683, 0.9288, -0.689], [1.3441, -0.7739, 0.2924, -1.2627]]}], "norma_final": [[-0.7819, 0.7331, -1.0418, 1.3288], [-1.5182, -0.4246, -0.1562, 1.2208], [-0.3238, 1.7735, 0.6955, -0.5159], [1.33, -0.7657, 0.2894, -1.2494]], "logits_primeros": [[0.025, 0.0033, 0.0163, -0.0047, -0.007, 0.0075], [-0.0152, 0.0389, 0.0071, 0.0116, -0.0084, -0.0112], [0.0038, -0.0486, -0.0141, -0.0324, 0.0373, 0.0089], [-0.0059, -0.0054, -0.006, 0.0088, -0.0062, 0.0014]], "predicciones": [{"top": [["ither", 0.00011, 0.0962], [" thread", 0.00011, 0.0941], ["}", 0.00011, 0.0927]], "siguiente_real": " upon", "prob_siguiente_real": 0.000103, "min_logit": -0.1024, "max_logit": 0.0962}, {"top": [[" burns", 0.000111, 0.1064], ["}", 0.000111, 0.1028], [" nap", 0.00011, 0.0941]], "siguiente_real": " a", "prob_siguiente_real": 0.000101, "min_logit": -0.0908, "max_logit": 0.1064}, {"top": [["Jamie", 0.00011, 0.0919], [" powers", 0.000109, 0.0895], [" Yesterday", 0.000109, 0.0885]], "siguiente_real": " time", "prob_siguiente_real": 0.000101, "min_logit": -0.0981, "max_logit": 0.0919}, {"top": [["appy", 0.000109, 0.0902], [" tissue", 0.000109, 0.0896], [" jolly", 0.000109, 0.0885]], "siguiente_real": null, "prob_siguiente_real": null, "min_logit": -0.0995, "max_logit": 0.0902}], "causal": {"palabra_cambiada": "dog", "anteriores_iguales": true}, "parametros": {"total": 80292, "formula": 80292, "partes": [["Embedding (tabla de entrada)", 40000], ["Atención (4 matrices × 2 bloques)", 128], ["SwiGLU (3 matrices × 2 bloques)", 144], ["RMSNorm (todas)", 20], ["Capa de salida", 40000]]}, "real_parametros": 3413120};
+/* Piezas comunes de las páginas visuales: colores, celdas, vectores, plano de flechas,
+   bloques con las seis preguntas y el mapa lateral. Necesita `D` (los datos) definido antes. */
+const W = D.palabras.map(w => w.trim()), N = W.length, LAST = N - 1;
+const fmt = (n, d = 2) => (n === null ? "−∞" : (n >= 0 ? "+" : "") + n.toFixed(d));
+const pct = n => Math.round(n * 100) + " %";
+const root = document.querySelector(".viz-root");
+const css = name => getComputedStyle(root).getPropertyValue(name).trim();
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const WC = () => [css("--w0"), css("--w1"), css("--w2"), css("--w3")];
+
+function mix(a, b, t) {
+  const pa = [1, 3, 5].map(i => parseInt(a.slice(i, i + 2), 16)), pb = [1, 3, 5].map(i => parseInt(b.slice(i, i + 2), 16));
+  return "#" + pa.map((v, i) => Math.round(v + (pb[i] - v) * t).toString(16).padStart(2, "0")).join("");
+}
+const diverging = (v, m = 2) => v === null ? css("--masked") : mix(css("--mid"), css(v >= 0 ? "--pos" : "--neg"), Math.min(1, Math.abs(v) / m) * .85);
+const sequential = v => mix(css("--mid"), css("--seq-strong"), Math.min(1, v));
+function textOn(bg) { const [r, g, b] = [1, 3, 5].map(i => parseInt(bg.slice(i, i + 2), 16)); return (.299 * r + .587 * g + .114 * b) > 150 ? "#191919" : "#ffffff"; }
+function el(tag, attrs = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) { if (k === "style") Object.assign(n.style, v); else if (k === "html") n.innerHTML = v; else n.setAttribute(k, v); }
+  for (const c of kids) n.append(c); return n;
+}
+function cell(v, o = {}) {
+  const bg = o.bg ?? diverging(v, o.max ?? 2);
+  return el("div", { class: "cell" + (o.s ? " s" : ""), title: o.title ?? fmt(v, 4), style: { background: bg, color: textOn(bg) } }, o.text ?? fmt(v));
+}
+const vector = (vals, o = {}) => el("div", { class: "vec" }, ...vals.map(v => cell(v, o)));
+function tensor(rows, values, o = {}) {           // una fila por palabra
+  const box = el("div");
+  rows.forEach((label, i) => box.append(el("div", { class: "row" }, el("span", { class: "word", style: { color: o.colorWords ? WC()[i] : "" } }, label), vector(values[i], { s: true }))));
+  return box;
+}
+function headsTensor(values) {                    // [cabeza][palabra][2]
+  return el("div", { class: "heads" }, ...[0, 1].map(h => el("div", {}, el("div", { class: `headtitle h${h}` }, `cabeza ${h}`), tensor(W, values[h]))));
+}
+
+/* --- plano 2D: un vector de 2 números es una flecha --- */
+function plane(size, range) {
+  const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("width", size); svg.setAttribute("height", size); svg.setAttribute("viewBox", `0 0 ${size} ${size}`);
+  const c = size / 2, s = (size / 2 - 22) / range, X = x => c + x * s, Y = y => c - y * s;
+  const add = (t, a) => { const n = document.createElementNS(NS, t); for (const [k, v] of Object.entries(a)) n.setAttribute(k, v); svg.append(n); return n; };
+  add("line", { x1: 6, y1: c, x2: size - 6, y2: c, class: "axis" }); add("line", { x1: c, y1: 6, x2: c, y2: size - 6, class: "axis" });
+  const defs = add("defs", {}); let mk = 0;
+  function arrow(x, y, color, o = {}) {
+    const id = "a" + (++mk) + Math.random().toString(36).slice(2, 7);
+    const m = document.createElementNS(NS, "marker");
+    for (const [k, v] of Object.entries({ id, viewBox: "0 0 10 10", refX: 8, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" })) m.setAttribute(k, v);
+    const p = document.createElementNS(NS, "path"); p.setAttribute("d", "M0,0 L10,5 L0,10 z"); p.setAttribute("fill", color); m.append(p); defs.append(m);
+    let ox = o.ox ?? 0, oy = o.oy ?? 0;
+    const line = add("line", { stroke: color, "stroke-width": o.width ?? 2.5, "marker-end": `url(#${id})`, "stroke-dasharray": o.dash ?? "", opacity: o.opacity ?? 1, "stroke-linecap": "round" });
+    const label = o.label ? add("text", {}) : null; if (label) label.textContent = o.label;
+    const api = { line, label, set(nx, ny, nox = ox, noy = oy) {
+      line.setAttribute("x1", X(nox)); line.setAttribute("y1", Y(noy)); line.setAttribute("x2", X(nox + nx)); line.setAttribute("y2", Y(noy + ny));
+      if (label) { label.setAttribute("x", X(nox + nx) + 6); label.setAttribute("y", Y(noy + ny) - 6); } } };
+    api.set(x, y); return api;
+  }
+  function arc(r, fromDeg, toDeg, color) {
+    const R = r * s, a0 = fromDeg * Math.PI / 180, a1 = toDeg * Math.PI / 180, big = Math.abs(toDeg - fromDeg) > 180 ? 1 : 0;
+    return add("path", { d: `M ${c + R * Math.cos(a0)} ${c - R * Math.sin(a0)} A ${R} ${R} 0 ${big} 0 ${c + R * Math.cos(a1)} ${c - R * Math.sin(a1)}`, fill: "none", stroke: color, "stroke-width": 1.5, "stroke-dasharray": "2 3" });
+  }
+  function text(x, y, t) { const n = add("text", { x: X(x), y: Y(y) }); n.textContent = t; return n; }
+  return { svg, arrow, arc, text };
+}
+const rot = ([x, y], r) => [x * Math.cos(r) - y * Math.sin(r), x * Math.sin(r) + y * Math.cos(r)];
+function animate(ms, fn, alive) {
+  const t0 = performance.now();
+  return new Promise(res => { function f(now) { if (!alive()) return res(); const t = Math.min(1, (now - t0) / ms), e = t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; fn(e); t < 1 ? requestAnimationFrame(f) : res(); } requestAnimationFrame(f); });
+}
+
+/* --- un bloque: las seis preguntas + la animación del «cómo» --- */
+const main = document.getElementById("main"), map = document.getElementById("map");
+let blockCount = 0;
+function part(title, group) { main.append(el("h2", { class: "part" }, title)); map.append(el("div", { class: "grp" }, group)); }
+function block(b) {
+  const id = "b" + (++blockCount);
+  const node = el("section", { class: "block", id });
+  node.append(el("div", { class: "kicker" }, b.kicker ?? ""), el("h3", {}, b.title));
+  const six = el("div", { class: "six" });
+  const q = (t, html, wide) => el("div", { class: "q6" + (wide ? " wide" : "") }, el("div", { class: "qt" }, t), el("div", { html }));
+  if (b.que) six.append(q("Qué es", b.que));
+  if (b.porque) six.append(q("Por qué (el problema)", b.porque));
+  if (b.paraque) six.append(q("Para qué (lo que queremos lograr)", b.paraque));
+  if (b.nuevas) six.append(q("Palabras nuevas en este bloque", b.nuevas));
+  node.append(six);
+  if (b.input || b.output) {
+    const io = el("div", { class: "io" });
+    const side = (t, d, content) => el("div", { class: "side" }, el("div", { class: "qt" }, t), el("div", { class: "desc", html: d }), content);
+    io.append(side("Entrada", b.inputDesc, b.input()), el("div", { class: "mid" }, "→"), side("Salida", b.outputDesc, b.output()));
+    node.append(io);
+  }
+  if (b.como) {
+    const stage = el("div", { class: "stage" }), replay = el("button", { class: "ctl" }, "↻ repetir");
+    const how = el("div", { class: "q6 wide how" }, el("div", { class: "how-head" }, el("div", { class: "qt" }, "Cómo (míralo moverse)"), replay),
+      el("div", { html: b.comoTexto ?? "" }), stage);
+    node.append(how);
+    let generation = 0;
+    const play = () => { const g = ++generation; stage.innerHTML = ""; b.como(stage, () => g === generation); };
+    replay.onclick = play;
+    node._play = play; node._played = false;
+  }
+  if (b.extra) node.append(b.extra());
+  main.append(node);
+  if (b.arrowAfter !== false) main.append(el("div", { class: "flow-arrow" }, "↓"));
+  map.append(el("a", { href: "#" + id, "data-id": id }, b.map ?? b.title));
+  return node;
+}
+
+/* Arranca la animación de cada bloque al llegar a él y marca el mapa lateral. */
+function startObserving() {
+  const observer = new IntersectionObserver(entries => entries.forEach(entry => {
+    const link = map.querySelector(`a[data-id="${entry.target.id}"]`);
+    if (!entry.isIntersecting) return;
+    map.querySelectorAll("a").forEach(a => a.classList.remove("on"));
+    if (link) link.classList.add("on");
+    if (entry.target._play && !entry.target._played) { entry.target._played = true; entry.target._play(); }
+  }), { threshold: 0.35 });
+  document.querySelectorAll(".block").forEach(node => observer.observe(node));
+}
+
+
+const B = D.bloques, P = D.predicciones, CFG = D.config;
+const nf = n => n.toLocaleString("es-ES");
+const pp = p => (p * 100).toFixed(4) + " %";
+
+/* =========================== PORTADA =========================== */
+main.append(el("h1", {}, "El modelo completo: de números a la palabra siguiente"),
+  el("p", { class: "lead", html: `Una sola página, de arriba abajo. En los PRs anteriores construimos las piezas por separado; aquí <b>las conectamos</b> y seguimos a la frase «${D.frase}» por <b>todo</b> el modelo, hasta que sale una predicción de la palabra siguiente.<br>Números <b>reales</b> del código (<span class="mono">src/llm/model/transformer.py</span>), en miniatura: vectores de ${CFG.d_model} números, ${CFG.num_heads} cabezas, ${CFG.num_layers} bloques. Sin entrenar. Las animaciones arrancan al llegar a cada bloque.` }));
+
+part("0. Qué queremos conseguir", "Objetivo");
+block({
+  kicker: "El objetivo", title: "Que entren números y salga, en cada posición, una apuesta por la palabra siguiente", map: "El objetivo",
+  que: `<p>El <b>modelo</b> es la máquina entera: recibe la frase convertida en números y devuelve, <b>para cada palabra</b>, un porcentaje para cada una de las ${nf(CFG.vocab_size)} palabras posibles: «qué probabilidad hay de que esta sea la siguiente».</p>`,
+  porque: `<p>Hasta ahora teníamos las piezas sueltas (Embedding, RMSNorm, atención, SwiGLU, capa de salida). Sueltas no hacen nada útil: hay que <b>conectarlas en orden</b>.</p>`,
+  paraque: `<p>Tener la máquina completa, lista para <b>entrenarla</b> (PR 5 y 6): entrenar será ajustar sus números para que la palabra de verdad reciba el porcentaje más alto.</p>`,
+  como: async (stage, alive) => {
+    const t = el("table", { class: "t" }, el("tr", {}, el("th", {}, "posición"), el("th", {}, "ha leído"), el("th", {}, "debería apostar por")));
+    W.forEach((w, i) => t.append(el("tr", { class: "fade" }, el("td", {}, String(i)), el("td", {}, W.slice(0, i + 1).join(" ")), el("td", { style: { fontWeight: 600 } }, P[i].siguiente_real ? `«${P[i].siguiente_real.trim()}»` : "(lo que siga)"))));
+    stage.append(t);
+    for (const r of t.querySelectorAll("tr.fade")) { if (!alive()) return; r.classList.add("in"); await sleep(450); }
+  },
+});
+
+/* =========================== DICCIONARIO =========================== */
+part("1. Las ideas que hacen falta (con dibujo)", "Diccionario");
+const dict = el("div", { class: "dict", id: "dict" }); main.append(dict);
+map.append(el("a", { href: "#dict" }, "Ideas nuevas + repaso"));
+function card(title, html, visual) { const c = el("div", { class: "card" }, el("h4", {}, title), el("div", { html })); if (visual) c.append(visual); dict.append(c); return c; }
+
+card("Repaso: vector", `<p>Una <b>lista de números</b> que describe una palabra. Aquí, ${CFG.d_model} números (128 en el modelo real). Azul = positivo, rojo = negativo, gris = cerca de 0.</p>`,
+  el("div", { class: "row" }, el("span", { class: "word" }, W[0]), vector(D.embedding[0], { s: true })));
+card("Repaso: las piezas que ya tenemos", `<p><b>Embedding</b>: número de token → vector (busca su fila en una tabla).<br><b>RMSNorm</b>: pone el vector a tamaño 1 sin cambiar hacia dónde apunta.<br><b>Atención</b>: cada palabra mira a las anteriores y se lleva información (<a href="atencion.html">página propia</a>).<br><b>SwiGLU</b>: el «taller» que procesa cada palabra por su cuenta.<br><b>Capa de salida</b>: vector → una puntuación por cada palabra posible.</p>`);
+card("Bloque", `<p>Un <b>paquete fijo de piezas</b> que siempre van juntas y en el mismo orden: <b>RMSNorm → atención → sumar</b>, y luego <b>RMSNorm → SwiGLU → sumar</b>. Entra un vector por palabra y sale un vector por palabra, <b>de la misma forma</b>.</p>`,
+  el("div", { class: "stack" }, ...["RMSNorm", "Atención", "+ sumar lo que entró", "RMSNorm", "SwiGLU", "+ sumar lo que entró"].map(t => el("div", { class: "box" }, t))));
+const resCard = card("Atajo residual (sumar)", `<p>En vez de <b>reemplazar</b> el vector, cada pieza propone una <b>corrección</b> que se <b>suma</b> al vector que entró: <span class="mono">sale = entra + corrección</span>. Es como tomar apuntes encima de una hoja en lugar de reescribirla entera: lo de antes no se pierde.</p>`);
+resCard.append(el("div", {}, el("div", { class: "sumrow" }, el("span", { class: "lbl" }, "entra"), vector(B[0].entra[LAST], { s: true })),
+  el("div", { class: "sumrow" }, el("span", { class: "lbl" }, "+ corrección (atención)"), vector(B[0].atencion[LAST], { s: true })),
+  el("div", { class: "sumrow" }, el("span", { class: "lbl" }, "= sale"), vector(B[0].tras_atencion[LAST], { s: true }))));
+card("Normalizar antes (pre-norm)", `<p>Cada pieza recibe una <b>copia normalizada</b> (RMSNorm) del vector, pero la suma se hace sobre el vector <b>original</b>. Así, cada pieza trabaja siempre con números de tamaño parecido y el entrenamiento es más estable.</p>`);
+card("Apilar bloques", `<p>Poner bloques <b>uno detrás de otro</b>: la salida de uno es la entrada del siguiente. Cada bloque tiene <b>sus propios pesos</b>. Más bloques = más rondas de «mirar a las anteriores y procesar». Aquí ${CFG.num_layers}; en el modelo real, 4.</p>`,
+  el("div", { class: "stack" }, ...Array.from({ length: CFG.num_layers }, (_, i) => el("div", { class: "box" }, `bloque ${i + 1}`, el("span", { class: "sh" }, "misma forma entra y sale")))));
+card("Puntuación (logit)", `<p>Un número cualquiera que el modelo da a <b>cada palabra posible</b>: más alto = le parece más probable como siguiente. Hay ${nf(CFG.vocab_size)} por posición.</p>`);
+card("Probabilidad de la palabra siguiente", `<p>Las puntuaciones convertidas en <b>porcentajes que suman 100 %</b> (softmax). Si el modelo no sabe nada, reparte por igual: 100 % ÷ ${nf(CFG.vocab_size)} = <b>0,01 %</b> cada palabra.</p>`);
+card("Parámetro", `<p>Cada <b>número que el modelo aprende</b> (los pesos de todas las tablas y matrices). Contarlos dice el «tamaño» del modelo. Este, en miniatura: <b>${nf(D.parametros.total)}</b>; el modelo real: <b>${nf(D.real_parametros)}</b>.</p>`);
+card("Contexto", `<p>El <b>máximo de palabras</b> que el modelo puede leer de una vez: ${CFG.context_length}. Si le das más, avisa con un error en vez de fallar de forma rara.</p>`);
+main.append(el("div", { class: "flow-arrow" }, "↓"));
+
+/* =========================== LOS PASOS =========================== */
+part("2. El recorrido completo", "Los pasos");
+
+block({
+  kicker: "Paso 0", title: "La entrada: números de token", map: "0 · Entrada",
+  que: `<p>La frase «${D.frase}», ya convertida en números por el tokenizador (fase 1).</p>`,
+  porque: `<p>El modelo solo hace cuentas: no entiende letras.</p>`,
+  paraque: `<p>Darle al modelo algo con lo que pueda empezar.</p>`,
+  input: () => el("div", { class: "row" }, el("span", { class: "chip" }, `«${D.frase}»`)), inputDesc: "texto",
+  output: () => el("div", { class: "row" }, ...W.map((w, i) => el("span", { class: "chip", style: { borderColor: WC()[i] } }, `${w} → ${D.ids[i]}`))), outputDesc: `${N} números <span class="mono">(1, ${N})</span>`,
+});
+
+block({
+  kicker: "Paso 1", title: "Embedding: cada número se convierte en un vector", map: "1 · Embedding",
+  que: `<p>Cada número de token elige su <b>fila</b> en una tabla de ${nf(CFG.vocab_size)} filas × ${CFG.d_model} números.</p>`,
+  porque: `<p>Un número de token es solo un nombre (427 y 428 no se parecen). Con un vector sí se pueden hacer cuentas.</p>`,
+  paraque: `<p>Dar a cada palabra una descripción numérica que el entrenamiento irá ajustando.</p>`,
+  nuevas: `<p>Ninguna (ver «Repaso» en el diccionario).</p>`,
+  input: () => el("div", { class: "row" }, ...W.map((w, i) => el("span", { class: "chip", style: { borderColor: WC()[i] } }, String(D.ids[i])))), inputDesc: `${N} números`,
+  output: () => tensor(W, D.embedding, { colorWords: true }), outputDesc: `${N} palabras × ${CFG.d_model} números <span class="mono">(1, ${N}, ${CFG.d_model})</span>`,
+});
+
+function blockStep(index) {
+  const b = B[index], n = index + 1;
+  return block({
+    kicker: `Paso ${n + 1}`, title: `Bloque ${n}: mirar a las anteriores y procesar, sumando correcciones`, map: `${n + 1} · Bloque ${n}`,
+    que: `<p>El vector de cada palabra pasa por las dos mitades del bloque:</p><p><b>1.ª mitad:</b> RMSNorm → <b>atención</b> → la corrección se <b>suma</b> a lo que entró.<br><b>2.ª mitad:</b> RMSNorm → <b>SwiGLU</b> → la corrección se <b>suma</b> otra vez.</p>`,
+    porque: index === 0 ? `<p>Cada palabra necesita dos cosas: <b>enterarse de las anteriores</b> (atención) y <b>procesar</b> lo que sabe (SwiGLU). Y no queremos que ninguna pieza <b>borre</b> lo que ya había: por eso cada una solo <b>suma</b> una corrección.</p>`
+      : `<p>Una sola ronda no basta: con un segundo bloque, cada palabra puede mirar a las anteriores <b>ya enriquecidas</b> por el bloque 1, y procesar otra vez. Este bloque tiene <b>sus propios pesos</b>, distintos de los del bloque 1.</p>`,
+    paraque: `<p>Que el vector de cada palabra salga <b>enriquecido</b>: con información de las anteriores y procesado, pero sin perder lo que traía.</p>`,
+    nuevas: index === 0 ? `<p><b>Bloque</b>, <b>atajo residual (sumar)</b>, <b>normalizar antes</b> (ver el diccionario).</p>` : `<p><b>Apilar bloques</b> (ver el diccionario).</p>`,
+    input: () => tensor(W, b.entra, { colorWords: true }), inputDesc: `${N} × ${CFG.d_model} (${index === 0 ? "sale del Embedding" : "sale del bloque 1"})`,
+    output: () => tensor(W, b.sale, { colorWords: true }), outputDesc: `${N} × ${CFG.d_model}: <b>misma forma</b>, otros números`,
+    comoTexto: `<p>Seguimos a «${W[LAST]}» por las seis partes del bloque. Fíjate en las <b>sumas</b>: cada número de abajo es el de arriba más la corrección.</p>`,
+    como: async (stage, alive) => {
+      const rows = [["entra", b.entra[LAST]], ["a) RMSNorm (copia normalizada)", b.norm1[LAST]], ["b) <b>atención</b> → corrección", b.atencion[LAST]],
+        ["c) <b>entra + corrección</b>", b.tras_atencion[LAST]], ["d) RMSNorm (copia normalizada)", b.norm2[LAST]], ["e) <b>SwiGLU</b> → corrección", b.swiglu[LAST]],
+        ["f) <b>c + corrección</b> = sale", b.sale[LAST]]];
+      const nodes = rows.map(([label, v]) => { const r = el("div", { class: "sumrow fade" }, el("span", { class: "lbl", html: label }), vector(v, { s: true })); stage.append(r); return r; });
+      const note = el("p", { class: "tag" }); stage.append(note);
+      for (let i = 0; i < nodes.length; i++) {
+        if (!alive()) return; nodes[i].classList.add("in");
+        if (i === 3 || i === 6) {
+          const base = i === 3 ? b.entra[LAST] : b.tras_atencion[LAST], corr = i === 3 ? b.atencion[LAST] : b.swiglu[LAST];
+          note.textContent = "Número a número: " + base.map((v, k) => `${fmt(v)} ${corr[k] >= 0 ? "+" : "−"} ${Math.abs(corr[k]).toFixed(2)} = ${fmt(v + corr[k])}`).join(" · ");
+          nodes[i].classList.add("hl"); await sleep(1600); nodes[i].classList.remove("hl");
+        } else await sleep(700);
+      }
+    },
+  });
+}
+B.forEach((_, i) => blockStep(i));
+
+block({
+  kicker: `Paso ${B.length + 2}`, title: "RMSNorm final", map: `${B.length + 2} · Norma final`,
+  que: `<p>Una última normalización de cada vector, después del último bloque.</p>`,
+  porque: `<p>Tras sumar tantas correcciones, los vectores pueden haber crecido o encogido.</p>`,
+  paraque: `<p>Entregar a la capa de salida vectores de tamaño parecido.</p>`,
+  input: () => tensor(W, B[B.length - 1].sale, { colorWords: true }), inputDesc: `sale del último bloque`,
+  output: () => tensor(W, D.norma_final, { colorWords: true }), outputDesc: `misma forma, normalizados`,
+});
+
+block({
+  kicker: `Paso ${B.length + 3}`, title: "Capa de salida: una puntuación para cada palabra posible", map: `${B.length + 3} · Capa de salida`,
+  que: `<p>Una matriz de ${nf(CFG.vocab_size)} filas (una por palabra del vocabulario) × ${CFG.d_model}. La puntuación de una palabra es el <b>parecido</b> entre el vector y su fila.</p>`,
+  porque: `<p>Queremos opinar sobre <b>cada una</b> de las ${nf(CFG.vocab_size)} palabras posibles, y solo tenemos ${CFG.d_model} números por posición.</p>`,
+  paraque: `<p>Tener, en cada posición, ${nf(CFG.vocab_size)} puntuaciones: cuál «gusta» más como siguiente.</p>`,
+  nuevas: `<p><b>Puntuación (logit)</b> (ver el diccionario).</p>`,
+  input: () => tensor(W, D.norma_final, { colorWords: true }), inputDesc: `${N} × ${CFG.d_model}`,
+  output: () => el("div", {}, ...W.map((w, i) => el("div", { class: "row" }, el("span", { class: "word", style: { color: WC()[i] } }, w), vector(D.logits_primeros[i], { s: true, max: .1 }), el("span", { class: "tag" }, `… y ${nf(CFG.vocab_size - 6)} más (entre ${fmt(P[i].min_logit, 3)} y ${fmt(P[i].max_logit, 3)})`)))),
+  outputDesc: `${N} × ${nf(CFG.vocab_size)} puntuaciones <span class="mono">(1, ${N}, ${CFG.vocab_size})</span> (se ven las 6 primeras)`,
+});
+
+block({
+  kicker: `Paso ${B.length + 4}`, title: "Porcentajes: la apuesta por la palabra siguiente", map: `${B.length + 4} · La predicción`,
+  que: `<p>softmax convierte las puntuaciones de cada posición en <b>porcentajes</b>. Es la respuesta final del modelo.</p>`,
+  porque: `<p>Para elegir o comparar palabras hace falta una probabilidad, no una puntuación cualquiera.</p>`,
+  paraque: `<p>Saber qué apuesta el modelo en cada posición y <b>cuánto le da a la palabra de verdad</b>. Entrenar consistirá en subir ese porcentaje.</p>`,
+  nuevas: `<p><b>Probabilidad de la palabra siguiente</b> (ver el diccionario). La línea fina marca 0,01 %: el reparto a partes iguales.</p>`,
+  comoTexto: `<p>Las 3 apuestas más altas en cada posición, y en negro la palabra que de verdad venía después. Sin entrenar, todas rondan 0,01 %: el modelo todavía <b>no sabe nada</b>.</p>`,
+  como: async (stage, alive) => {
+    const maxP = Math.max(...P.flatMap(p => [...p.top.map(t => t[1]), p.prob_siguiente_real ?? 0])) * 1.1;
+    for (let i = 0; i < N; i++) {
+      if (!alive()) return;
+      const bars = el("div", { class: "bars" });
+      const rows = P[i].top.map(([w, p]) => [`«${w.trim()}»`, p, css("--seq-strong")]);
+      if (P[i].siguiente_real) rows.push([`de verdad: «${P[i].siguiente_real.trim()}»`, P[i].prob_siguiente_real, css("--text-primary")]);
+      const fills = rows.map(([label, p, color]) => { const f = el("div", { class: "fill", style: { background: color } }); bars.append(el("div", { class: "hbar" }, el("span", {}, label), el("div", { class: "track ref", style: { backgroundImage: `linear-gradient(to right, transparent calc(${(0.0001 / maxP) * 100}% - 1px), ${css("--text-secondary")} calc(${(0.0001 / maxP) * 100}% - 1px), ${css("--text-secondary")} ${(0.0001 / maxP) * 100}%, transparent ${(0.0001 / maxP) * 100}%)` } }, f), el("span", { class: "val" }, pp(p)))); return [f, p]; });
+      stage.append(el("div", { class: "pred" }, el("div", { class: "headtitle" }, `Tras «${W.slice(0, i + 1).join(" ")}»`), bars));
+      await sleep(150); fills.forEach(([f, p]) => f.style.width = (p / maxP) * 100 + "%"); await sleep(800);
+    }
+  },
+});
+
+/* =========================== COMPROBACIONES =========================== */
+part("3. Comprobaciones", "Comprobaciones");
+block({
+  kicker: "Comprobación", title: "No mira el futuro", map: "No mira el futuro",
+  que: `<p>Cambiamos la última palabra («${W[LAST]}» → «${D.causal.palabra_cambiada}») y volvemos a pasar la frase por el modelo entero.</p>`,
+  porque: `<p>Si alguna pieza «mirara el futuro», cambiar la última palabra alteraría las predicciones de las posiciones anteriores, y el modelo haría trampa al entrenar.</p>`,
+  paraque: `<p>Confirmar que la máscara de la atención funciona también con todos los bloques apilados.</p>`,
+  extra: () => el("div", { class: "q6 wide how" }, el("div", { class: "qt" }, "Resultado"),
+    el("p", { html: `¿Las predicciones de «${W.slice(0, LAST).join("», «")}» son idénticas? <b>${D.causal.anteriores_iguales ? "Sí ✓" : "No ✗"}</b>` })),
+});
+block({
+  kicker: "Comprobación", title: "¿Dónde están los números que aprende el modelo?", map: "Los parámetros", arrowAfter: false,
+  que: `<p>Contamos los <b>parámetros</b> de cada parte, con el código (<span class="mono">count_parameters</span>) y con la fórmula (<span class="mono">expected_parameter_count</span>): coinciden (<b>${nf(D.parametros.total)}</b> = <b>${nf(D.parametros.formula)}</b>).</p>`,
+  porque: `<p>El tamaño de cada parte dice dónde está la «memoria» del modelo y cuánto costará entrenarlo.</p>`,
+  paraque: `<p>Ver que en este modelo pequeño casi todo son <b>las dos tablas de palabras</b> (Embedding y capa de salida). En modelos grandes, en cambio, dominan los bloques.</p>`,
+  comoTexto: `<p>Modelo real (config por defecto): ${nf(D.real_parametros)} parámetros.</p>`,
+  como: async (stage, alive) => {
+    const real = [["Embedding (tabla de entrada)", 1280000], ["Atención (4 matrices × 4 bloques)", 262144], ["SwiGLU (3 matrices × 4 bloques)", 589824], ["RMSNorm (todas)", 1152], ["Capa de salida", 1280000]];
+    const max = Math.max(...real.map(r => r[1]));
+    const fills = real.map(([name, v]) => { const f = el("div", { class: "fill" }); stage.append(el("div", { class: "hbar" }, el("span", {}, name), el("div", { class: "track" }, f), el("span", { class: "val" }, nf(v)))); return [f, v]; });
+    await sleep(200); if (!alive()) return; fills.forEach(([f, v]) => f.style.width = (v / max) * 100 + "%");
+  },
+});
+
+/* =========================== RESUMEN =========================== */
+part("4. Todo junto", "Resumen");
+block({
+  kicker: "Resumen", title: "Las formas, de principio a fin (modelo real)", map: "Todo junto", arrowAfter: false,
+  extra: () => {
+    const rows = [["Entrada", "texto", "(1, 4) números"], ["Embedding", "(1, 4)", "(1, 4, 128)"], ["Bloque × 4", "(1, 4, 128)", "(1, 4, 128) en cada bloque"],
+      ["   · atención + sumar", "(1, 4, 128)", "(1, 4, 128)"], ["   · SwiGLU + sumar", "(1, 4, 128)", "(1, 4, 128)"], ["RMSNorm final", "(1, 4, 128)", "(1, 4, 128)"],
+      ["Capa de salida", "(1, 4, 128)", "(1, 4, 10000) puntuaciones"], ["softmax", "(1, 4, 10000)", "(1, 4, 10000) porcentajes"]];
+    const t = el("table", { class: "t" }, el("tr", {}, el("th", {}, "paso"), el("th", {}, "entra"), el("th", {}, "sale")));
+    rows.forEach(r => t.append(el("tr", {}, ...r.map((c, i) => el("td", { class: i ? "mono" : "" }, c)))));
+    return el("div", { class: "q6 wide how" }, t, el("p", {}, "Siguiente PR: medir cuánto se equivoca (la pérdida) y corregir los pesos (AdamW). Ahí el modelo empezará a aprender."));
+  },
+});
+startObserving();
+</script>
+</body>
+</html>

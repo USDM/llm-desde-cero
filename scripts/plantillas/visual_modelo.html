@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>El modelo completo, de principio a fin</title>
+<style>
+__BASE_CSS__
+.stack { display: flex; flex-direction: column; align-items: stretch; gap: 4px; max-width: 520px; }
+.stack .box { border: 1.5px solid var(--border); border-radius: 8px; padding: 6px 12px; background: var(--surface-0); transition: all .35s; display: flex; justify-content: space-between; gap: 10px; }
+.stack .box.on { border-color: var(--text-primary); box-shadow: 0 0 0 2px var(--text-primary) inset; background: var(--surface-1); }
+.stack .box .sh { font: 12px ui-monospace, Menlo, monospace; color: var(--text-secondary); }
+.stack .inner { margin-left: 22px; border-left: 3px solid var(--border); padding-left: 8px; display: flex; flex-direction: column; gap: 4px; }
+.sumrow { display: grid; grid-template-columns: 210px auto; gap: 8px; align-items: center; margin: 3px 0; }
+.sumrow .lbl { font-size: 13px; text-align: right; color: var(--text-secondary); }
+.sumrow .lbl b { color: var(--text-primary); }
+.hbar { display: grid; grid-template-columns: 250px 1fr 110px; gap: 10px; align-items: center; margin: 6px 0; font-size: 14px; }
+.hbar .track { background: var(--surface-0); border-radius: 4px; height: 20px; }
+.hbar .fill { height: 20px; border-radius: 0 4px 4px 0; background: var(--seq-strong); width: 0; transition: width 1s ease; }
+.hbar .val { font: 13px ui-monospace, Menlo, monospace; }
+.pred { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; margin: 8px 0; background: var(--surface-0); }
+.pred .bars .hbar { grid-template-columns: 170px 1fr 90px; }
+.ref { position: relative; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div class="layout">
+<nav class="map" id="map"></nav>
+<main id="main"></main>
+</div>
+</div>
+<script>
+const D = __DATOS__;
+__BASE_JS__
+
+const B = D.bloques, P = D.predicciones, CFG = D.config;
+const nf = n => n.toLocaleString("es-ES");
+const pp = p => (p * 100).toFixed(4) + " %";
+
+/* =========================== PORTADA =========================== */
+main.append(el("h1", {}, "El modelo completo: de números a la palabra siguiente"),
+  el("p", { class: "lead", html: `Una sola página, de arriba abajo. En los PRs anteriores construimos las piezas por separado; aquí <b>las conectamos</b> y seguimos a la frase «${D.frase}» por <b>todo</b> el modelo, hasta que sale una predicción de la palabra siguiente.<br>Números <b>reales</b> del código (<span class="mono">src/llm/model/transformer.py</span>), en miniatura: vectores de ${CFG.d_model} números, ${CFG.num_heads} cabezas, ${CFG.num_layers} bloques. Sin entrenar. Las animaciones arrancan al llegar a cada bloque.` }));
+
+part("0. Qué queremos conseguir", "Objetivo");
+block({
+  kicker: "El objetivo", title: "Que entren números y salga, en cada posición, una apuesta por la palabra siguiente", map: "El objetivo",
+  que: `<p>El <b>modelo</b> es la máquina entera: recibe la frase convertida en números y devuelve, <b>para cada palabra</b>, un porcentaje para cada una de las ${nf(CFG.vocab_size)} palabras posibles: «qué probabilidad hay de que esta sea la siguiente».</p>`,
+  porque: `<p>Hasta ahora teníamos las piezas sueltas (Embedding, RMSNorm, atención, SwiGLU, capa de salida). Sueltas no hacen nada útil: hay que <b>conectarlas en orden</b>.</p>`,
+  paraque: `<p>Tener la máquina completa, lista para <b>entrenarla</b> (PR 5 y 6): entrenar será ajustar sus números para que la palabra de verdad reciba el porcentaje más alto.</p>`,
+  como: async (stage, alive) => {
+    const t = el("table", { class: "t" }, el("tr", {}, el("th", {}, "posición"), el("th", {}, "ha leído"), el("th", {}, "debería apostar por")));
+    W.forEach((w, i) => t.append(el("tr", { class: "fade" }, el("td", {}, String(i)), el("td", {}, W.slice(0, i + 1).join(" ")), el("td", { style: { fontWeight: 600 } }, P[i].siguiente_real ? `«${P[i].siguiente_real.trim()}»` : "(lo que siga)"))));
+    stage.append(t);
+    for (const r of t.querySelectorAll("tr.fade")) { if (!alive()) return; r.classList.add("in"); await sleep(450); }
+  },
+});
+
+/* =========================== DICCIONARIO =========================== */
+part("1. Las ideas que hacen falta (con dibujo)", "Diccionario");
+const dict = el("div", { class: "dict", id: "dict" }); main.append(dict);
+map.append(el("a", { href: "#dict" }, "Ideas nuevas + repaso"));
+function card(title, html, visual) { const c = el("div", { class: "card" }, el("h4", {}, title), el("div", { html })); if (visual) c.append(visual); dict.append(c); return c; }
+
+card("Repaso: vector", `<p>Una <b>lista de números</b> que describe una palabra. Aquí, ${CFG.d_model} números (128 en el modelo real). Azul = positivo, rojo = negativo, gris = cerca de 0.</p>`,
+  el("div", { class: "row" }, el("span", { class: "word" }, W[0]), vector(D.embedding[0], { s: true })));
+card("Repaso: las piezas que ya tenemos", `<p><b>Embedding</b>: número de token → vector (busca su fila en una tabla).<br><b>RMSNorm</b>: pone el vector a tamaño 1 sin cambiar hacia dónde apunta.<br><b>Atención</b>: cada palabra mira a las anteriores y se lleva información (<a href="atencion.html">página propia</a>).<br><b>SwiGLU</b>: el «taller» que procesa cada palabra por su cuenta.<br><b>Capa de salida</b>: vector → una puntuación por cada palabra posible.</p>`);
+card("Bloque", `<p>Un <b>paquete fijo de piezas</b> que siempre van juntas y en el mismo orden: <b>RMSNorm → atención → sumar</b>, y luego <b>RMSNorm → SwiGLU → sumar</b>. Entra un vector por palabra y sale un vector por palabra, <b>de la misma forma</b>.</p>`,
+  el("div", { class: "stack" }, ...["RMSNorm", "Atención", "+ sumar lo que entró", "RMSNorm", "SwiGLU", "+ sumar lo que entró"].map(t => el("div", { class: "box" }, t))));
+const resCard = card("Atajo residual (sumar)", `<p>En vez de <b>reemplazar</b> el vector, cada pieza propone una <b>corrección</b> que se <b>suma</b> al vector que entró: <span class="mono">sale = entra + corrección</span>. Es como tomar apuntes encima de una hoja en lugar de reescribirla entera: lo de antes no se pierde.</p>`);
+resCard.append(el("div", {}, el("div", { class: "sumrow" }, el("span", { class: "lbl" }, "entra"), vector(B[0].entra[LAST], { s: true })),
+  el("div", { class: "sumrow" }, el("span", { class: "lbl" }, "+ corrección (atención)"), vector(B[0].atencion[LAST], { s: true })),
+  el("div", { class: "sumrow" }, el("span", { class: "lbl" }, "= sale"), vector(B[0].tras_atencion[LAST], { s: true }))));
+card("Normalizar antes (pre-norm)", `<p>Cada pieza recibe una <b>copia normalizada</b> (RMSNorm) del vector, pero la suma se hace sobre el vector <b>original</b>. Así, cada pieza trabaja siempre con números de tamaño parecido y el entrenamiento es más estable.</p>`);
+card("Apilar bloques", `<p>Poner bloques <b>uno detrás de otro</b>: la salida de uno es la entrada del siguiente. Cada bloque tiene <b>sus propios pesos</b>. Más bloques = más rondas de «mirar a las anteriores y procesar». Aquí ${CFG.num_layers}; en el modelo real, 4.</p>`,
+  el("div", { class: "stack" }, ...Array.from({ length: CFG.num_layers }, (_, i) => el("div", { class: "box" }, `bloque ${i + 1}`, el("span", { class: "sh" }, "misma forma entra y sale")))));
+card("Puntuación (logit)", `<p>Un número cualquiera que el modelo da a <b>cada palabra posible</b>: más alto = le parece más probable como siguiente. Hay ${nf(CFG.vocab_size)} por posición.</p>`);
+card("Probabilidad de la palabra siguiente", `<p>Las puntuaciones convertidas en <b>porcentajes que suman 100 %</b> (softmax). Si el modelo no sabe nada, reparte por igual: 100 % ÷ ${nf(CFG.vocab_size)} = <b>0,01 %</b> cada palabra.</p>`);
+card("Parámetro", `<p>Cada <b>número que el modelo aprende</b> (los pesos de todas las tablas y matrices). Contarlos dice el «tamaño» del modelo. Este, en miniatura: <b>${nf(D.parametros.total)}</b>; el modelo real: <b>${nf(D.real_parametros)}</b>.</p>`);
+card("Contexto", `<p>El <b>máximo de palabras</b> que el modelo puede leer de una vez: ${CFG.context_length}. Si le das más, avisa con un error en vez de fallar de forma rara.</p>`);
+main.append(el("div", { class: "flow-arrow" }, "↓"));
+
+/* =========================== LOS PASOS =========================== */
+part("2. El recorrido completo", "Los pasos");
+
+block({
+  kicker: "Paso 0", title: "La entrada: números de token", map: "0 · Entrada",
+  que: `<p>La frase «${D.frase}», ya convertida en números por el tokenizador (fase 1).</p>`,
+  porque: `<p>El modelo solo hace cuentas: no entiende letras.</p>`,
+  paraque: `<p>Darle al modelo algo con lo que pueda empezar.</p>`,
+  input: () => el("div", { class: "row" }, el("span", { class: "chip" }, `«${D.frase}»`)), inputDesc: "texto",
+  output: () => el("div", { class: "row" }, ...W.map((w, i) => el("span", { class: "chip", style: { borderColor: WC()[i] } }, `${w} → ${D.ids[i]}`))), outputDesc: `${N} números <span class="mono">(1, ${N})</span>`,
+});
+
+block({
+  kicker: "Paso 1", title: "Embedding: cada número se convierte en un vector", map: "1 · Embedding",
+  que: `<p>Cada número de token elige su <b>fila</b> en una tabla de ${nf(CFG.vocab_size)} filas × ${CFG.d_model} números.</p>`,
+  porque: `<p>Un número de token es solo un nombre (427 y 428 no se parecen). Con un vector sí se pueden hacer cuentas.</p>`,
+  paraque: `<p>Dar a cada palabra una descripción numérica que el entrenamiento irá ajustando.</p>`,
+  nuevas: `<p>Ninguna (ver «Repaso» en el diccionario).</p>`,
+  input: () => el("div", { class: "row" }, ...W.map((w, i) => el("span", { class: "chip", style: { borderColor: WC()[i] } }, String(D.ids[i])))), inputDesc: `${N} números`,
+  output: () => tensor(W, D.embedding, { colorWords: true }), outputDesc: `${N} palabras × ${CFG.d_model} números <span class="mono">(1, ${N}, ${CFG.d_model})</span>`,
+});
+
+function blockStep(index) {
+  const b = B[index], n = index + 1;
+  return block({
+    kicker: `Paso ${n + 1}`, title: `Bloque ${n}: mirar a las anteriores y procesar, sumando correcciones`, map: `${n + 1} · Bloque ${n}`,
+    que: `<p>El vector de cada palabra pasa por las dos mitades del bloque:</p><p><b>1.ª mitad:</b> RMSNorm → <b>atención</b> → la corrección se <b>suma</b> a lo que entró.<br><b>2.ª mitad:</b> RMSNorm → <b>SwiGLU</b> → la corrección se <b>suma</b> otra vez.</p>`,
+    porque: index === 0 ? `<p>Cada palabra necesita dos cosas: <b>enterarse de las anteriores</b> (atención) y <b>procesar</b> lo que sabe (SwiGLU). Y no queremos que ninguna pieza <b>borre</b> lo que ya había: por eso cada una solo <b>suma</b> una corrección.</p>`
+      : `<p>Una sola ronda no basta: con un segundo bloque, cada palabra puede mirar a las anteriores <b>ya enriquecidas</b> por el bloque 1, y procesar otra vez. Este bloque tiene <b>sus propios pesos</b>, distintos de los del bloque 1.</p>`,
+    paraque: `<p>Que el vector de cada palabra salga <b>enriquecido</b>: con información de las anteriores y procesado, pero sin perder lo que traía.</p>`,
+    nuevas: index === 0 ? `<p><b>Bloque</b>, <b>atajo residual (sumar)</b>, <b>normalizar antes</b> (ver el diccionario).</p>` : `<p><b>Apilar bloques</b> (ver el diccionario).</p>`,
+    input: () => tensor(W, b.entra, { colorWords: true }), inputDesc: `${N} × ${CFG.d_model} (${index === 0 ? "sale del Embedding" : "sale del bloque 1"})`,
+    output: () => tensor(W, b.sale, { colorWords: true }), outputDesc: `${N} × ${CFG.d_model}: <b>misma forma</b>, otros números`,
+    comoTexto: `<p>Seguimos a «${W[LAST]}» por las seis partes del bloque. Fíjate en las <b>sumas</b>: cada número de abajo es el de arriba más la corrección.</p>`,
+    como: async (stage, alive) => {
+      const rows = [["entra", b.entra[LAST]], ["a) RMSNorm (copia normalizada)", b.norm1[LAST]], ["b) <b>atención</b> → corrección", b.atencion[LAST]],
+        ["c) <b>entra + corrección</b>", b.tras_atencion[LAST]], ["d) RMSNorm (copia normalizada)", b.norm2[LAST]], ["e) <b>SwiGLU</b> → corrección", b.swiglu[LAST]],
+        ["f) <b>c + corrección</b> = sale", b.sale[LAST]]];
+      const nodes = rows.map(([label, v]) => { const r = el("div", { class: "sumrow fade" }, el("span", { class: "lbl", html: label }), vector(v, { s: true })); stage.append(r); return r; });
+      const note = el("p", { class: "tag" }); stage.append(note);
+      for (let i = 0; i < nodes.length; i++) {
+        if (!alive()) return; nodes[i].classList.add("in");
+        if (i === 3 || i === 6) {
+          const base = i === 3 ? b.entra[LAST] : b.tras_atencion[LAST], corr = i === 3 ? b.atencion[LAST] : b.swiglu[LAST];
+          note.textContent = "Número a número: " + base.map((v, k) => `${fmt(v)} ${corr[k] >= 0 ? "+" : "−"} ${Math.abs(corr[k]).toFixed(2)} = ${fmt(v + corr[k])}`).join(" · ");
+          nodes[i].classList.add("hl"); await sleep(1600); nodes[i].classList.remove("hl");
+        } else await sleep(700);
+      }
+    },
+  });
+}
+B.forEach((_, i) => blockStep(i));
+
+block({
+  kicker: `Paso ${B.length + 2}`, title: "RMSNorm final", map: `${B.length + 2} · Norma final`,
+  que: `<p>Una última normalización de cada vector, después del último bloque.</p>`,
+  porque: `<p>Tras sumar tantas correcciones, los vectores pueden haber crecido o encogido.</p>`,
+  paraque: `<p>Entregar a la capa de salida vectores de tamaño parecido.</p>`,
+  input: () => tensor(W, B[B.length - 1].sale, { colorWords: true }), inputDesc: `sale del último bloque`,
+  output: () => tensor(W, D.norma_final, { colorWords: true }), outputDesc: `misma forma, normalizados`,
+});
+
+block({
+  kicker: `Paso ${B.length + 3}`, title: "Capa de salida: una puntuación para cada palabra posible", map: `${B.length + 3} · Capa de salida`,
+  que: `<p>Una matriz de ${nf(CFG.vocab_size)} filas (una por palabra del vocabulario) × ${CFG.d_model}. La puntuación de una palabra es el <b>parecido</b> entre el vector y su fila.</p>`,
+  porque: `<p>Queremos opinar sobre <b>cada una</b> de las ${nf(CFG.vocab_size)} palabras posibles, y solo tenemos ${CFG.d_model} números por posición.</p>`,
+  paraque: `<p>Tener, en cada posición, ${nf(CFG.vocab_size)} puntuaciones: cuál «gusta» más como siguiente.</p>`,
+  nuevas: `<p><b>Puntuación (logit)</b> (ver el diccionario).</p>`,
+  input: () => tensor(W, D.norma_final, { colorWords: true }), inputDesc: `${N} × ${CFG.d_model}`,
+  output: () => el("div", {}, ...W.map((w, i) => el("div", { class: "row" }, el("span", { class: "word", style: { color: WC()[i] } }, w), vector(D.logits_primeros[i], { s: true, max: .1 }), el("span", { class: "tag" }, `… y ${nf(CFG.vocab_size - 6)} más (entre ${fmt(P[i].min_logit, 3)} y ${fmt(P[i].max_logit, 3)})`)))),
+  outputDesc: `${N} × ${nf(CFG.vocab_size)} puntuaciones <span class="mono">(1, ${N}, ${CFG.vocab_size})</span> (se ven las 6 primeras)`,
+});
+
+block({
+  kicker: `Paso ${B.length + 4}`, title: "Porcentajes: la apuesta por la palabra siguiente", map: `${B.length + 4} · La predicción`,
+  que: `<p>softmax convierte las puntuaciones de cada posición en <b>porcentajes</b>. Es la respuesta final del modelo.</p>`,
+  porque: `<p>Para elegir o comparar palabras hace falta una probabilidad, no una puntuación cualquiera.</p>`,
+  paraque: `<p>Saber qué apuesta el modelo en cada posición y <b>cuánto le da a la palabra de verdad</b>. Entrenar consistirá en subir ese porcentaje.</p>`,
+  nuevas: `<p><b>Probabilidad de la palabra siguiente</b> (ver el diccionario). La línea fina marca 0,01 %: el reparto a partes iguales.</p>`,
+  comoTexto: `<p>Las 3 apuestas más altas en cada posición, y en negro la palabra que de verdad venía después. Sin entrenar, todas rondan 0,01 %: el modelo todavía <b>no sabe nada</b>.</p>`,
+  como: async (stage, alive) => {
+    const maxP = Math.max(...P.flatMap(p => [...p.top.map(t => t[1]), p.prob_siguiente_real ?? 0])) * 1.1;
+    for (let i = 0; i < N; i++) {
+      if (!alive()) return;
+      const bars = el("div", { class: "bars" });
+      const rows = P[i].top.map(([w, p]) => [`«${w.trim()}»`, p, css("--seq-strong")]);
+      if (P[i].siguiente_real) rows.push([`de verdad: «${P[i].siguiente_real.trim()}»`, P[i].prob_siguiente_real, css("--text-primary")]);
+      const fills = rows.map(([label, p, color]) => { const f = el("div", { class: "fill", style: { background: color } }); bars.append(el("div", { class: "hbar" }, el("span", {}, label), el("div", { class: "track ref", style: { backgroundImage: `linear-gradient(to right, transparent calc(${(0.0001 / maxP) * 100}% - 1px), ${css("--text-secondary")} calc(${(0.0001 / maxP) * 100}% - 1px), ${css("--text-secondary")} ${(0.0001 / maxP) * 100}%, transparent ${(0.0001 / maxP) * 100}%)` } }, f), el("span", { class: "val" }, pp(p)))); return [f, p]; });
+      stage.append(el("div", { class: "pred" }, el("div", { class: "headtitle" }, `Tras «${W.slice(0, i + 1).join(" ")}»`), bars));
+      await sleep(150); fills.forEach(([f, p]) => f.style.width = (p / maxP) * 100 + "%"); await sleep(800);
+    }
+  },
+});
+
+/* =========================== COMPROBACIONES =========================== */
+part("3. Comprobaciones", "Comprobaciones");
+block({
+  kicker: "Comprobación", title: "No mira el futuro", map: "No mira el futuro",
+  que: `<p>Cambiamos la última palabra («${W[LAST]}» → «${D.causal.palabra_cambiada}») y volvemos a pasar la frase por el modelo entero.</p>`,
+  porque: `<p>Si alguna pieza «mirara el futuro», cambiar la última palabra alteraría las predicciones de las posiciones anteriores, y el modelo haría trampa al entrenar.</p>`,
+  paraque: `<p>Confirmar que la máscara de la atención funciona también con todos los bloques apilados.</p>`,
+  extra: () => el("div", { class: "q6 wide how" }, el("div", { class: "qt" }, "Resultado"),
+    el("p", { html: `¿Las predicciones de «${W.slice(0, LAST).join("», «")}» son idénticas? <b>${D.causal.anteriores_iguales ? "Sí ✓" : "No ✗"}</b>` })),
+});
+block({
+  kicker: "Comprobación", title: "¿Dónde están los números que aprende el modelo?", map: "Los parámetros", arrowAfter: false,
+  que: `<p>Contamos los <b>parámetros</b> de cada parte, con el código (<span class="mono">count_parameters</span>) y con la fórmula (<span class="mono">expected_parameter_count</span>): coinciden (<b>${nf(D.parametros.total)}</b> = <b>${nf(D.parametros.formula)}</b>).</p>`,
+  porque: `<p>El tamaño de cada parte dice dónde está la «memoria» del modelo y cuánto costará entrenarlo.</p>`,
+  paraque: `<p>Ver que en este modelo pequeño casi todo son <b>las dos tablas de palabras</b> (Embedding y capa de salida). En modelos grandes, en cambio, dominan los bloques.</p>`,
+  comoTexto: `<p>Modelo real (config por defecto): ${nf(D.real_parametros)} parámetros.</p>`,
+  como: async (stage, alive) => {
+    const real = [["Embedding (tabla de entrada)", 1280000], ["Atención (4 matrices × 4 bloques)", 262144], ["SwiGLU (3 matrices × 4 bloques)", 589824], ["RMSNorm (todas)", 1152], ["Capa de salida", 1280000]];
+    const max = Math.max(...real.map(r => r[1]));
+    const fills = real.map(([name, v]) => { const f = el("div", { class: "fill" }); stage.append(el("div", { class: "hbar" }, el("span", {}, name), el("div", { class: "track" }, f), el("span", { class: "val" }, nf(v)))); return [f, v]; });
+    await sleep(200); if (!alive()) return; fills.forEach(([f, v]) => f.style.width = (v / max) * 100 + "%");
+  },
+});
+
+/* =========================== RESUMEN =========================== */
+part("4. Todo junto", "Resumen");
+block({
+  kicker: "Resumen", title: "Las formas, de principio a fin (modelo real)", map: "Todo junto", arrowAfter: false,
+  extra: () => {
+    const rows = [["Entrada", "texto", "(1, 4) números"], ["Embedding", "(1, 4)", "(1, 4, 128)"], ["Bloque × 4", "(1, 4, 128)", "(1, 4, 128) en cada bloque"],
+      ["   · atención + sumar", "(1, 4, 128)", "(1, 4, 128)"], ["   · SwiGLU + sumar", "(1, 4, 128)", "(1, 4, 128)"], ["RMSNorm final", "(1, 4, 128)", "(1, 4, 128)"],
+      ["Capa de salida", "(1, 4, 128)", "(1, 4, 10000) puntuaciones"], ["softmax", "(1, 4, 10000)", "(1, 4, 10000) porcentajes"]];
+    const t = el("table", { class: "t" }, el("tr", {}, el("th", {}, "paso"), el("th", {}, "entra"), el("th", {}, "sale")));
+    rows.forEach(r => t.append(el("tr", {}, ...r.map((c, i) => el("td", { class: i ? "mono" : "" }, c)))));
+    return el("div", { class: "q6 wide how" }, t, el("p", {}, "Siguiente PR: medir cuánto se equivoca (la pérdida) y corregir los pesos (AdamW). Ahí el modelo empezará a aprender."));
+  },
+});
+startObserving();
+</script>
+</body>
+</html>

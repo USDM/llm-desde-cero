@@ -22,3 +22,11 @@
 - RoPE (parejas intercaladas, buffers no persistentes), atención con máscara −∞ y √d, multi-cabeza con einops.
 - 5 promesas en verde; vigilante limpio. 50 passed, 18 xfailed. Ficha v2 sellada.
 - Fábrica en miniatura (2 cabezas de 2: giros visibles en el plano; matrices de atención por cabeza).
+
+## 2026-12-18 — TK-4
+- Uriel validó la página visual con scroll del PR #20 («ahora sí entendí, guárdalo… así las
+  posteriores»): formato fijado en CLAUDE.md y memoria. #20 mergeado, #13 cerrado.
+- Bloque pre-norm con atajos residuales, modelo completo, RoPE compartida, errores de contexto y cabezas.
+- 5 promesas en verde (55 passed, 13 xfailed). Ficha v3 sellada (42 anclas).
+- Piezas comunes de las páginas visuales extraídas a scripts/plantillas/base_visual.{css,js}.
+- Página visual docs/visual/modelo.html (11 bloques, sin errores en jsdom; sin navegador real disponible).

@@ -1,0 +1,119 @@
+/* Piezas comunes de las páginas visuales: colores, celdas, vectores, plano de flechas,
+   bloques con las seis preguntas y el mapa lateral. Necesita `D` (los datos) definido antes. */
+const W = D.palabras.map(w => w.trim()), N = W.length, LAST = N - 1;
+const fmt = (n, d = 2) => (n === null ? "−∞" : (n >= 0 ? "+" : "") + n.toFixed(d));
+const pct = n => Math.round(n * 100) + " %";
+const root = document.querySelector(".viz-root");
+const css = name => getComputedStyle(root).getPropertyValue(name).trim();
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const WC = () => [css("--w0"), css("--w1"), css("--w2"), css("--w3")];
+
+function mix(a, b, t) {
+  const pa = [1, 3, 5].map(i => parseInt(a.slice(i, i + 2), 16)), pb = [1, 3, 5].map(i => parseInt(b.slice(i, i + 2), 16));
+  return "#" + pa.map((v, i) => Math.round(v + (pb[i] - v) * t).toString(16).padStart(2, "0")).join("");
+}
+const diverging = (v, m = 2) => v === null ? css("--masked") : mix(css("--mid"), css(v >= 0 ? "--pos" : "--neg"), Math.min(1, Math.abs(v) / m) * .85);
+const sequential = v => mix(css("--mid"), css("--seq-strong"), Math.min(1, v));
+function textOn(bg) { const [r, g, b] = [1, 3, 5].map(i => parseInt(bg.slice(i, i + 2), 16)); return (.299 * r + .587 * g + .114 * b) > 150 ? "#191919" : "#ffffff"; }
+function el(tag, attrs = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) { if (k === "style") Object.assign(n.style, v); else if (k === "html") n.innerHTML = v; else n.setAttribute(k, v); }
+  for (const c of kids) n.append(c); return n;
+}
+function cell(v, o = {}) {
+  const bg = o.bg ?? diverging(v, o.max ?? 2);
+  return el("div", { class: "cell" + (o.s ? " s" : ""), title: o.title ?? fmt(v, 4), style: { background: bg, color: textOn(bg) } }, o.text ?? fmt(v));
+}
+const vector = (vals, o = {}) => el("div", { class: "vec" }, ...vals.map(v => cell(v, o)));
+function tensor(rows, values, o = {}) {           // una fila por palabra
+  const box = el("div");
+  rows.forEach((label, i) => box.append(el("div", { class: "row" }, el("span", { class: "word", style: { color: o.colorWords ? WC()[i] : "" } }, label), vector(values[i], { s: true }))));
+  return box;
+}
+function headsTensor(values) {                    // [cabeza][palabra][2]
+  return el("div", { class: "heads" }, ...[0, 1].map(h => el("div", {}, el("div", { class: `headtitle h${h}` }, `cabeza ${h}`), tensor(W, values[h]))));
+}
+
+/* --- plano 2D: un vector de 2 números es una flecha --- */
+function plane(size, range) {
+  const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("width", size); svg.setAttribute("height", size); svg.setAttribute("viewBox", `0 0 ${size} ${size}`);
+  const c = size / 2, s = (size / 2 - 22) / range, X = x => c + x * s, Y = y => c - y * s;
+  const add = (t, a) => { const n = document.createElementNS(NS, t); for (const [k, v] of Object.entries(a)) n.setAttribute(k, v); svg.append(n); return n; };
+  add("line", { x1: 6, y1: c, x2: size - 6, y2: c, class: "axis" }); add("line", { x1: c, y1: 6, x2: c, y2: size - 6, class: "axis" });
+  const defs = add("defs", {}); let mk = 0;
+  function arrow(x, y, color, o = {}) {
+    const id = "a" + (++mk) + Math.random().toString(36).slice(2, 7);
+    const m = document.createElementNS(NS, "marker");
+    for (const [k, v] of Object.entries({ id, viewBox: "0 0 10 10", refX: 8, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" })) m.setAttribute(k, v);
+    const p = document.createElementNS(NS, "path"); p.setAttribute("d", "M0,0 L10,5 L0,10 z"); p.setAttribute("fill", color); m.append(p); defs.append(m);
+    let ox = o.ox ?? 0, oy = o.oy ?? 0;
+    const line = add("line", { stroke: color, "stroke-width": o.width ?? 2.5, "marker-end": `url(#${id})`, "stroke-dasharray": o.dash ?? "", opacity: o.opacity ?? 1, "stroke-linecap": "round" });
+    const label = o.label ? add("text", {}) : null; if (label) label.textContent = o.label;
+    const api = { line, label, set(nx, ny, nox = ox, noy = oy) {
+      line.setAttribute("x1", X(nox)); line.setAttribute("y1", Y(noy)); line.setAttribute("x2", X(nox + nx)); line.setAttribute("y2", Y(noy + ny));
+      if (label) { label.setAttribute("x", X(nox + nx) + 6); label.setAttribute("y", Y(noy + ny) - 6); } } };
+    api.set(x, y); return api;
+  }
+  function arc(r, fromDeg, toDeg, color) {
+    const R = r * s, a0 = fromDeg * Math.PI / 180, a1 = toDeg * Math.PI / 180, big = Math.abs(toDeg - fromDeg) > 180 ? 1 : 0;
+    return add("path", { d: `M ${c + R * Math.cos(a0)} ${c - R * Math.sin(a0)} A ${R} ${R} 0 ${big} 0 ${c + R * Math.cos(a1)} ${c - R * Math.sin(a1)}`, fill: "none", stroke: color, "stroke-width": 1.5, "stroke-dasharray": "2 3" });
+  }
+  function text(x, y, t) { const n = add("text", { x: X(x), y: Y(y) }); n.textContent = t; return n; }
+  return { svg, arrow, arc, text };
+}
+const rot = ([x, y], r) => [x * Math.cos(r) - y * Math.sin(r), x * Math.sin(r) + y * Math.cos(r)];
+function animate(ms, fn, alive) {
+  const t0 = performance.now();
+  return new Promise(res => { function f(now) { if (!alive()) return res(); const t = Math.min(1, (now - t0) / ms), e = t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; fn(e); t < 1 ? requestAnimationFrame(f) : res(); } requestAnimationFrame(f); });
+}
+
+/* --- un bloque: las seis preguntas + la animación del «cómo» --- */
+const main = document.getElementById("main"), map = document.getElementById("map");
+let blockCount = 0;
+function part(title, group) { main.append(el("h2", { class: "part" }, title)); map.append(el("div", { class: "grp" }, group)); }
+function block(b) {
+  const id = "b" + (++blockCount);
+  const node = el("section", { class: "block", id });
+  node.append(el("div", { class: "kicker" }, b.kicker ?? ""), el("h3", {}, b.title));
+  const six = el("div", { class: "six" });
+  const q = (t, html, wide) => el("div", { class: "q6" + (wide ? " wide" : "") }, el("div", { class: "qt" }, t), el("div", { html }));
+  if (b.que) six.append(q("Qué es", b.que));
+  if (b.porque) six.append(q("Por qué (el problema)", b.porque));
+  if (b.paraque) six.append(q("Para qué (lo que queremos lograr)", b.paraque));
+  if (b.nuevas) six.append(q("Palabras nuevas en este bloque", b.nuevas));
+  node.append(six);
+  if (b.input || b.output) {
+    const io = el("div", { class: "io" });
+    const side = (t, d, content) => el("div", { class: "side" }, el("div", { class: "qt" }, t), el("div", { class: "desc", html: d }), content);
+    io.append(side("Entrada", b.inputDesc, b.input()), el("div", { class: "mid" }, "→"), side("Salida", b.outputDesc, b.output()));
+    node.append(io);
+  }
+  if (b.como) {
+    const stage = el("div", { class: "stage" }), replay = el("button", { class: "ctl" }, "↻ repetir");
+    const how = el("div", { class: "q6 wide how" }, el("div", { class: "how-head" }, el("div", { class: "qt" }, "Cómo (míralo moverse)"), replay),
+      el("div", { html: b.comoTexto ?? "" }), stage);
+    node.append(how);
+    let generation = 0;
+    const play = () => { const g = ++generation; stage.innerHTML = ""; b.como(stage, () => g === generation); };
+    replay.onclick = play;
+    node._play = play; node._played = false;
+  }
+  if (b.extra) node.append(b.extra());
+  main.append(node);
+  if (b.arrowAfter !== false) main.append(el("div", { class: "flow-arrow" }, "↓"));
+  map.append(el("a", { href: "#" + id, "data-id": id }, b.map ?? b.title));
+  return node;
+}
+
+/* Arranca la animación de cada bloque al llegar a él y marca el mapa lateral. */
+function startObserving() {
+  const observer = new IntersectionObserver(entries => entries.forEach(entry => {
+    const link = map.querySelector(`a[data-id="${entry.target.id}"]`);
+    if (!entry.isIntersecting) return;
+    map.querySelectorAll("a").forEach(a => a.classList.remove("on"));
+    if (link) link.classList.add("on");
+    if (entry.target._play && !entry.target._played) { entry.target._played = true; entry.target._play(); }
+  }), { threshold: 0.35 });
+  document.querySelectorAll(".block").forEach(node => observer.observe(node));
+}
