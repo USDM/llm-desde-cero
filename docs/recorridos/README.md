@@ -9,3 +9,4 @@ producto final) y **el código explicado** función por función.
 | #8 Codificar, decodificar y comandos | [tk3-tokenizer.md](tk3-tokenizer.md) |
 | #18 Suite del Transformer | [tt1-suite-transformer.md](tt1-suite-transformer.md) |
 | #19 Capas básicas | [tt2-capas.md](tt2-capas.md) |
+| #20 RoPE y atención | [tt3-atencion.md](tt3-atencion.md) |

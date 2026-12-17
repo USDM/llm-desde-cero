@@ -380,6 +380,44 @@ por separado. Solo cambia el último.
 
 ---
 
+## Preguntas frecuentes
+
+Dudas que salieron al revisar este PR.
+
+**¿Los vectores del Embedding son al azar?** Sí: cada uno de los n números de cada fila sale al
+azar de una campana de Gauss (media 0, desviación 1, recortada a ±3). Pero el azar se usa **una
+sola vez**, al crear el modelo. Después, cada palabra recibe **siempre su misma fila**: «Once» en
+la posición 0 y en la 2 da exactamente el mismo vector. El entrenamiento irá moviendo esas filas.
+
+**En SwiGLU, ¿quién decide qué operaciones se hacen y por cuánto se multiplica?** Hay tres niveles:
+
+| Qué | Quién lo decide | Cuándo |
+|---|---|---|
+| Las operaciones y su orden (ensanchar, silu, puerta, resumir) | Investigadores, por experimentos (Shazeer, 2020) | Al diseñar la arquitectura: está en el código |
+| El tamaño (128 → 384 → 128) | Nosotros (hiperparámetro) | Antes de entrenar |
+| Por cuánto se multiplica cada número (los pesos) | El modelo, aprendiendo | Durante el entrenamiento |
+
+**¿w1, w2 y w3 multiplican por escalares?** No: son **matrices**. Cada número que sale es una
+**mezcla de todos** los que entran: `0.18·(−0.56) + (−0.91)·0.05 + (−0.37)·0.39 + 1.73·0.42 = 0.43`.
+`w2` tampoco recorta: mezcla 6 números en 4. Lo único que va **número a número** es silu y la
+multiplicación por la puerta.
+
+**¿Qué es silu?** `x × sigmoide(x)`: cada número decide cuánto de sí mismo deja pasar. Los
+positivos pasan casi enteros (+3 → +2,86) y los negativos se aplastan hacia 0 (−3 → −0,14). Sin
+este paso, apilar capas no serviría de nada: dos multiplicaciones por matrices seguidas
+equivalen a una sola. silu permite aprender reglas del tipo «si… entonces…».
+
+**¿Qué hace la capa de salida (estación 4)?** Tiene una fila por cada una de las 10.000 palabras.
+La puntuación de una palabra es el «parecido» entre el vector y su fila. Al entrenar, el vector
+de «Once» acabará apuntando hacia la fila de « upon». Es la capa más grande: 1.280.000 pesos.
+
+**¿En qué se basa softmax?** Solo en las puntuaciones: la probabilidad es proporcional a
+`e^puntuación`. Lo que cuenta es la **diferencia**: cada punto de ventaja hace a una palabra 2,7
+veces más probable. No tiene pesos ni aprende: solo traduce. Sin entrenar, todas las puntuaciones
+≈ 0, así que todas las probabilidades ≈ 1/10.000.
+
+---
+
 # Parte 2 — El código
 
 ## `truncated_normal_parameter` · [L16](../../src/llm/model/layers.py#L16)

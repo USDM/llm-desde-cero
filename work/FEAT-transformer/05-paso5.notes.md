@@ -14,3 +14,11 @@
   ficha existente y los casos de uso nacen en TK-6/7. Propuesta para la metodología: permitir sirve_a
   vacío en piezas en construcción.
 - 45 passed, 23 xfailed.
+
+## 2026-12-17 — TK-3
+- Uriel: «ok seguimos haz merge» → #19 mergeado, #12 cerrado. Preguntas frecuentes del PR #19
+  (Embedding al azar, niveles de SwiGLU, matrices vs escalares, silu, capa de salida, softmax)
+  añadidas a su recorrido en este PR (recomendado y no rechazado).
+- RoPE (parejas intercaladas, buffers no persistentes), atención con máscara −∞ y √d, multi-cabeza con einops.
+- 5 promesas en verde; vigilante limpio. 50 passed, 18 xfailed. Ficha v2 sellada.
+- Fábrica en miniatura (2 cabezas de 2: giros visibles en el plano; matrices de atención por cabeza).

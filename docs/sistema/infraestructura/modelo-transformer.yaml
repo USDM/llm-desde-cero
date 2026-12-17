@@ -4,7 +4,7 @@ id: INF-modelo-transformer
 version: 2
 estado: vigente
 titulo: Modelo Transformer (estilo Llama, escrito desde cero)
-sellada_en: {commit: "484da65d", fecha: 2026-12-17}
+sellada_en: {commit: "2f7a0100", fecha: 2026-12-17}
 que_es: >
   Las piezas con las que se construye el modelo de lenguaje: capas básicas (Linear, Embedding,
   RMSNorm, softmax, SwiGLU) y, en los siguientes PRs, RoPE, atención, bloque y modelo completo.
@@ -39,24 +39,30 @@ decisiones:
   - id: DEC7
     decision: "RoPE gira cada pareja de números vecinos (0-1, 2-3, …) un ángulo = posición × frecuencia, con frecuencias θ^(−2k/d_cabeza) y θ = 10.000."
     porque: "Así el producto q·k solo depende de la distancia entre posiciones; las frecuencias distintas codifican distancias cortas y largas."
+    en: {archivo: src/llm/model/attention.py, linea: 29, simbolo: "frequencies = theta ** (-pair_index / head_dim)", huella: "1ad6e58e5c7343"}
   - id: DEC8
     decision: Los senos y cosenos de RoPE se calculan una vez al crear la capa, para todas las posiciones hasta el contexto máximo.
     porque: Son siempre los mismos; recalcularlos en cada paso sería trabajo tirado. No son pesos (no se aprenden).
+    en: {archivo: src/llm/model/attention.py, linea: 34, simbolo: "self.register_buffer(\"cos_by_position\"", huella: "02d3c7af5aa1ec"}
   - id: DEC9
     decision: "La máscara causal pone −∞ en las puntuaciones de posiciones futuras antes del softmax."
     porque: "e^(−∞) = 0: esas posiciones reciben peso exactamente 0, así nadie mira el futuro."
+    en: {archivo: src/llm/model/attention.py, linea: 65, simbolo: "scores = scores.masked_fill(~mask, float(\"-inf\"))", huella: "11710a54ea968e"}
   - id: DEC10
     decision: "Las puntuaciones de atención se dividen por √d_cabeza."
     porque: "Sin dividir, con vectores largos las puntuaciones crecen y softmax se vuelve casi todo-o-nada, lo que frena el aprendizaje."
+    en: {archivo: src/llm/model/attention.py, linea: 62, simbolo: "scores = queries @ keys.transpose(-2, -1) / math.sqrt(head_dim)", huella: "1898d3b8af3c59"}
   - id: DEC11
     decision: Partir y juntar cabezas con einops (rearrange), RoPE solo en consultas y claves.
     porque: "Las formas quedan escritas en texto legible («b s (h d) -> b h s d»); los valores no necesitan posición."
+    en: {archivo: src/llm/model/attention.py, linea: 98, simbolo: "queries = rearrange(self.q_proj(inputs)", huella: "1866e4cbe3be2d"}
 estado_guardado:
   persistente: []
   se_pierde_al_reiniciar: []
 limites:
-  - {limite: "Todavía sin atención: cada posición se procesa sola (llega en TK-transformer-3).", en: {archivo: src/llm/model/layers.py, linea: 98, simbolo: "class SwiGLU", huella: "19aff9b5b62449"}}
+  - {limite: "Todavía no hay bloque ni modelo completo: las piezas existen por separado (llega en TK-transformer-4).", en: {archivo: src/llm/model/attention.py, linea: 75, simbolo: "class MultiHeadSelfAttention", huella: "0db00d34a7e9fb"}}
 codigo:
   - {archivo: src/llm/model/layers.py}
+  - {archivo: src/llm/model/attention.py}
 vigilado_por:
-  - comando: uv run pytest tests/test_t2_capas.py tests/test_sin_atajos.py
+  - comando: uv run pytest tests/test_t2_capas.py tests/test_t3_atencion.py tests/test_sin_atajos.py
