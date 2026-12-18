@@ -1,0 +1,30 @@
+schema_version: 1
+tipo: infraestructura
+id: INF-kv-cache
+version: 1
+estado: vigente
+titulo: KV cache (memoria de claves y valores)
+que_es: >
+  Una memoria, una por bloque, con las claves (ya giradas por RoPE) y los valores de las
+  palabras ya leídas, para que al generar solo se calcule la palabra nueva.
+sirve_a: [CU-generar-texto]
+decisiones:
+  - id: DEC1
+    decision: Se guardan las claves ya giradas.
+    porque: Girarlas otra vez en cada vuelta sería trabajo repetido; su giro no cambia.
+  - id: DEC2
+    decision: Las palabras nuevas toman posiciones a partir de donde acaba la caché.
+    porque: RoPE necesita la posición real de cada palabra en el texto.
+  - id: DEC3
+    decision: La palabra nueva en la posición p puede mirar las claves 0…p (máscara clave ≤ consulta).
+    porque: Es la misma regla causal de siempre, ahora con la parte guardada.
+  - id: DEC4
+    decision: Cuando el texto pasa del contexto, se deja de usar la caché y cada palabra se calcula como antes.
+    porque: Así el texto sigue siendo idéntico al de sin caché.
+estado_guardado:
+  persistente: []
+  se_pierde_al_reiniciar: []
+limites: []
+codigo: []
+vigilado_por:
+  - comando: uv run pytest tests/test_f4_inferencia.py -k cache
