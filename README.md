@@ -12,7 +12,7 @@ modelo grande. Cada fase deja algo que funciona y tiene tests.
 |---|---|---|---|
 | 1 | Tokenizador BPE desde cero | 1 | ✅ hecha |
 | 2 | Transformer desde cero (RMSNorm, RoPE, SwiGLU, atención, AdamW, bucle de entrenamiento) | 2–3 | ✅ hecha |
-| 3 | Primer entrenamiento real (TinyStories, GPU alquilada), barrido de LR/batch, mini ley de escala | 9, 11 | pendiente |
+| 3 | Primer entrenamiento real (TinyStories, GPU alquilada), barrido de LR/batch, mini ley de escala | 9, 11 | en curso (código en CPU; después, GPU alquilada) |
 | 4 | Inferencia (KV cache, sampling) y evaluación (perplejidad, benchmarks) | 10, 12 | ✅ certificada (PR #35) |
 | 5 | Datos: filtrado, deduplicación y mezcla (p. ej. un trozo de FineWeb; posible paso a español) | 13–14 | pendiente |
 | 6 | Post-training: SFT y GRPO con recompensas verificables | 15–16 | pendiente |

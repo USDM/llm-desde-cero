@@ -1,0 +1,11 @@
+# Feature Breakdown — FEAT-entrenamiento-gpu · automático + ahorro
+id: FEAT-entrenamiento-gpu
+lifecycle: frozen_v1  # Uriel «firmo» 2026-12-18
+pieces:
+  - {id: P1-suite, title: Suite de pruebas, done: "Todos los AC automáticos en xfail estricto; pérdidas de referencia de hoy apuntadas (AC-cpu-identico); vigilante ampliado a device.py y compare.py.", fichas: {crea: [], modifica: [], no_toca_piezas: true}}
+  - {id: P2-gpu, title: El código corre en GPU, done: "AC-cpu-identico, AC-clip, AC-bf16-cpu, AC-checkpoint-device, AC-tamano, AC-window, ERR-sin-gpu y ERR-sin-bf16 en verde.", fichas: {crea: [INF-dispositivo], modifica: [CU-entrenar-modelo, INF-optimizacion, INF-checkpoint, CU-generar-texto, CU-evaluar-modelo], no_toca_piezas: false}}
+  - {id: P3-datos, title: Datos completos, done: "AC-prepare y ERR-validacion en verde; script de descarga --train.", fichas: {crea: [], modifica: [CU-preparar-datos], no_toca_piezas: false}}
+  - {id: P4-herramientas, title: Prueba de humo, barrido, compare y guía, done: "llm.compare con su test; prueba_humo.sh y barrido.sh ensayados en CPU con tamaños diminutos; docs/gpu/guia.md.", fichas: {crea: [CU-comparar-entrenamientos], modifica: [], no_toca_piezas: false}}
+  - {id: P5-barrido-escala, title: Barrido y ley de escala (en GPU), done: "AC-humo; resultados/ del barrido y de los 4 tamaños; gráficas; gasto apuntado.", fichas: {crea: [], modifica: [], no_toca_piezas: true}}
+  - {id: P6-modelo-final, title: Modelo final (en GPU), done: "AC-medido: modelo L frente a runs/tiny con --window 128, examen, Zuzanna; gasto total ≤ 25 USD.", fichas: {crea: [], modifica: [], no_toca_piezas: true}}
+orden: "P1 → P2 → P3 → P4 en CPU (sin gastar). Después una sola sesión de GPU para P5 y P6 (alquilar una vez), con un PR para cada una."

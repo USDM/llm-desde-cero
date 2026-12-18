@@ -1,0 +1,104 @@
+# Module Spec 2B — FEAT-entrenamiento-gpu
+# needId: NEC-mxteryom-jqu5ew · Need v1 · Modalidad: automático + ahorro · Camino A · Rigor 1 (+ tope de gasto)
+id: FEAT-entrenamiento-gpu
+needRef: specs/FEAT-entrenamiento-gpu/01-need-v1.yaml
+lifecycle: frozen_v1
+rigor: 1
+camino: A
+
+# ---------- A.1 Comportamiento observable ----------
+behaviors:
+  - {id: BEH-train-gpu, text: "`llm.train` admite --device auto|cpu|cuda (auto = cuda si hay), --precision auto|fp32|bf16 (auto = bf16 en GPU, fp32 en CPU), --compile, y el tamaño del modelo: --d-model, --layers, --heads, --d-ff, --context. Al empezar imprime dispositivo, precisión y parámetros."}
+  - {id: BEH-datos-completos, text: "`scripts/descargar_tinystories.sh --train` baja el fichero de entrenamiento completo (~2,2 GB). `llm.data prepare --input …train.txt --validation-from data/tinystories-valid/val.npy --workers N --out data/tinystories-full` tokeniza todo en paralelo y copia la validación de siempre."}
+  - {id: BEH-humo, text: "`scripts/gpu/prueba_humo.sh` (≈ 2 min) comprueba la GPU y bf16, entrena 20 pasos un modelo diminuto en GPU y en CPU con la misma semilla, compara sus pérdidas y mide tokens/s del modelo grande. Dice «OK, puedes lanzar» o qué falla."}
+  - {id: BEH-barrido, text: "`scripts/gpu/barrido.sh` lanza los entrenamientos del barrido (learning rate y lote) y de la ley de escala, cada uno con su tope de minutos; `python -m llm.compare --runs runs/…` imprime una tabla (tamaño, parámetros, tokens vistos, pérdida de validación, minutos) y la guarda en JSON."}
+  - {id: BEH-usar-en-casa, text: "Los checkpoints hechos en GPU se usan en la CPU de casa con llm.generate y llm.evaluate sin cambiar nada. `llm.evaluate --window 128` mide con ventanas de 128 aunque el modelo tenga más contexto."}
+  - {id: BEH-guia, text: "docs/gpu/guia.md: alquilar, subir el código, preparar datos, prueba de humo, barrido, modelo final, descargar resultados y APAGAR la máquina, con cuánto cuesta cada paso."}
+
+rules:
+  - {id: R-mismas-formulas, text: "Ninguna fórmula cambia (vigilante activo). La GPU solo cambia dónde se calcula (.to(device)) y con qué precisión (autocast bf16)."}
+  - {id: R-cpu-identico, text: "En CPU con fp32, entrenar da exactamente las mismas pérdidas que antes de esta fase (mismos números, misma semilla)."}
+  - {id: R-bf16-donde, text: "Con bf16 solo las multiplicaciones van en 16 bits: los pesos y AdamW siguen en 32 bits, RMSNorm calcula en 32 bits y la pérdida se calcula sobre puntuaciones pasadas a 32 bits."}
+  - {id: R-validacion-comun, text: "Todos los modelos (el de runs/tiny y los nuevos) se miden con la misma validación (data/tinystories-valid/val.npy): ninguno la usó para aprender."}
+  - {id: R-comparar-128, text: "Para comparar modelos de contexto distinto, la perplejidad se mide con ventanas de 128 tokens."}
+  - {id: R-presupuesto, text: "Cada entrenamiento en GPU lleva --max-minutes; el plan de entrenamientos suma un tiempo conocido antes de lanzar; se apunta lo gastado. Tope total 25 USD."}
+  - {id: R-mismo-tokenizador, text: "Se reutiliza tokenizers/tinystories-10k (10.000 piezas) en todos los modelos."}
+
+errors:
+  - {id: ERR-sin-gpu, text: "--device cuda sin GPU → error claro («no hay GPU NVIDIA visible; usa --device cpu»)."}
+  - {id: ERR-sin-bf16, text: "--precision bf16 en una GPU que no lo soporta → error claro que sugiere fp32."}
+  - {id: ERR-validacion, text: "--validation-from con un fichero que no existe → error con la ruta."}
+  - {id: ERR-cabezas, text: "--d-model no divisible por --heads → el error que ya existe."}
+
+# ---------- A.3 Factibilidad (2026-12-18) ----------
+feasibility:
+  torch: "2.16 (CPU aquí). autocast bf16 funciona en CPU → se puede probar el camino bf16 en casa."
+  device_ya_bien: "RoPE usa register_buffer (viaja con .to); causal_mask y KVCache crean sus tensores en el device de la entrada; AdamW crea m y v con zeros_like (mismo device que el peso, si se crea tras mover)."
+  a_cambiar: "train.py no mueve nada a GPU y fija ModelConfig por defecto; clip_gradient_norm hace un .item() por tensor (≈ 30 esperas por paso); read_checkpoint sin map_location; evaluation/generation crean tensores en CPU."
+  datos: "prepare tardó 4,5 s con 22,5 MB → el fichero completo (~2,2 GB) ≈ 7–8 min en un núcleo; en paralelo, 1–2 min. ~540 M tokens → ~1,1 GB en uint16 (cabe: vocab 10.000)."
+  coste: "Ley de escala con ~20 tokens por parámetro: ~670 M tokens en total; a ≥ 100k tokens/s, < 2 h de GPU (< 2 USD en una RTX 4090). Barrido corto: < 1 h. Muy por debajo de 25 USD."
+
+# ---------- A.4 Diseño ----------
+design:
+  ficheros:
+    - "src/llm/device.py (nuevo) — pick_device(nombre) y pick_precision(nombre, device) con los errores ERR-sin-gpu y ERR-sin-bf16"
+    - "src/llm/train.py — flags de dispositivo, precisión, compile y tamaño; mover el modelo ANTES de crear AdamW; checkpoints con la config real"
+    - "src/llm/training/loop.py — lotes .to(device); autocast; pérdida sobre logits.float()"
+    - "src/llm/training/optimizer.py — clip_gradient_norm sin .item() por tensor (misma cuenta, una sola espera)"
+    - "src/llm/training/checkpoint.py — read_checkpoint(path, device) con map_location"
+    - "src/llm/training/data.py + src/llm/data.py — prepare con --workers (trozos de cuentos en paralelo, mismo resultado) y --validation-from"
+    - "src/llm/evaluation.py, evaluate.py, generate.py, model/generation.py — tensores en el device del modelo; --window y --device"
+    - "src/llm/compare.py (nuevo) — tabla de varios entrenamientos"
+    - "scripts/gpu/prueba_humo.sh, scripts/gpu/barrido.sh, docs/gpu/guia.md"
+    - "resultados/<entrenamiento>/ — run.json, metrics.jsonl y evaluation.json de cada entrenamiento de GPU (pequeños, sí van al repo; los .pt no)"
+  tamaños_ley_de_escala:
+    - {nombre: XS, d_model: 64, layers: 2, heads: 2, d_ff: 192, parametros: "≈ 1,4 M"}
+    - {nombre: S, d_model: 128, layers: 4, heads: 4, d_ff: 384, parametros: "≈ 3,4 M (el actual)"}
+    - {nombre: M, d_model: 256, layers: 6, heads: 4, d_ff: 768, parametros: "≈ 10 M"}
+    - {nombre: L, d_model: 384, layers: 6, heads: 6, d_ff: 1024, parametros: "≈ 18 M (el final)"}
+  decisiones:
+    - {id: D-device-auto, text: "Un único sitio decide el dispositivo y la precisión (src/llm/device.py); el resto recibe el device."}
+    - {id: D-optimizador-tras-mover, text: "El modelo se mueve a la GPU antes de crear AdamW, para que m y v nazcan junto a cada peso."}
+    - {id: D-bf16-autocast, text: "bf16 con torch.autocast alrededor del modelo; pérdida en 32 bits. No float16 (necesitaría escalar la pérdida)."}
+    - {id: D-clip-sin-esperas, text: "La norma global se calcula en el device y el factor se aplica con clamp(máx 1): sin if ni .item() por tensor."}
+    - {id: D-contexto-256, text: "Los modelos nuevos usan contexto 256 (para que quepan cuentos enteros y nombres repetidos); se comparan con ventanas de 128."}
+    - {id: D-tokens-por-parametro, text: "Ley de escala con ≈ 20 tokens por parámetro (regla de Chinchilla), mismo learning rate elegido en el barrido."}
+    - {id: D-barrido-pequeño, text: "El barrido se hace con el tamaño S (rápido): learning rate 3e-4, 1e-3, 3e-3, 1e-2 y lote 32, 64, 128; se elige el de menor pérdida de validación."}
+    - {id: D-compile-opcional, text: "--compile es opcional y se mide con y sin en la prueba de humo; si falla, se entrena sin él."}
+
+# ---------- A.5 Límites ----------
+nfr:
+  - {id: NFR-coste, text: "Gasto total de GPU ≤ 25 USD.", medida: "factura del proveedor + minutos apuntados"}
+  - {id: NFR-velocidad, text: "El modelo L entrena a ≥ 100.000 tokens/s en una RTX 4090 (o equivalente) con bf16.", medida: "prueba de humo"}
+  - {id: NFR-prepare, text: "Preparar el TinyStories completo ≤ 15 min.", medida: "llm.data prepare"}
+  - {id: NFR-tests, text: "uv run pytest ≤ 90 s.", medida: "pytest"}
+
+# ---------- A.6 Criterios y DONE ----------
+acceptance:
+  - {id: AC-cpu-identico, text: "10 pasos de entrenamiento en CPU fp32 dan las mismas pérdidas que antes de esta fase (números apuntados hoy, igualdad exacta)."}
+  - {id: AC-clip, text: "clip_gradient_norm nuevo = el de antes (misma norma, mismos gradientes recortados) con y sin recorte."}
+  - {id: AC-bf16-cpu, text: "--precision bf16 en CPU: 20 pasos con pérdida finita y a menos de 0,05 de la de fp32."}
+  - {id: AC-checkpoint-device, text: "Un checkpoint se guarda y se vuelve a cargar con map_location en CPU y sigue igual."}
+  - {id: AC-tamano, text: "Los flags de tamaño crean el modelo pedido (parámetros = fórmula) y quedan en run.json; generate/evaluate lo reconstruyen solos."}
+  - {id: AC-prepare, text: "prepare con --workers 1 y con --workers 4 da exactamente los mismos tokens; --validation-from copia la validación byte a byte."}
+  - {id: AC-window, text: "llm.evaluate --window 128 con un modelo de contexto 256 funciona y mide ventanas de 128."}
+  - {id: AC-errores, text: "ERR-sin-gpu, ERR-sin-bf16 y ERR-validacion con mensaje claro."}
+  - {id: AC-sin-atajos, text: "El vigilante sigue en verde y vigila también src/llm/device.py y src/llm/compare.py."}
+  - {id: AC-humo, text: "En la GPU: la prueba de humo pasa (pérdida GPU ≈ CPU tras 20 pasos, a menos de 0,05; tokens/s apuntados)."}
+  - {id: AC-medido, text: "Gráfica del barrido con el valor elegido; gráfica de la ley de escala; modelo L medido con llm.evaluate --window 128 frente a runs/tiny (menor perplejidad y mejor examen); texto de Zuzanna con el modelo L; gasto apuntado ≤ 25 USD."}
+done:
+  - "Todos los AC automáticos en verde en CPU; AC-humo y AC-medido pegados en sus PRs con salidas reales."
+  - "Cada PR con página visual (En una frase, diccionario, bloques, cómo se conecta todo con fórmulas), recorrido de referencia y fichas."
+fuera_confirmado:
+  - "Varias GPUs, FlashAttention, kernels → fase 7"
+  - "Limpiar o deduplicar datos (TinyStories tiene cuentos repetidos entre ficheros) → fase 5"
+
+# ---------- A.7 Red-team ----------
+redteam:
+  modo: rápido
+  hallazgos:
+    - {id: RT-1, text: "Olvidar apagar la máquina es el mayor riesgo de dinero. → La guía termina con «apagar» y una comprobación; cada entrenamiento tiene --max-minutes; los scripts imprimen el tiempo usado."}
+    - {id: RT-2, text: "La prueba de humo no puede ser idéntica bit a bit entre GPU y CPU (bf16 y otro orden de sumas). → Se compara con tolerancia (0,05 tras 20 pasos), no con igualdad."}
+    - {id: RT-3, text: "TinyStories tiene cuentos casi iguales en el fichero de entrenamiento y en el de validación: la perplejidad podría salir un poco optimista. → Riesgo con nombre; se trata en la fase 5."}
+    - {id: RT-4, text: "Si la GPU alquilada no soporta bf16 (p. ej. T4), todo iría más lento. → ERR-sin-bf16 lo dice al empezar; la guía pide RTX 4090/L4/A10 o mejor."}
+    - {id: RT-5, text: "Perder los resultados al apagar la máquina. → La guía descarga resultados/ y el checkpoint final antes de apagar; barrido.sh copia metrics.jsonl a resultados/ al terminar cada entrenamiento."}

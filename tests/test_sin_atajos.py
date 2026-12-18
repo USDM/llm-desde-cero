@@ -10,7 +10,7 @@ import pytest
 
 SOURCE_ROOT = Path(__file__).parent.parent / "src" / "llm"
 CHECKED_FOLDERS = [SOURCE_ROOT / "model", SOURCE_ROOT / "training"]
-CHECKED_FILES = [SOURCE_ROOT / "evaluation.py"]  # fase 4
+CHECKED_FILES = [SOURCE_ROOT / "evaluation.py", SOURCE_ROOT / "device.py", SOURCE_ROOT / "compare.py"]  # fases 4 y 3
 
 FORBIDDEN_NAMES = {
     "nn.Linear", "nn.Embedding", "nn.RMSNorm", "nn.LayerNorm", "nn.MultiheadAttention",

@@ -1,0 +1,65 @@
+# Need — FEAT-entrenamiento-gpu
+# needId árbitro: NEC-mxteryom-jqu5ew (creado 2026-12-18)
+# Origen: fase 3 de la hoja de ruta (README), clases 9 y 11. Uriel: «vamos al código, hazlo» tras la
+# explicación de qué cambia para usar la GPU.
+# Uriel «sí, firmo y sí a tus recomendaciones» 2026-12-18 (Q-ambicion = A, descripción dada por buena) → specs/FEAT-entrenamiento-gpu/01-need-v1.*
+# Granularidad: una FEAT por fase (Q-granularidad, decidido en FEAT-transformer).
+
+id: FEAT-entrenamiento-gpu
+needId: NEC-mxteryom-jqu5ew
+title: Primer entrenamiento real en GPU alquilada
+lifecycle: frozen_v1
+usesAI: false
+
+problem: |
+  El modelo actual (3,4 M parámetros, 15 min de CPU, solo el archivo pequeño de TinyStories)
+  escribe cuentos que pierden el hilo, no sabe copiar un nombre que ya apareció («Zuzanna», página
+  global) y su perplejidad es 23,6. El código solo corre en CPU, así que entrenar más grande o con
+  más datos es inviable. Uriel quiere ver qué pasa al escalar de verdad y entender cómo se deciden
+  el tamaño y los ajustes de un entrenamiento.
+
+user: |
+  Uriel, que aprende con una página visual por PR y paga la GPU. Lo usan después las fases 5
+  (datos) y 6 (post-training), que parten del modelo entrenado aquí. Si sale mal (dinero gastado
+  sin resultado), responde Uriel.
+
+scope:
+  in:
+    - Que el código entrene, genere y evalúe en GPU (NVIDIA, bfloat16) igual que en CPU, sin cambiar ninguna fórmula
+    - TinyStories completo (~2 GB) para entrenar y el archivo oficial de validación entero para medir
+    - Una prueba de humo corta nada más alquilar, antes de gastar en serio
+    - Barrido de learning rate y tamaño de lote
+    - Mini ley de escala - 3 o 4 tamaños de modelo y cómo baja la perplejidad al crecer
+    - Un modelo final más grande (~20 M parámetros) comparado con el actual con llm.evaluate
+    - Guía paso a paso para alquilar, subir el código, entrenar, descargar y APAGAR la GPU
+    - Páginas visuales, recorridos y fichas como en las fases anteriores
+  out:
+    - Datos nuevos, limpieza o deduplicación — fase 5
+    - Seguir instrucciones / post-training — fase 6
+    - Varias GPUs, kernels propios, FlashAttention — fase 7
+    - Modelos de cientos de millones de parámetros — no caben en el presupuesto
+
+expectedOutcome: |
+  Gastando ≤ 25 USD de GPU, Uriel tiene: una gráfica del barrido de learning rate con el mejor valor
+  elegido; una gráfica de la mini ley de escala (perplejidad frente a tamaño); y un modelo final que,
+  en la misma validación, tiene clara menor perplejidad y mejor examen que el actual, escribe cuentos
+  más coherentes y, en el texto de Zuzanna de la página global, copia el nombre la segunda vez (o se
+  explica por qué no). Todo se descarga y se usa en la CPU de casa; Uriel sabe explicar por qué la
+  GPU es más rápida y cómo se eligió el tamaño.
+
+assumptions:
+  - Proveedor RunPod o Lambda, GPU NVIDIA tipo RTX 4090 / L4 (< 1 USD/h); presupuesto máximo 25 USD (recomendación aceptada por Uriel al pedir el código) → si cambia, cambian los tamaños del barrido
+  - Las piezas siguen escritas a mano (vigilante activo); la GPU solo cambia dónde y con qué precisión se calcula
+  - La validación pasa a ser el archivo oficial de validación entero → el modelo actual se vuelve a medir en esa misma validación para comparar con justicia
+  - El tokenizador de 10.000 piezas se reutiliza tal cual → los modelos son comparables pieza a pieza
+  - No hay GPU en casa → lo que dependa de la GPU solo se prueba en la prueba de humo, no en los tests
+
+decisions:
+  - id: Q-ambicion
+    title: ¿Hasta dónde llega la fase 3?
+    answer: A — completa - barrido de learning rate y lote en un modelo pequeño, mini ley de escala con 4 tamaños (~1, 3, 8 y 20 M) y modelo final de ~20 M con lo mejor del barrido (Uriel, 2026-12-18, recomendada)
+  - id: Q-proveedor
+    title: Proveedor, GPU y presupuesto
+    answer: RunPod o Lambda, NVIDIA RTX 4090 / L4, máximo 25 USD (Uriel, 2026-12-18, recomendada)
+
+open_questions: []
