@@ -1,0 +1,13 @@
+# PR Plan — FEAT-entrenamiento-gpu
+id: FEAT-entrenamiento-gpu
+lifecycle: frozen_v1  # Uriel «firmo» 2026-12-18
+base: main
+tickets:
+  - {id: TK-gpu-1, piece: P1-suite, title: "Las promesas de la fase 3 están escritas como tests", rama: feat/gpu-1-suite, parada: ninguna, fichas: {crea: [], modifica: [], no_toca_piezas: true}}
+  - {id: TK-gpu-2, piece: P2-gpu, title: "El mismo código entrena en la GPU (y en la CPU da los mismos números)", rama: feat/gpu-2-dispositivo, parada: ninguna, fichas: {crea: [INF-dispositivo], modifica: [CU-entrenar-modelo, INF-optimizacion, INF-checkpoint, CU-generar-texto, CU-evaluar-modelo], no_toca_piezas: false}}
+  - {id: TK-gpu-3, piece: P3-datos, title: "Todos los cuentos de TinyStories, listos para entrenar", rama: feat/gpu-3-datos, parada: "parcial — Uriel prepara los datos completos en casa (≈ 2 min) y ve el número de tokens", fichas: {crea: [], modifica: [CU-preparar-datos], no_toca_piezas: false}}
+  - {id: TK-gpu-4, piece: P4-herramientas, title: "Todo listo para alquilar: prueba de humo, barrido y guía", rama: feat/gpu-4-herramientas, parada: "completa — Uriel ensaya en CPU prueba_humo.sh y un barrido diminuto siguiendo la guía", fichas: {crea: [CU-comparar-entrenamientos], modifica: [], no_toca_piezas: false}}
+  - {id: TK-gpu-5, piece: P5-barrido-escala, title: "Qué learning rate y qué tamaño: el barrido y la ley de escala", rama: feat/gpu-5-escala, parada: "GPU — Uriel alquila y ejecuta la guía (con Claude al lado); gasto apuntado", fichas: {crea: [], modifica: [], no_toca_piezas: true}}
+  - {id: TK-gpu-6, piece: P6-modelo-final, title: "Un modelo 5 veces más grande, medido contra el de la CPU", rama: feat/gpu-6-final, parada: "GPU — misma sesión de alquiler; Uriel descarga, APAGA y prueba el modelo en casa", fichas: {crea: [], modifica: [], no_toca_piezas: true}}
+revision_paso7: "No (rigor 1). Antes de alquilar, Claude repasa la guía y los scripts contra la spec (gasto)."
+contrato_revision: ["Cada PR con página visual (formato validado), recorrido de referencia, fichas en verde y vigilante en verde."]
