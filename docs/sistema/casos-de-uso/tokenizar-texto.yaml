@@ -4,7 +4,7 @@ id: CU-tokenizar-texto
 version: 1
 estado: vigente
 titulo: Tokenizar texto (codificar y decodificar)
-sellada_en: {commit: "14753928", fecha: 2026-12-17}
+sellada_en: {commit: "95670785", fecha: 2026-12-18}
 que_hace: >
   Con un vocabulario y unas fusiones ya entrenados, convierte cualquier texto en una lista
   de números (encode) y una lista de números de vuelta en texto (decode).

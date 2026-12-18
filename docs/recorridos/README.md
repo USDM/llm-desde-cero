@@ -7,3 +7,10 @@ producto final) y **el código explicado** función por función.
 |---|---|
 | #7 Entrenamiento BPE | [tk2-entrenamiento.md](tk2-entrenamiento.md) |
 | #8 Codificar, decodificar y comandos | [tk3-tokenizer.md](tk3-tokenizer.md) |
+| #18 Suite del Transformer | [tt1-suite-transformer.md](tt1-suite-transformer.md) |
+| #19 Capas básicas | [tt2-capas.md](tt2-capas.md) |
+| #20 RoPE y atención | [tt3-atencion.md](tt3-atencion.md) |
+| #21 Modelo completo | [tt4-modelo.md](tt4-modelo.md) · 🎬 [visual](../visual/modelo.html) |
+| #22 Pérdida y AdamW | [tt5-optimizacion.md](tt5-optimizacion.md) · 🎬 [visual](../visual/optimizacion.html) |
+| #23 Entrenar con TinyStories | [tt6-entrenamiento.md](tt6-entrenamiento.md) · 🎬 [visual](../visual/entrenamiento.html) |
+| #24 Generar texto | [tt7-generar.md](tt7-generar.md) · 🎬 [visual](../visual/generar.html) |

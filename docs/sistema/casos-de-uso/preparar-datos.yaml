@@ -1,0 +1,47 @@
+schema_version: 1
+tipo: caso_de_uso
+id: CU-preparar-datos
+version: 1
+estado: vigente
+titulo: Preparar los datos de entrenamiento
+sellada_en: {commit: "95670785", fecha: 2026-12-18}
+que_hace: >
+  Convierte un fichero de cuentos en números con el tokenizador, lo parte en entrenamiento y
+  validación por cuentos completos y guarda los dos trozos en disco como enteros de 2 bytes.
+decide:
+  agente: el código codifica y parte; el resultado es determinista
+  persona: elige el fichero, el tokenizador y la fracción de validación
+entrada: python -m llm.data prepare --tokenizer DIR --input FICHERO --out DIR
+reglas:
+  - id: R1
+    regla: La validación son los últimos cuentos (por defecto el 5 %); ningún cuento queda partido entre los dos trozos.
+    porque: Medir con cuentos que el modelo nunca ha visto dice si aprende el lenguaje o solo memoriza.
+  - id: R2
+    regla: Los tokens se guardan como enteros de 2 bytes (uint16).
+    porque: Con 10.000 piezas caben de sobra (hasta 65.535) y ocupan la mitad que con 4 bytes.
+  - id: R3
+    regla: Los ficheros se leen sin cargarlos enteros en memoria (memmap).
+    porque: Con los 2 GB de la fase 3 no cabrían; así el entrenamiento solo lee los trozos que usa.
+antes: [Hay un tokenizador entrenado y un fichero de texto UTF-8]
+despues: [train.npy y val.npy en la carpeta de salida]
+contrato:
+  entradas:
+    tokenizer: {tipo: carpeta con vocab.json y merges.txt, obligatorio: true}
+    input: {tipo: fichero de texto, obligatorio: true}
+    out: {tipo: carpeta, obligatorio: true}
+  devuelve: "(tokens de entrenamiento, tokens de validación)"
+  rechazos: ["tokenizador o fichero inexistente → error con la ruta"]
+recorrido:
+  pasos:
+    - {paso: 1, archivo: src/llm/data.py, linea: 14, simbolo: "def run_prepare", huella: "1b905d189ba929", que_hace: El comando llama a prepare_token_files y muestra cuántos tokens hay en cada trozo.}
+    - {paso: 2, archivo: src/llm/training/data.py, linea: 21, simbolo: "def split_into_stories", huella: "1b08020ad115fa", que_hace: Corta el texto después de cada marca de fin de cuento., regla: [R1]}
+    - {paso: 3, archivo: src/llm/training/data.py, linea: 51, simbolo: "validation_text = ", huella: "104f09e1df9952", que_hace: Los últimos cuentos van a validación., regla: [R1]}
+    - {paso: 4, archivo: src/llm/training/data.py, linea: 57, simbolo: "token_ids = np.array(tokenizer.encode(text), dtype=np.uint16)", huella: "00975314b9c75f", que_hace: Codifica y guarda en 2 bytes por token., regla: [R2]}
+    - {paso: 5, archivo: src/llm/training/data.py, linea: 68, simbolo: 'return np.load(path, mmap_mode="r")', huella: "1579b290a00db3", que_hace: Al entrenar se abre sin cargarlo entero., regla: [R3]}
+codigo:
+  - {archivo: src/llm/training/data.py, simbolo: "def prepare_token_files", huella: "14ca390887efb4", linea: 33}
+vigilado_por:
+  - comando: uv run pytest tests/test_t6_entrenamiento.py
+medido:
+  tinystories_valid: "5.189.519 tokens de entrenamiento y 272.228 de validación en 4,5 s (7,9 s con el arranque), 402 MB de pico (2026-12-18)"
+divergencias: []

@@ -11,7 +11,7 @@ modelo grande. Cada fase deja algo que funciona y tiene tests.
 | Fase | Pieza | Clases | Estado |
 |---|---|---|---|
 | 1 | Tokenizador BPE desde cero | 1 | ✅ hecha |
-| 2 | Transformer desde cero (RMSNorm, RoPE, SwiGLU, atención, AdamW, bucle de entrenamiento) | 2–3 | pendiente |
+| 2 | Transformer desde cero (RMSNorm, RoPE, SwiGLU, atención, AdamW, bucle de entrenamiento) | 2–3 | ✅ hecha |
 | 3 | Primer entrenamiento real (TinyStories, GPU alquilada), barrido de LR/batch, mini ley de escala | 9, 11 | pendiente |
 | 4 | Inferencia (KV cache, sampling) y evaluación (perplejidad, benchmarks) | 10, 12 | pendiente |
 | 5 | Datos: filtrado, deduplicación y mezcla (p. ej. un trozo de FineWeb; posible paso a español) | 13–14 | pendiente |
@@ -35,6 +35,11 @@ uv run pytest    # corre los tests
 uv run python -m llm.tokenizer train --input data/TinyStoriesV2-GPT4-valid.txt --vocab-size 10000 --out tokenizers/tinystories-10k
 uv run python -m llm.tokenizer encode --tokenizer tokenizers/tinystories-10k "Once upon a time"
 uv run python -m llm.tokenizer decode --tokenizer tokenizers/tinystories-10k 427 437 259 396
+
+# Transformer (fase 2)
+uv run python -m llm.data prepare --tokenizer tokenizers/tinystories-10k --input data/TinyStoriesV2-GPT4-valid.txt --out data/tinystories-valid
+uv run python -m llm.train --data data/tinystories-valid --out runs/tiny --max-minutes 15
+uv run python -m llm.generate --run runs/tiny --prompt "Once upon a time"
 ```
 
 Cada PR trae un recorrido en `docs/recorridos/` (la fábrica + el código explicado).

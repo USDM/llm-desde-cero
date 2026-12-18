@@ -1,0 +1,44 @@
+# Feature Breakdown — FEAT-transformer (Paso 3)
+# Base: specs/FEAT-transformer/01-need-v1.* + 02b-module-v1.* · Modalidad: automático + ahorro
+id: FEAT-transformer
+lifecycle: frozen_v1  # Uriel «firmo» 2026-12-17
+camino: A
+rigor: 1
+pieces:
+  - id: P1-suite
+    title: Suite de pruebas y esqueleto
+    entrega: "Tests de todos los AC automáticos en xfail estricto, esqueleto de módulos con firmas y formas documentadas, test anti-atajos."
+    done: "uv run pytest en verde con todo lo nuevo en xfail (el anti-atajos ya en verde)."
+    fichas: {crea: [], modifica: [], no_toca_piezas: true}
+  - id: P2-capas
+    title: Capas básicas
+    entrega: "Linear, Embedding, RMSNorm, softmax y SwiGLU."
+    done: "AC-capas-vs-oficiales (sin atención) en verde."
+    fichas: {crea: [INF-modelo-transformer], modifica: [], no_toca_piezas: false}
+  - id: P3-atencion
+    title: RoPE y atención
+    entrega: "RotaryPositionalEmbedding, scaled_dot_product_attention causal y MultiHeadSelfAttention."
+    done: "AC-rope y la parte de atención de AC-capas-vs-oficiales en verde."
+    fichas: {crea: [], modifica: [INF-modelo-transformer], no_toca_piezas: false}
+  - id: P4-modelo
+    title: Bloque y modelo completo
+    entrega: "TransformerBlock, TransformerLM y ModelConfig, con errores de contexto y cabezas."
+    done: "AC-causal, AC-formas-parametros y ERR-contexto/ERR-cabezas en verde."
+    fichas: {crea: [], modifica: [INF-modelo-transformer], no_toca_piezas: false}
+  - id: P5-optimizacion
+    title: Pérdida y optimizador
+    entrega: "cross_entropy, AdamW, programa de LR en coseno y recorte de gradiente."
+    done: "AC-perdida, AC-adamw, AC-lr-clip y AC-sobreajuste en verde."
+    fichas: {crea: [INF-optimizacion], modifica: [], no_toca_piezas: false}
+  - id: P6-entrenamiento
+    title: Datos, checkpoints y bucle de entrenamiento
+    entrega: "llm.data prepare, get_batch, checkpoints, llm.train con logs, validación, NaN y retomar."
+    done: "AC-retomar y ERR-datos en verde; AC-cpu-15min medido y pegado en el PR."
+    fichas: {crea: [CU-preparar-datos, CU-entrenar-modelo, INF-checkpoint], modifica: [], no_toca_piezas: false}
+  - id: P7-generar
+    title: Generar texto
+    entrega: "llm.generate con temperatura, parada en <|endoftext|>, ventana de contexto y --step 0."
+    done: "Ningún xfail; AC-escribe (antes/después) pegado en el PR."
+    fichas: {crea: [CU-generar-texto], modifica: [], no_toca_piezas: false}
+orden: "En serie P1 → P7: cada pieza usa las anteriores."
+cobertura: "Todos los BEH/R/ERR/NFR/AC del Module Spec v1 tienen pieza."

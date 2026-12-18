@@ -4,7 +4,7 @@ id: INF-formato-tokenizador
 version: 1
 estado: vigente
 titulo: Formato del tokenizador en disco
-sellada_en: {commit: "14753928", fecha: 2026-12-17}
+sellada_en: {commit: "95670785", fecha: 2026-12-18}
 que_es: >
   Cómo se guarda un tokenizador entrenado: una carpeta con vocab.json (pieza → id) y
   merges.txt (una fusión por línea, en orden), en el formato de GPT-2.

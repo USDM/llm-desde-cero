@@ -1,0 +1,536 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>La atención, paso a paso</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-0: #f6f6f4;
+  --surface-1: #ffffff;
+  --border: #e2e2de;
+  --text-primary: #191919;
+  --text-secondary: #666666;
+  --q: #257de0;        /* consultas  - slot 1 */
+  --k: #f47230;        /* claves     - slot 2 */
+  --v: #00a888;        /* valores    - slot 3 */
+  --head0: #257de0;
+  --head1: #6a4ce2;
+  --neg: #ec4647;
+  --mid: #efefef;
+  --pos: #257de0;
+  --masked: #d9d9d6;
+  --seq-strong: #1757ac;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --surface-0: #111111; --surface-1: #191919; --border: #333333;
+    --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --q: #338ced; --k: #e76624; --v: #00a888; --head0: #338ced; --head1: #9887ef;
+    --neg: #eb6263; --mid: #383838; --pos: #338ced; --masked: #2a2a2a; --seq-strong: #84b9f3;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.viz-root { min-height: 100vh; background: var(--surface-0); color: var(--text-primary); display: flex; flex-direction: column; }
+header { padding: 14px 20px 6px; }
+header h1 { margin: 0; font-size: 18px; }
+header p { margin: 2px 0 0; color: var(--text-secondary); font-size: 13px; }
+.dots { display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 20px; }
+.dot { border: 1px solid var(--border); background: var(--surface-1); color: var(--text-secondary); border-radius: 999px;
+  padding: 2px 10px; font-size: 12px; cursor: pointer; }
+.dot.active { background: var(--text-primary); color: var(--surface-1); border-color: var(--text-primary); }
+main { flex: 1; display: grid; grid-template-columns: minmax(280px, 360px) 1fr; gap: 16px; padding: 8px 20px 12px; }
+@media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+.explain { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; align-self: start; }
+.explain h2 { margin: 0 0 4px; font-size: 17px; }
+.explain .shape { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: var(--text-secondary); margin-bottom: 10px; }
+.explain p { margin: 8px 0; }
+.explain b { font-weight: 600; }
+.stage { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 16px; min-height: 460px;
+  overflow: auto; position: relative; }
+footer { display: flex; gap: 8px; align-items: center; padding: 6px 20px 16px; }
+button.ctl { font: inherit; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary);
+  border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+button.ctl:hover { border-color: var(--text-secondary); }
+footer .hint { color: var(--text-secondary); font-size: 12px; margin-left: auto; }
+
+.mono { font-family: ui-monospace, Menlo, monospace; }
+.row { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+.word { min-width: 64px; text-align: right; font-weight: 600; }
+.tag { font-size: 11px; color: var(--text-secondary); }
+.vec { display: inline-flex; gap: 2px; }
+.cell { width: 52px; height: 30px; border-radius: 4px; display: flex; align-items: center; justify-content: center;
+  font: 12px ui-monospace, Menlo, monospace; color: var(--text-primary); transition: all .5s ease; position: relative; }
+.cell.small { width: 44px; height: 26px; font-size: 11px; }
+.label { font: 12px ui-monospace, Menlo, monospace; padding: 2px 6px; border-radius: 4px; border: 1.5px solid; }
+.lq { border-color: var(--q); } .lk { border-color: var(--k); } .lv { border-color: var(--v); }
+.fade { opacity: 0; transform: translateY(6px); transition: opacity .5s ease, transform .5s ease; }
+.fade.in { opacity: 1; transform: none; }
+.arrowtxt { color: var(--text-secondary); font-size: 13px; }
+.panel { border: 1px dashed var(--border); border-radius: 8px; padding: 10px 12px; margin-top: 14px; }
+.hl { outline: 2px solid var(--text-primary); outline-offset: 1px; }
+.grid { display: inline-grid; gap: 2px; }
+.gh { font: 11px ui-monospace, Menlo, monospace; color: var(--text-secondary); display: flex; align-items: center; justify-content: center; }
+.heads { display: flex; gap: 28px; flex-wrap: wrap; }
+.headtitle { font-weight: 600; margin-bottom: 4px; }
+.h0 { color: var(--head0); } .h1 { color: var(--head1); }
+svg text { font: 12px system-ui, sans-serif; fill: var(--text-primary); }
+svg .axis { stroke: var(--border); }
+svg .muted { fill: var(--text-secondary); }
+input[type=range] { width: 220px; }
+.pipeline { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pipeline .box { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; background: var(--surface-0); transition: all .4s; }
+.pipeline .box.on { border-color: var(--text-primary); background: var(--surface-1); box-shadow: 0 0 0 2px var(--text-primary) inset; }
+.pipeline .sh { display: block; font: 11px ui-monospace, Menlo, monospace; color: var(--text-secondary); }
+table.t { border-collapse: collapse; font-size: 13px; }
+table.t td, table.t th { border-bottom: 1px solid var(--border); padding: 4px 10px; text-align: left; }
+.split-wrap { position: relative; height: 330px; }
+.piece { position: absolute; display: flex; gap: 2px; transition: transform 1.2s cubic-bezier(.4,.1,.2,1); }
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <header>
+    <h1>La atención, paso a paso</h1>
+    <p>Números reales de <span class="mono">src/llm/model/attention.py</span> en miniatura (4 números, 2 cabezas de 2), sin entrenar. Generado por <span class="mono">scripts/visual_atencion.py</span>.</p>
+  </header>
+  <nav class="dots" id="dots" aria-label="Pasos"></nav>
+  <main>
+    <section class="explain" id="explain" aria-live="polite"></section>
+    <section class="stage" id="stage"></section>
+  </main>
+  <footer>
+    <button class="ctl" id="prev">◀ Anterior</button>
+    <button class="ctl" id="replay">↻ Repetir animación</button>
+    <button class="ctl" id="next">Siguiente ▶</button>
+    <span class="hint">También con las flechas ← → del teclado</span>
+  </footer>
+</div>
+<script>
+const D = __DATOS__;
+const W = D.palabras, N = W.length, LAST = N - 1;
+const fmt = (n, d = 2) => (n === null ? "−∞" : (n >= 0 ? "+" : "") + n.toFixed(d));
+const pct = n => Math.round(n * 100) + "%";
+const css = name => getComputedStyle(document.querySelector(".viz-root")).getPropertyValue(name).trim();
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let run = 0; // cada animación comprueba que sigue siendo la diapositiva activa
+
+function mix(a, b, t) {
+  const pa = [1, 3, 5].map(i => parseInt(a.slice(i, i + 2), 16)), pb = [1, 3, 5].map(i => parseInt(b.slice(i, i + 2), 16));
+  return "#" + pa.map((v, i) => Math.round(v + (pb[i] - v) * t).toString(16).padStart(2, "0")).join("");
+}
+function diverging(value, maxAbs = 2) {           // rojo ← gris → azul (signo del número)
+  if (value === null) return css("--masked");
+  const t = Math.min(1, Math.abs(value) / maxAbs);
+  return mix(css("--mid"), css(value >= 0 ? "--pos" : "--neg"), t * 0.85);
+}
+function sequential(value) { return mix(css("--mid"), css("--seq-strong"), Math.min(1, value)); }
+function textOn(bg) {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(bg.slice(i, i + 2), 16));
+  return (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? "#191919" : "#ffffff";
+}
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "style") Object.assign(node.style, v); else if (k === "html") node.innerHTML = v; else node.setAttribute(k, v);
+  }
+  for (const c of children) node.append(c);
+  return node;
+}
+function cell(value, opts = {}) {
+  const bg = opts.bg ?? diverging(value);
+  const c = el("div", { class: "cell" + (opts.small ? " small" : ""), title: opts.title ?? fmt(value, 4),
+    style: { background: bg, color: textOn(bg) } }, opts.text ?? fmt(value));
+  return c;
+}
+function vector(values, opts = {}) { return el("div", { class: "vec" }, ...values.map(v => cell(v, opts))); }
+async function reveal(nodes, gap = 350, token) {
+  for (const n of nodes) { if (token !== run) return; n.classList.add("in"); await sleep(gap); }
+}
+
+/* ---------- plano 2D para flechas (cada cabeza tiene vectores de 2 números) ---------- */
+function plane(size = 340, range = 2.6) {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("width", size); svg.setAttribute("height", size); svg.setAttribute("viewBox", `0 0 ${size} ${size}`);
+  const c = size / 2, s = (size / 2 - 18) / range;
+  const toX = x => c + x * s, toY = y => c - y * s;
+  const add = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); svg.append(n); return n; };
+  add("line", { x1: 8, y1: c, x2: size - 8, y2: c, class: "axis" });
+  add("line", { x1: c, y1: 8, x2: c, y2: size - 8, class: "axis" });
+  add("circle", { cx: c, cy: c, r: s, fill: "none", class: "axis", "stroke-dasharray": "3 4" });
+  const defs = add("defs", {});
+  let markerCount = 0;
+  function arrow(x, y, color, opts = {}) {
+    const id = "m" + (++markerCount) + Math.random().toString(36).slice(2, 6);
+    const m = document.createElementNS(NS, "marker");
+    for (const [k, v] of Object.entries({ id, viewBox: "0 0 10 10", refX: 8, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" })) m.setAttribute(k, v);
+    const p = document.createElementNS(NS, "path"); p.setAttribute("d", "M0,0 L10,5 L0,10 z"); p.setAttribute("fill", color); m.append(p); defs.append(m);
+    const ox = opts.ox ?? 0, oy = opts.oy ?? 0;
+    const line = add("line", { x1: toX(ox), y1: toY(oy), x2: toX(ox + x), y2: toY(oy + y), stroke: color, "stroke-width": opts.width ?? 2.5,
+      "marker-end": `url(#${id})`, "stroke-dasharray": opts.dash ?? "", opacity: opts.opacity ?? 1, "stroke-linecap": "round" });
+    let label = null;
+    if (opts.label) label = add("text", { x: toX(ox + x) + 6, y: toY(oy + y) - 6 });
+    if (label) label.textContent = opts.label;
+    return {
+      line, label,
+      set(nx, ny, nox = ox, noy = oy) {
+        line.setAttribute("x1", toX(nox)); line.setAttribute("y1", toY(noy));
+        line.setAttribute("x2", toX(nox + nx)); line.setAttribute("y2", toY(noy + ny));
+        if (label) { label.setAttribute("x", toX(nox + nx) + 6); label.setAttribute("y", toY(noy + ny) - 6); }
+      },
+    };
+  }
+  function arc(radiusData, fromDeg, toDeg, color) {
+    const r = radiusData * s, a0 = fromDeg * Math.PI / 180, a1 = toDeg * Math.PI / 180;
+    const large = Math.abs(toDeg - fromDeg) > 180 ? 1 : 0;
+    return add("path", { d: `M ${c + r * Math.cos(a0)} ${c - r * Math.sin(a0)} A ${r} ${r} 0 ${large} 0 ${c + r * Math.cos(a1)} ${c - r * Math.sin(a1)}`,
+      fill: "none", stroke: color, "stroke-width": 1.5, "stroke-dasharray": "2 3" });
+  }
+  function text(x, y, t, cls = "") { const n = add("text", { x: toX(x), y: toY(y), class: cls }); n.textContent = t; return n; }
+  return { svg, arrow, arc, text };
+}
+const rotate = ([x, y], rad) => [x * Math.cos(rad) - y * Math.sin(rad), x * Math.sin(rad) + y * Math.cos(rad)];
+async function animate(ms, onFrame, token) {
+  const t0 = performance.now();
+  return new Promise(resolve => {
+    function frame(now) {
+      if (token !== run) return resolve();
+      const t = Math.min(1, (now - t0) / ms), e = t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      onFrame(e); if (t < 1) requestAnimationFrame(frame); else resolve();
+    }
+    requestAnimationFrame(frame);
+  });
+}
+
+/* ---------------------------------- diapositivas ---------------------------------- */
+const slides = [];
+
+slides.push({
+  dot: "Mapa", title: "El camino completo", shape: "(1, 4, 4) → (1, 4, 4)",
+  text: `<p>Hasta ahora cada palabra viajaba <b>sola</b>: la predicción tras «${W[LAST].trim()}» no sabía qué había antes.</p>
+         <p>La <b>atención</b> deja que cada palabra <b>mire a las anteriores</b> y se lleve información de ellas. Nunca mira al futuro.</p>
+         <p>Estas son las estaciones. Pulsa <b>Siguiente</b> para recorrerlas.</p>`,
+  async render(stage, token) {
+    const steps = [["Vectores", "(1,4,4)"], ["Q · K · V", "(1,4,4) ×3"], ["Partir en cabezas", "(1,2,4,2)"], ["RoPE: girar Q y K", "(1,2,4,2)"],
+      ["Puntuar Q·Kᵀ", "(1,2,4,4)"], ["Tapar el futuro", "−∞"], ["softmax", "pesos"], ["Mezclar valores", "(1,2,4,2)"], ["Juntar cabezas", "(1,4,4)"]];
+    const boxes = steps.map(([name, sh]) => el("div", { class: "box" }, name, el("span", { class: "sh" }, sh)));
+    const wrap = el("div", { class: "pipeline" });
+    boxes.forEach((b, i) => { wrap.append(b); if (i < boxes.length - 1) wrap.append(el("span", { class: "arrowtxt" }, "→")); });
+    stage.append(wrap);
+    const table = el("div", { class: "panel" }, el("div", { class: "headtitle" }, "Quién puede mirar a quién"));
+    W.forEach((w, i) => table.append(el("div", { class: "row" }, el("span", { class: "word" }, w.trim()),
+      vector(W.map((_, j) => null), { small: true }))));
+    stage.append(table);
+    const rows = table.querySelectorAll(".vec");
+    rows.forEach((r, i) => r.querySelectorAll(".cell").forEach((c, j) => {
+      c.textContent = W[j].trim().slice(0, 5); const ok = j <= i;
+      c.style.background = ok ? css("--mid") : css("--masked"); c.style.color = ok ? css("--text-primary") : css("--text-secondary");
+      if (!ok) c.style.textDecoration = "line-through";
+    }));
+    for (const b of boxes) { if (token !== run) return; b.classList.add("on"); await sleep(380); b.classList.remove("on"); }
+  },
+});
+
+slides.push({
+  dot: "1 · Vectores", title: "La entrada: un vector por palabra", shape: "tokens (1, 4) → vectores (1, 4, 4)",
+  text: `<p>La frase llega convertida por el PR #19 (Embedding + RMSNorm): cada palabra es un <b>vector de 4 números</b> (128 en el modelo real).</p>
+         <p>Color: <b style="color:var(--pos)">azul = positivo</b>, <b style="color:var(--neg)">rojo = negativo</b>, gris = cerca de 0.</p>`,
+  async render(stage, token) {
+    const rows = W.map((w, i) => el("div", { class: "row fade" }, el("span", { class: "word" }, w.trim()),
+      el("span", { class: "tag mono" }, "token " + D.ids[i]), el("span", { class: "arrowtxt" }, "→"), vector(D.x[i])));
+    rows.forEach(r => stage.append(r));
+    await reveal(rows, 450, token);
+  },
+});
+
+slides.push({
+  dot: "2 · Q K V", title: "Consultas, claves y valores", shape: "(1, 4, 4) → Q, K, V: (1, 4, 4) cada uno",
+  text: `<p>Cada palabra hace <b>tres papeles</b>, y cada uno sale de multiplicar su vector por una matriz distinta (pesos al azar que se aprenden):</p>
+         <p><span class="label lq">Q</span> consulta: <b>qué busco</b>.<br><span class="label lk">K</span> clave: <b>qué ofrezco</b>.<br><span class="label lv">V</span> valor: <b>qué entrego</b> si me eligen.</p>
+         <p>Abajo, cómo sale la Q de «${W[LAST].trim()}»: cada número es la <b>mezcla</b> de los 4 de entrada con una fila de la matriz W_Q.</p>`,
+  async render(stage, token) {
+    const rows = [];
+    W.forEach((w, i) => {
+      const r = el("div", { class: "row fade" }, el("span", { class: "word" }, w.trim()), vector(D.x[i], { small: true }), el("span", { class: "arrowtxt" }, "→"),
+        el("span", { class: "label lq" }, "Q"), vector(D.Q[i], { small: true }),
+        el("span", { class: "label lk" }, "K"), vector(D.K[i], { small: true }),
+        el("span", { class: "label lv" }, "V"), vector(D.V[i], { small: true }));
+      rows.push(r); stage.append(r);
+    });
+    await reveal(rows, 350, token);
+    const x = D.x[LAST];
+    const panel = el("div", { class: "panel fade" });
+    panel.append(el("div", { class: "headtitle" }, `Q de «${W[LAST].trim()}» = W_Q × x`));
+    const matRows = D.W_Q.map((row, r) => {
+      const prod = el("span", { class: "mono tag" }, "");
+      const res = cell(D.Q[LAST][r], { small: true });
+      res.style.opacity = 0;
+      const line = el("div", { class: "row" }, el("span", { class: "tag mono" }, "fila " + r), vector(row, { small: true, bg: css("--mid") }),
+        el("span", { class: "arrowtxt" }, "·x ="), prod, res);
+      line._prod = prod; line._res = res; return line;
+    });
+    panel.append(el("div", { class: "row" }, el("span", { class: "tag mono" }, "x     "), vector(x, { small: true })));
+    matRows.forEach(m => panel.append(m));
+    stage.append(panel);
+    await sleep(100); panel.classList.add("in");
+    for (let r = 0; r < 4; r++) {
+      if (token !== run) return;
+      matRows[r].classList.add("hl");
+      matRows[r]._prod.textContent = D.W_Q[r].map((w, i) => `${fmt(w)}·${fmt(x[i])}`).join(" + ");
+      await sleep(1100); matRows[r]._res.style.opacity = 1; await sleep(500);
+      matRows[r].classList.remove("hl");
+    }
+  },
+});
+
+slides.push({
+  dot: "3 · Cabezas", title: "Partir en cabezas", shape: "(1, 4, 4) → (1, 2, 4, 2)",
+  text: `<p>No se calcula nada: cada vector se <b>corta en 2 trozos</b> y cada trozo va a una <b>cabeza</b>.</p>
+         <p>Cada cabeza hará su <b>propia búsqueda</b>, independiente: así una palabra puede buscar varias cosas a la vez (en el modelo real, 4 cabezas de 32 números).</p>
+         <p>Aquí se ve con las consultas Q; a K y V se les hace lo mismo.</p>`,
+  async render(stage, token) {
+    const wrap = el("div", { class: "split-wrap" }); stage.append(wrap);
+    const left = [], right = [];
+    W.forEach((w, i) => {
+      const y = 40 + i * 64;
+      wrap.append(el("div", { class: "word", style: { position: "absolute", left: "0px", top: y + 4 + "px" } }, w.trim()));
+      const a = el("div", { class: "piece", style: { left: "80px", top: y + "px" } }, ...D.Q[i].slice(0, 2).map(v => cell(v)));
+      const b = el("div", { class: "piece", style: { left: "188px", top: y + "px" } }, ...D.Q[i].slice(2).map(v => cell(v)));
+      a.style.outline = `2px solid ${css("--head0")}`; b.style.outline = `2px solid ${css("--head1")}`;
+      wrap.append(a, b); left.push(a); right.push(b);
+    });
+    const t0 = el("div", { class: "headtitle h0 fade", style: { position: "absolute", left: "80px", top: "4px" } }, "cabeza 0");
+    const t1 = el("div", { class: "headtitle h1 fade", style: { position: "absolute", left: "400px", top: "4px" } }, "cabeza 1");
+    wrap.append(t0, t1);
+    await sleep(900); if (token !== run) return;
+    right.forEach(b => b.style.transform = "translateX(212px)");
+    await sleep(1300); t0.classList.add("in"); t1.classList.add("in");
+  },
+});
+
+slides.push({
+  dot: "4 · RoPE gira", title: "RoPE: girar según la posición", shape: "Q y K (1, 2, 4, 2) → girados, misma forma",
+  text: `<p>La atención, sola, <b>no sabe en qué orden</b> están las palabras. RoPE se lo dice <b>girando</b> cada vector.</p>
+         <p>En una cabeza cada vector tiene 2 números: es una <b>flecha en un plano</b>. La palabra en la posición <i>p</i> se gira <b>p × 57,3°</b>: «${W[0].trim()}» 0°, «${W[1].trim()}» 57°, «${W[2]?.trim()}» 115°, «${W[3]?.trim()}» 172°.</p>
+         <p>Fíjate: la flecha <b>cambia de dirección pero no de longitud</b>. Se giran Q y K; los valores V no.</p>`,
+  async render(stage, token) {
+    const heads = el("div", { class: "heads" }); stage.append(heads);
+    const info = el("table", { class: "t" }, el("tr", {}, el("th", {}, "palabra"), el("th", {}, "posición"), el("th", {}, "giro"), el("th", {}, "longitud antes → después")));
+    const planes = [0, 1].map(h => {
+      const p = plane(300, 1.25);
+      heads.append(el("div", {}, el("div", { class: `headtitle h${h}` }, `cabeza ${h} · consultas Q`), p.svg));
+      return p;
+    });
+    stage.append(el("div", { class: "panel" }, info));
+    const colors = ["#257de0", "#f47230", "#00b894", "#f2a600"];
+    const arrows = [0, 1].map(h => W.map((w, i) => {
+      const [x, y] = D.q[h][i];
+      planes[h].arrow(x, y, colors[i], { dash: "4 4", opacity: .35, width: 1.5 });
+      return planes[h].arrow(x, y, colors[i], { label: w.trim() });
+    }));
+    for (let i = 0; i < N; i++) {
+      if (token !== run) return;
+      const rad = D.angulos[i] * Math.PI / 180;
+      const len = Math.hypot(...D.q[0][i]);
+      info.append(el("tr", {}, el("td", { style: { color: colors[i], fontWeight: 600 } }, W[i].trim()), el("td", {}, String(i)),
+        el("td", {}, D.angulos[i].toFixed(1) + "°"), el("td", { class: "mono" }, `${len.toFixed(3)} → ${Math.hypot(...D.q_girada[0][i]).toFixed(3)}`)));
+      if (rad > 0) [0, 1].forEach(h => planes[h].arc(0.25 + i * 0.12, Math.atan2(D.q[h][i][1], D.q[h][i][0]) * 180 / Math.PI,
+        Math.atan2(D.q[h][i][1], D.q[h][i][0]) * 180 / Math.PI + D.angulos[i], colors[i]));
+      await animate(1300, e => [0, 1].forEach(h => arrows[h][i].set(...rotate(D.q[h][i], rad * e))), token);
+      await sleep(250);
+    }
+  },
+});
+
+slides.push({
+  dot: "5 · Distancia", title: "Por qué girar: solo cuenta la distancia", shape: "puntuación = Q·K / √2",
+  text: `<p>Al comparar una consulta con una clave, lo que importa es el <b>ángulo entre las dos flechas</b>. Si las dos están giradas, ese ángulo depende solo de la <b>diferencia de posiciones</b>.</p>
+         <p>Mueve los controles: con la misma distancia (5→2 y 40→37) la puntuación es <b>idéntica</b>; con otra distancia, cambia.</p>
+         <p class="tag">Se usan la Q (cabeza 0) de «${W[LAST].trim()}» y la K (cabeza 0) de «${W[0].trim()}», sin girar, y se giran con la misma fórmula de RoPE (1 radián por posición).</p>`,
+  async render(stage) {
+    const q = D.q[0][LAST], k = D.k[0][0];
+    const range = Math.max(Math.hypot(...q), Math.hypot(...k)) * 1.15;
+    const p = plane(320, range);
+    const qa = p.arrow(...q, css("--q"), { label: "Q" }), ka = p.arrow(...k, css("--k"), { label: "K" });
+    const qPos = el("input", { type: "range", min: 0, max: 60, value: 5 }), kPos = el("input", { type: "range", min: 0, max: 60, value: 2 });
+    const out = el("div", { class: "panel mono" });
+    function update() {
+      const a = +qPos.value, b = +kPos.value;
+      const rq = rotate(q, a), rk = rotate(k, b);
+      qa.set(...rq); ka.set(...rk);
+      const score = (rq[0] * rk[0] + rq[1] * rk[1]) / Math.SQRT2;
+      out.innerHTML = `Q en la posición <b>${a}</b> · K en la posición <b>${b}</b> · distancia <b>${a - b}</b><br>puntuación = <b>${score.toFixed(4)}</b>`;
+    }
+    const presets = el("div", { class: "row" }, ...[[5, 2], [40, 37], [40, 2], [12, 9]].map(([a, b]) => {
+      const btn = el("button", { class: "ctl" }, `${a} → ${b}`); btn.onclick = () => { qPos.value = a; kPos.value = b; update(); }; return btn;
+    }));
+    qPos.oninput = kPos.oninput = update;
+    stage.append(el("div", { class: "heads" }, p.svg, el("div", {},
+      el("div", { class: "row" }, el("span", { class: "label lq" }, "posición de Q"), qPos),
+      el("div", { class: "row" }, el("span", { class: "label lk" }, "posición de K"), kPos),
+      el("div", { class: "tag" }, "Prueba estos:"), presets, out)));
+    update();
+  },
+});
+
+function scoreGrids(stage, kind) {
+  const heads = el("div", { class: "heads" });
+  const grids = [0, 1].map(h => {
+    const g = el("div", { class: "grid", style: { gridTemplateColumns: `64px repeat(${N}, 56px)` } });
+    g.append(el("div", { class: "gh" }, "mira ↓ / a →"), ...W.map(w => el("div", { class: "gh" }, w.trim())));
+    const cells = [];
+    D[kind][h].forEach((row, i) => {
+      g.append(el("div", { class: "gh", style: { justifyContent: "flex-end", paddingRight: "6px" } }, W[i].trim()));
+      cells.push(row.map((v, j) => { const c = cell(D.puntuaciones[h][i][j], { bg: css("--mid"), text: "" }); g.append(c); return c; }));
+    });
+    heads.append(el("div", {}, el("div", { class: `headtitle h${h}` }, `cabeza ${h}`), g));
+    return cells;
+  });
+  stage.append(heads);
+  return grids;
+}
+function paintScore(c, v) { const bg = diverging(v, 1); c.style.background = bg; c.style.color = textOn(bg); c.textContent = fmt(v); c.title = fmt(v, 4); }
+
+slides.push({
+  dot: "6 · Puntuar", title: "Puntuar: cuánto encaja cada consulta con cada clave", shape: "Q (1,2,4,2) @ Kᵀ (1,2,2,4) → (1, 2, 4, 4)",
+  text: `<p>Para cada pareja de palabras se compara la <b>consulta</b> de una (fila: <b>quien mira</b>) con la <b>clave</b> de otra (columna: <b>a quien mira</b>): se multiplica número a número, se suma y se divide por √2.</p>
+         <p>Sale una tabla de 4 × 4 <b>por cabeza</b>. Más azul = encajan más.</p>`,
+  async render(stage, token) {
+    const grids = scoreGrids(stage, "puntuaciones");
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+      if (token !== run) return;
+      [0, 1].forEach(h => paintScore(grids[h][i][j], D.puntuaciones[h][i][j]));
+      await sleep(140);
+    }
+  },
+});
+
+slides.push({
+  dot: "7 · Máscara", title: "Tapar el futuro", shape: "casillas encima de la diagonal → −∞",
+  text: `<p>Al predecir la palabra siguiente, el modelo <b>no puede haber visto el futuro</b>: sería hacer trampa.</p>
+         <p>Por eso, las casillas en las que una palabra miraría a otra <b>posterior</b> (encima de la diagonal) se ponen a <b>−∞</b>. En el paso siguiente, e<sup>−∞</sup> = 0: peso exactamente cero.</p>`,
+  async render(stage, token) {
+    const grids = scoreGrids(stage, "puntuaciones");
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) [0, 1].forEach(h => paintScore(grids[h][i][j], D.puntuaciones[h][i][j]));
+    await sleep(700);
+    for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) {
+      if (token !== run) return;
+      [0, 1].forEach(h => { const c = grids[h][i][j]; c.style.background = css("--masked"); c.style.color = css("--text-secondary"); c.textContent = "−∞"; c.title = "prohibido: es el futuro"; });
+      await sleep(320);
+    }
+  },
+});
+
+slides.push({
+  dot: "8 · softmax", title: "softmax: repartir la atención", shape: "puntuaciones → pesos (cada fila suma 100 %)",
+  text: `<p>Cada <b>fila</b> se convierte en porcentajes que suman 100 %: <b>cuánto mira esa palabra a cada otra</b>.</p>
+         <p>«${W[0].trim()}» solo puede mirarse a sí misma (100 %). «${W[LAST].trim()}» reparte su atención entre todas las anteriores.</p>
+         <p>Hoy los repartos son casi parejos porque el modelo no ha aprendido nada; al entrenar, cada cabeza aprenderá a mirar donde le sirve.</p>`,
+  async render(stage, token) {
+    const grids = scoreGrids(stage, "puntuaciones");
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) [0, 1].forEach(h => {
+      const c = grids[h][i][j];
+      if (j > i) { c.style.background = css("--masked"); c.style.color = css("--text-secondary"); c.textContent = "−∞"; } else paintScore(c, D.puntuaciones[h][i][j]);
+    });
+    await sleep(700);
+    for (let i = 0; i < N; i++) {
+      if (token !== run) return;
+      [0, 1].forEach(h => D.pesos[h][i].forEach((w, j) => {
+        const c = grids[h][i][j], bg = j > i ? css("--masked") : sequential(w);
+        c.style.background = bg; c.style.color = textOn(bg); c.textContent = pct(w); c.title = `${W[i].trim()} mira ${pct(w)} a ${W[j].trim()}`;
+      }));
+      await sleep(700);
+    }
+  },
+});
+
+slides.push({
+  dot: "9 · Mezclar", title: "Mezclar los valores", shape: "pesos (1,2,4,4) @ V (1,2,4,2) → (1, 2, 4, 2)",
+  text: `<p>El nuevo vector de cada palabra es la <b>media ponderada de los valores V</b> de las palabras que mira, con los porcentajes del paso anterior.</p>
+         <p>Aquí, «${W[LAST].trim()}» en la cabeza 0: cada flecha V se <b>encoge</b> según su porcentaje y se colocan <b>una tras otra</b>. La suma (flecha negra) es el resultado.</p>
+         <p>Ahora el vector de «${W[LAST].trim()}» lleva dentro información de <b>todas</b> las anteriores.</p>`,
+  async render(stage, token) {
+    const vs = D.v[0], w = D.pesos[0][LAST];
+    const range = Math.max(...vs.map(v => Math.hypot(...v))) * 1.1;
+    const p = plane(380, range);
+    const colors = ["#257de0", "#f47230", "#00b894", "#f2a600"];
+    const arrows = vs.map((v, i) => p.arrow(...v, colors[i], { label: `V ${W[i].trim()}` }));
+    const legend = el("div", { class: "panel mono" });
+    stage.append(el("div", { class: "heads" }, p.svg, legend));
+    await sleep(900);
+    let ox = 0, oy = 0;
+    for (let i = 0; i < N; i++) {
+      if (token !== run) return;
+      const [x, y] = vs[i], [sx, sy] = [x * w[i], y * w[i]], startX = ox, startY = oy;
+      await animate(1000, e => arrows[i].set(x + (sx - x) * e, y + (sy - y) * e, startX * e, startY * e), token);
+      if (arrows[i].label) arrows[i].label.textContent = `${pct(w[i])}·V ${W[i].trim()}`;
+      legend.append(el("div", {}, `${pct(w[i])} × V(${W[i].trim()}) = [${fmt(sx)}, ${fmt(sy)}]`));
+      ox += sx; oy += sy;
+      await sleep(250);
+    }
+    const res = D.mezcla[0][LAST];
+    p.arrow(...res, css("--text-primary"), { width: 3.5, label: "resultado" });
+    legend.append(el("div", { style: { marginTop: "8px", fontWeight: 600 } }, `suma = [${fmt(res[0])}, ${fmt(res[1])}]`));
+  },
+});
+
+slides.push({
+  dot: "10 · Juntar", title: "Juntar las cabezas y mezclar", shape: "(1, 2, 4, 2) → (1, 4, 4) → output_proj → (1, 4, 4)",
+  text: `<p>Lo que encontró cada cabeza se <b>pega uno al lado del otro</b> (justo lo contrario de partir), y una última matriz (<span class="mono">output_proj</span>) mezcla los hallazgos de las dos.</p>
+         <p>Sale un vector de 4 por palabra: <b>la misma forma que entró</b>, pero ahora cada palabra lleva información de las anteriores.</p>`,
+  async render(stage, token) {
+    const rows = W.map((w, i) => {
+      const a = el("div", { class: "vec", style: { outline: `2px solid ${css("--head0")}`, transition: "transform 1s" } }, ...D.mezcla[0][i].map(v => cell(v, { small: true })));
+      const b = el("div", { class: "vec", style: { outline: `2px solid ${css("--head1")}`, transform: "translateX(60px)", transition: "transform 1s" } }, ...D.mezcla[1][i].map(v => cell(v, { small: true })));
+      const out = el("span", { class: "fade", style: { display: "inline-flex", gap: "10px", alignItems: "center" } },
+        el("span", { class: "arrowtxt" }, "→ output_proj →"), vector(D.salida[i], { small: true }));
+      const r = el("div", { class: "row" }, el("span", { class: "word" }, w.trim()), a, b, out);
+      r._b = b; r._out = out; stage.append(r); return r;
+    });
+    stage.append(el("div", { class: "panel" }, el("div", { class: "row" }, el("span", { class: "tag" }, `«${W[LAST].trim()}» al entrar:`), vector(D.x[LAST], { small: true })),
+      el("div", { class: "row" }, el("span", { class: "tag" }, `«${W[LAST].trim()}» al salir:`), vector(D.salida[LAST], { small: true }))));
+    await sleep(800); if (token !== run) return;
+    rows.forEach(r => r._b.style.transform = "translateX(0)");
+    await sleep(1200);
+    await reveal(rows.map(r => r._out), 350, token);
+  },
+});
+
+slides.push({
+  dot: "Resumen", title: "Resumen: las formas en el modelo real", shape: "128 números, 4 cabezas de 32",
+  text: `<p>Lo mismo que has visto, a tamaño real. Lo que se <b>aprende</b> son las cuatro matrices (W_Q, W_K, W_V y output_proj): 65.536 pesos por bloque. RoPE, la máscara, √d y softmax son <b>reglas fijas</b>.</p>
+         <p>Siguiente PR: meter la atención y SwiGLU en un <b>bloque</b> y apilar 4 bloques para tener el modelo completo.</p>`,
+  async render(stage) {
+    const rows = [["(1, 4, 128)", "Q, K, V: (1, 4, 128) ×3", "tres papeles"], ["(1, 4, 128)", "(1, 4, 4, 32)", "partir en 4 cabezas"],
+      ["(1, 4, 4, 32)", "(1, 4, 4, 32)", "RoPE gira Q y K"], ["Q·Kᵀ", "(1, 4, 4, 4)", "una puntuación por pareja, por cabeza"],
+      ["(1, 4, 4, 4)", "(1, 4, 4, 4)", "máscara + softmax → pesos"], ["pesos · V", "(1, 4, 4, 32)", "media ponderada"], ["(1, 4, 4, 32)", "(1, 4, 128)", "juntar + output_proj"]];
+    const t = el("table", { class: "t" }, el("tr", {}, el("th", {}, "de"), el("th", {}, "a"), el("th", {}, "qué pasa")));
+    rows.forEach(r => t.append(el("tr", {}, ...r.map((c, i) => el("td", { class: i < 2 ? "mono" : "" }, c)))));
+    stage.append(t);
+  },
+});
+
+/* ------------------------------------ navegación ------------------------------------ */
+let current = 0;
+const dotsBox = document.getElementById("dots");
+slides.forEach((s, i) => { const b = el("button", { class: "dot" }, s.dot); b.onclick = () => go(i); dotsBox.append(b); });
+function go(i) {
+  current = Math.max(0, Math.min(slides.length - 1, i));
+  const s = slides[current], token = ++run;
+  document.getElementById("explain").innerHTML = `<h2>${s.title}</h2><div class="shape">${s.shape}</div>${s.text}`;
+  const stage = document.getElementById("stage"); stage.innerHTML = "";
+  [...dotsBox.children].forEach((d, j) => d.classList.toggle("active", j === current));
+  s.render(stage, token);
+}
+document.getElementById("prev").onclick = () => go(current - 1);
+document.getElementById("next").onclick = () => go(current + 1);
+document.getElementById("replay").onclick = () => go(current);
+document.addEventListener("keydown", e => { if (e.key === "ArrowRight") go(current + 1); if (e.key === "ArrowLeft") go(current - 1); });
+go(0);
+</script>
+</body>
+</html>

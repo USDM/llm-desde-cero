@@ -1,0 +1,44 @@
+schema_version: 1
+tipo: infraestructura
+id: INF-optimizacion
+version: 1
+estado: vigente
+titulo: Optimización (medir el error y corregir los pesos)
+sellada_en: {commit: "95670785", fecha: 2026-12-18}
+que_es: >
+  Las piezas que hacen aprender al modelo: la pérdida (cuánto se equivoca), el optimizador
+  AdamW (cómo mueve cada peso), el programa de learning rate (cuánto los mueve en cada paso)
+  y el recorte de gradiente (que ningún paso sea desproporcionado).
+sirve_a: [CU-entrenar-modelo]
+decisiones:
+  - id: DEC1
+    decision: "La pérdida es la entropía cruzada: −log(probabilidad que el modelo dio a la palabra correcta), media de todas las posiciones, en nats."
+    porque: "Castiga mucho dar poca probabilidad a la palabra correcta y nada darle el 100 %; con 10.000 palabras al azar empieza en ln(10000) ≈ 9,21."
+    en: {archivo: src/llm/training/loss.py, linea: 24, simbolo: "return (log_sum_exp - correct_logit).mean()", huella: "0acdab5dc4cfaf"}
+  - id: DEC2
+    decision: Se calcula con logsumexp, restando el máximo, sin pasar por las probabilidades.
+    porque: Con puntuaciones grandes, exponenciar desborda o pierde precisión; esta forma da lo mismo sin romperse.
+    en: {archivo: src/llm/training/loss.py, linea: 21, simbolo: "log_sum_exp = largest.squeeze(-1)", huella: "0e7bcec3f792ab"}
+  - id: DEC3
+    decision: AdamW con corrección de sesgo y decaimiento de pesos desacoplado, mismo orden de operaciones que torch.optim.AdamW.
+    porque: Adam ajusta el tamaño del paso de cada peso según su historial; el decaimiento desacoplado encoge los pesos sin mezclarse con ese ajuste.
+    en: {archivo: src/llm/training/optimizer.py, linea: 49, simbolo: "parameter.mul_(1 - self.learning_rate * self.weight_decay)", huella: "079b010c8d24b2"}
+  - id: DEC4
+    decision: Learning rate que sube en línea recta durante el calentamiento y baja en coseno hasta el mínimo.
+    porque: Al principio los pesos al azar dan gradientes poco fiables (pasos pequeños); al final conviene afinar (pasos pequeños otra vez).
+    en: {archivo: src/llm/training/optimizer.py, linea: 85, simbolo: "progress = (step - warmup_steps) / (total_steps - warmup_steps)", huella: "0d2dbf887edc75"}
+  - id: DEC5
+    decision: Si la norma de todos los gradientes juntos supera 1,0, se escalan para que valga 1,0.
+    porque: Un lote raro puede producir un gradiente enorme que estropee lo aprendido en un solo paso.
+    en: {archivo: src/llm/training/optimizer.py, linea: 94, simbolo: "scale = max_norm / (total_norm + 1e-6)", huella: "1ec5889c2638fa"}
+estado_guardado:
+  persistente: []
+  se_pierde_al_reiniciar:
+    - {que: "historial de AdamW (medias de gradientes) — se guarda en el checkpoint a partir de TK-transformer-6", en: {archivo: src/llm/training/optimizer.py, linea: 33, simbolo: "self.first_moment = [torch.zeros_like(parameter) for parameter in self.parameters]", huella: "144f246cc11101"}}
+limites:
+  - {limite: "Todavía sin datos reales: solo se ha probado memorizando una frase (entrenar con TinyStories llega en TK-transformer-6).", en: {archivo: src/llm/training/optimizer.py, linea: 9, simbolo: "class AdamW", huella: "088baccaccaacf"}}
+codigo:
+  - {archivo: src/llm/training/loss.py}
+  - {archivo: src/llm/training/optimizer.py}
+vigilado_por:
+  - comando: uv run pytest tests/test_t5_optimizacion.py
