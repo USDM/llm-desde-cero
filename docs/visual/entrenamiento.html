@@ -475,6 +475,14 @@ block({
   },
 });
 
+block({
+  kicker: "Pregunta frecuente", title: "Si el 5 % no se usa para entrenar, ¿qué se hace con la validación?", map: "¿Qué se hace con la validación?", arrowAfter: false,
+  que: `<p><b>Nada que cambie el modelo: solo se apunta.</b> Cada 100 pasos se sacan 8 lotes de los cuentos apartados (siempre los mismos), el modelo predice y se calcula la pérdida… y ahí se para: <b>no hay backward, no hay gradientes y AdamW no mueve ningún peso</b> (la función lleva <span class="mono">@torch.no_grad()</span> y no usa el optimizador). El número se imprime y se guarda en <span class="mono">metrics.jsonl</span>. Es un <b>termómetro</b>.</p>`,
+  porque: `<p>Si aprendiera de esos cuentos, dejarían de ser «no vistos» y ya no servirían para saber si el modelo generaliza.</p>`,
+  paraque: `<p>Lo usamos <b>nosotros</b> para decidir: <b>¿aprende o memoriza?</b> (al final, entrenamiento ≈ 3,07 y validación ${lastVal ? lastVal.y.toFixed(2) : "—"}: casi iguales → no memoriza); <b>¿cuándo parar?</b> (si la validación empezara a subir); <b>¿qué ajustes o qué checkpoint son mejores?</b> (los de menor validación). Detalle fino: si la usamos muchas veces para elegir, la «ajustamos» de forma indirecta; por eso en evaluaciones serias se guarda un tercer montón (<b>prueba</b>) que se mira una sola vez al final (fase 4).</p>`,
+  extra: () => el("div", { class: "oneliner" }, el("div", { class: "qt" }, "En una frase"), el("div", { html: "Cada 100 pasos se mide la pérdida con trozos de los cuentos apartados, pero <b>ese resultado no se usa para entrenar</b>: no se calculan gradientes ni se mueven pesos. Solo <b>se apunta</b>, y sirve para que <b>nosotros</b> veamos si el modelo aprende o memoriza, cuándo parar y qué ajustes o checkpoint son mejores." })),
+});
+
 /* =========================== CÓMO SE CONECTA TODO =========================== */
 part("4. Cómo se conecta todo", "Conectarlo todo");
 block({
