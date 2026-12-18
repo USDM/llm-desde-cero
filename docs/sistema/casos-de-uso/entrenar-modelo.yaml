@@ -4,7 +4,7 @@ id: CU-entrenar-modelo
 version: 1
 estado: vigente
 titulo: Entrenar el modelo
-sellada_en: {commit: "1fa68216", fecha: 2026-12-18}
+sellada_en: {commit: "95670785", fecha: 2026-12-18}
 que_hace: >
   Repite el ciclo de aprendizaje (lote al azar → pérdida → gradientes → recorte → AdamW) con
   los cuentos de entrenamiento, mide de vez en cuando la pérdida con cuentos no vistos, guarda

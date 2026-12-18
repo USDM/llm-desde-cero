@@ -1,11 +1,76 @@
-"""Comando `python -m llm.generate`. Pendiente de TK-transformer-7."""
+"""Comando `python -m llm.generate`: el modelo continúa un texto.
 
+    uv run python -m llm.generate --run runs/tiny --prompt "Once upon a time"
+    uv run python -m llm.generate --run runs/tiny --prompt "Once upon a time" --step 0     # sin entrenar
+    uv run python -m llm.generate --run runs/tiny --prompt "Once upon a time" --temperature 0
+"""
+
+import argparse
+import json
 import sys
+from pathlib import Path
+
+import torch
+
+from llm.model.generation import generate
+from llm.model.transformer import ModelConfig, TransformerLM
+from llm.tokenizer import Tokenizer
+from llm.training.checkpoint import read_checkpoint
+
+END_OF_TEXT = "<|endoftext|>"
+
+
+def find_checkpoint(run_dir: Path, step: int | None) -> Path:
+    if step is not None:
+        path = run_dir / f"step_{step:06d}.pt"
+        if not path.is_file():
+            raise FileNotFoundError(f"No existe {path}")
+        return path
+    checkpoints = sorted(run_dir.glob("step_*.pt"))
+    if not checkpoints:
+        raise FileNotFoundError(f"No hay checkpoints en {run_dir}: entrena primero con `python -m llm.train`")
+    return checkpoints[-1]
+
+
+def load_trained_model(run_dir: Path, step: int | None) -> tuple[TransformerLM, Tokenizer, int]:
+    run_file = run_dir / "run.json"
+    if not run_file.is_file():
+        raise FileNotFoundError(f"No existe {run_file}: ¿es la carpeta de un entrenamiento?")
+    run = json.loads(run_file.read_text(encoding="utf-8"))
+    checkpoint = read_checkpoint(find_checkpoint(run_dir, step))
+    model = TransformerLM(ModelConfig(**checkpoint["config"]))
+    model.load_state_dict(checkpoint["model"])
+    return model, Tokenizer.from_dir(run["tokenizer"]), checkpoint["step"]
+
+
+def run_generate(arguments: argparse.Namespace) -> None:
+    model, tokenizer, step = load_trained_model(Path(arguments.run), arguments.step)
+    generator = torch.Generator().manual_seed(arguments.seed)
+    end_of_text_id = tokenizer.id_by_piece[END_OF_TEXT.encode("utf-8")]
+    new_tokens = generate(model, tokenizer.encode(arguments.prompt), arguments.max_tokens, arguments.temperature, end_of_text_id, generator)
+    print(f"[modelo del paso {step} · temperatura {arguments.temperature}]", file=sys.stderr)
+    print(arguments.prompt + tokenizer.decode(new_tokens))
+
+
+def build_argument_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="python -m llm.generate", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--run", required=True, help="carpeta del entrenamiento (con run.json y step_*.pt)")
+    parser.add_argument("--prompt", required=True, help="el comienzo del texto")
+    parser.add_argument("--max-tokens", type=int, default=100)
+    parser.add_argument("--temperature", type=float, default=0.8)
+    parser.add_argument("--step", type=int, default=None, help="qué checkpoint usar (por defecto, el último; 0 = sin entrenar)")
+    parser.add_argument("--seed", type=int, default=0)
+    return parser
 
 
 def main() -> int:
-    print("Pendiente de TK-transformer-7", file=sys.stderr)
-    return 1
+    arguments = build_argument_parser().parse_args()
+    try:
+        run_generate(arguments)
+    except (ValueError, FileNotFoundError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":

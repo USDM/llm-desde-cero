@@ -39,6 +39,7 @@ uv run python -m llm.tokenizer decode --tokenizer tokenizers/tinystories-10k 427
 # Transformer (fase 2)
 uv run python -m llm.data prepare --tokenizer tokenizers/tinystories-10k --input data/TinyStoriesV2-GPT4-valid.txt --out data/tinystories-valid
 uv run python -m llm.train --data data/tinystories-valid --out runs/tiny --max-minutes 15
+uv run python -m llm.generate --run runs/tiny --prompt "Once upon a time"
 ```
 
 Cada PR trae un recorrido en `docs/recorridos/` (la fábrica + el código explicado).

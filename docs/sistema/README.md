@@ -15,3 +15,4 @@ cómo funciona por dentro. La primera pieza es el tokenizador, que convierte tex
 | Convertir los cuentos en números para entrenar | [Preparar los datos](casos-de-uso/preparar-datos.md) |
 | Entrenar, medir, guardar y retomar | [Entrenar el modelo](casos-de-uso/entrenar-modelo.md) |
 | Qué hay dentro del progreso guardado | [Checkpoints](infraestructura/checkpoint.md) |
+| Que el modelo escriba a partir de un comienzo | [Generar texto](casos-de-uso/generar-texto.md) |

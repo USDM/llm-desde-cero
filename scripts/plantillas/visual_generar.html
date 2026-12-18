@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generar texto, de principio a fin</title>
+<style>
+__BASE_CSS__
+.hbar { display: grid; grid-template-columns: 130px 1fr 80px; gap: 10px; align-items: center; margin: 4px 0; font-size: 14px; }
+.hbar .track { background: var(--surface-0); border-radius: 4px; height: 18px; border: 1px solid var(--border); }
+.hbar .fill { height: 16px; border-radius: 0 4px 4px 0; background: var(--seq-strong); width: 0; transition: width .5s ease; }
+.hbar .val { font: 13px ui-monospace, Menlo, monospace; }
+.story { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; background: var(--surface-0); font-size: 15px; line-height: 1.6; white-space: pre-wrap; }
+.story .prompt { font-weight: 700; }
+.ruler { position: relative; height: 40px; border-radius: 6px; overflow: hidden; display: flex; border: 1px solid var(--border); margin: 10px 0 30px; }
+.ruler .seg { height: 100%; display: flex; align-items: center; justify-content: center; font: 12px ui-monospace, Menlo, monospace; color: #fff; overflow: hidden; white-space: nowrap; border-right: 2px solid var(--surface-1); }
+.pointer { position: absolute; top: -6px; bottom: -22px; width: 2px; background: var(--text-primary); transition: left 1.4s cubic-bezier(.3,.1,.2,1); }
+.pointer span { position: absolute; top: 46px; left: -40px; width: 80px; text-align: center; font: 12px ui-monospace, Menlo, monospace; }
+.grow { font-size: 17px; line-height: 1.7; }
+.grow .w { padding: 1px 2px; border-radius: 4px; transition: background .6s; }
+.grow .w.new { background: #cce3fd; color: #191919; }
+.chain { display: flex; flex-direction: column; max-width: 900px; }
+.node { display: grid; grid-template-columns: 44px 1fr 200px; gap: 12px; align-items: center; border: 1.5px solid var(--border); border-radius: 10px; padding: 10px 14px; background: var(--surface-0); opacity: .55; transition: all .45s; }
+.node.on, .node.done { opacity: 1; } .node.on { background: var(--surface-1); box-shadow: 0 0 0 2px var(--edge) inset; }
+.node .num { width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; background: var(--edge); }
+.node .value { font: 600 17px ui-monospace, Menlo, monospace; text-align: right; }
+.node .body { grid-column: 1 / -1; display: grid; grid-template-columns: 150px 1fr; gap: 6px 14px; margin-top: 8px; font-size: 14px; }
+.node .body .lab { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); padding-top: 3px; }
+.node .body .formula { font: 16px "Cambria Math", "STIX Two Math", Georgia, serif; background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; overflow-x: auto; }
+.node .body .nums { font: 12.5px ui-monospace, Menlo, monospace; line-height: 1.7; overflow-x: auto; }
+.link { margin-left: 28px; height: 26px; border-left: 3px solid var(--edge); font-size: 12px; color: var(--text-secondary); padding-left: 12px; display: flex; align-items: center; opacity: .4; transition: opacity .45s; }
+.link.on { opacity: 1; }
+.fwd { --edge: #257de0; } .bwd { --edge: #f47230; } .upd { --edge: #00a888; }
+i.v { font-style: italic; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div class="layout">
+<nav class="map" id="map"></nav>
+<main id="main"></main>
+</div>
+</div>
+<script>
+const D = Object.assign(__DATOS__, { palabras: ["x"] });
+__BASE_JS__
+
+const S = D.pasos, T0 = D.temperatura;
+const pc = (p, d = 1) => (p * 100).toFixed(d) + " %";
+const SEG_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#6a4ce2"];
+function softmaxT(scores, t) { const m = Math.max(...scores.map(s => s / t)); const e = scores.map(s => Math.exp(s / t - m)); const z = e.reduce((a, b) => a + b, 0); return e.map(v => v / z); }
+function storyBox(text) { const box = el("div", { class: "story" }); const p = el("span", { class: "prompt" }, D.comienzo); box.append(p, document.createTextNode(text.slice(D.comienzo.length))); return box; }
+function ruler(step, animatePointer) {
+  const wrap = el("div", { class: "ruler" });
+  const top = step.top, chosenIndex = top.findIndex(t => t[0] === step.elegido);
+  top.forEach(([w, p], i) => { if (p < 0.004) return; wrap.append(el("div", { class: "seg", style: { width: p * 100 + "%", background: SEG_COLORS[i % SEG_COLORS.length] }, title: `${w}: ${pc(p)}` }, p > .06 ? `${w} ${pc(p, 0)}` : "")); });
+  const rest = 1 - top.reduce((a, t) => a + t[1], 0);
+  wrap.append(el("div", { class: "seg", style: { flex: 1, background: css("--masked"), color: css("--text-secondary") } }, rest > .06 ? `resto ${pc(rest, 0)}` : ""));
+  // El puntero se coloca en la regla ordenada de mayor a menor (más fácil de leer que el orden del vocabulario).
+  const before = top.slice(0, Math.max(0, chosenIndex)).reduce((a, t) => a + t[1], 0);
+  const position = before + (step.azar - step.tramo[0]);
+  const pointer = el("div", { class: "pointer", style: { left: "0%" } }, el("span", {}, `azar ${step.azar.toFixed(3)}`));
+  wrap.append(pointer);
+  if (animatePointer) setTimeout(() => pointer.style.left = Math.min(99.5, position * 100) + "%", 120); else pointer.style.left = Math.min(99.5, position * 100) + "%";
+  return wrap;
+}
+
+/* =========================== PORTADA =========================== */
+main.append(el("h1", {}, "Generar texto, de principio a fin"),
+  el("p", { class: "lead", html: `Una sola página, de arriba abajo. El modelo entrenado en el PR #23 (${D.paso_entrenado} pasos) recibe un comienzo, «${D.comienzo}», y <b>escribe el resto palabra a palabra</b>. Todos los números son <b>reales</b>: salen del código (<span class="mono">src/llm/model/generation.py</span>) y del modelo entrenado en esta máquina.` }));
+main.append(el("div", { class: "oneliner" }, el("div", { class: "qt" }, "En una frase"), el("div", { html: `Se le da un <b>comienzo</b> al modelo; en la <b>última posición</b> da una puntuación a cada una de las 10.000 palabras; se dividen por la <b>temperatura</b> y softmax las convierte en <b>porcentajes</b>; se lanza un <b>número al azar</b> entre 0 y 1 y gana la palabra en cuyo tramo cae (con temperatura 0, siempre la más probable); esa palabra <b>se añade</b> al texto y se repite —viendo solo las últimas ${D.contexto_max}— hasta escribir el <b>fin de cuento</b> o llegar al máximo.` })));
+
+part("0. Qué queremos conseguir", "Objetivo");
+block({
+  kicker: "El objetivo", title: "Que el modelo escriba un cuento a partir de un comienzo", map: "El objetivo",
+  que: `<p>Usar lo aprendido: dado «${D.comienzo}», que el modelo <b>continúe</b> con un texto que parezca un cuento.</p>`,
+  porque: `<p>Hasta ahora solo medíamos porcentajes. Generar es la prueba más visible de lo que ha aprendido.</p>`,
+  paraque: `<p>Comparar el <b>antes</b> (pesos al azar, paso 0) con el <b>después</b> (paso ${D.paso_entrenado}). Misma semilla, misma temperatura (${T0}).</p>`,
+  extra: () => el("div", { class: "q6 wide how" }, el("div", { class: "heads" },
+    el("div", { style: { flex: "1 1 320px" } }, el("div", { class: "headtitle" }, "Antes (paso 0)"), storyBox(D.textos.sin_entrenar)),
+    el("div", { style: { flex: "1 1 320px" } }, el("div", { class: "headtitle" }, `Después (paso ${D.paso_entrenado})`), storyBox(D.textos.entrenado)))),
+});
+
+/* =========================== DICCIONARIO =========================== */
+part("1. Las ideas que hacen falta (con dibujo)", "Diccionario");
+const dict = el("div", { class: "dict", id: "dict" }); main.append(dict);
+map.append(el("a", { href: "#dict" }, "Las 8 ideas"));
+function card(title, html, visual) { const c = el("div", { class: "card" }, el("h4", {}, title), el("div", { html })); if (visual) c.append(visual); dict.append(c); return c; }
+card("Comienzo (prompt)", `<p>El texto que le damos para que lo continúe: «${D.comienzo}» = ${D.ids_comienzo.length} tokens (${D.ids_comienzo.join(", ")}).</p>`);
+card("Última posición", `<p>El modelo da porcentajes en <b>todas</b> las posiciones, pero para continuar solo importa <b>la última</b>: «qué viene después de todo lo escrito».</p>`);
+card("Muestrear", `<p>Elegir al azar <b>respetando los porcentajes</b>: se ponen los porcentajes uno tras otro en una regla de 0 a 1 y se lanza un número al azar; gana la palabra en cuyo tramo cae. Una palabra con el 60 % gana 6 de cada 10 veces.</p>`, ruler(S[4], false));
+card("Temperatura", `<p>Un número que se aplica antes de softmax: puntuación ÷ temperatura. <b>Baja</b> (→ 0): la más probable se lo lleva casi todo (texto seguro y repetitivo). <b>Alta</b> (> 1): los porcentajes se igualan (texto variado y con más errores). Pruébalo más abajo.</p>`);
+card("Codicioso (temperatura 0)", `<p>No se lanza el azar: siempre se elige la palabra <b>más probable</b>. El mismo comienzo da siempre el mismo texto.</p>`);
+card("Semilla", `<p>El número que fija el azar. Con la misma semilla, los mismos números al azar y, por tanto, el mismo texto: así se puede repetir y comparar.</p>`);
+card("Ventana de contexto", `<p>El modelo solo puede leer ${D.contexto_max} tokens a la vez. Si el texto crece más, se le dan solo los <b>últimos</b> ${D.contexto_max}.</p>`);
+card("Autoregresivo", `<p>Cada palabra elegida <b>se añade</b> al texto y pasa a ser parte de la entrada para elegir la siguiente. El modelo escribe leyendo lo que él mismo ha escrito.</p>`);
+main.append(el("div", { class: "flow-arrow" }, "↓"));
+
+/* =========================== LOS PASOS =========================== */
+part("2. Elegir una palabra, por dentro", "Los pasos");
+const st = S[4];
+block({
+  kicker: "Paso 1", title: "El modelo puntúa todas las palabras en la última posición", map: "1 · Puntuar",
+  que: `<p>El texto escrito hasta ahora pasa por el modelo (PR #21) y, en la <b>última posición</b>, sale una puntuación para cada una de las 10.000 palabras.</p>`,
+  porque: `<p>Para elegir la siguiente palabra hace falta saber cuánto le «gusta» cada candidata al modelo.</p>`,
+  paraque: `<p>Ejemplo real (palabra 5): tras «…${st.contexto.join(" ")}», las más puntuadas son ${st.top.slice(0, 3).map(t => `«${t[0]}» (${fmt(t[2], 2)})`).join(", ")}.</p>`,
+  nuevas: `<p><b>Comienzo</b>, <b>última posición</b> (ver el diccionario).</p>`,
+});
+block({
+  kicker: "Paso 2", title: "Temperatura y softmax: de puntuaciones a porcentajes", map: "2 · Porcentajes",
+  que: `<p>Cada puntuación se divide por la <b>temperatura</b> (${T0}) y softmax las convierte en porcentajes que suman 100 %.</p>`,
+  porque: `<p>Para elegir al azar respetando las preferencias del modelo hacen falta porcentajes. La temperatura permite decidir cuánto arriesgar.</p>`,
+  paraque: `<p>Tener la «ruleta» de la palabra siguiente.</p>`,
+  nuevas: `<p><b>Temperatura</b> (ver el diccionario y el control interactivo más abajo).</p>`,
+  como: async (stage, alive) => {
+    const fills = st.top.map(([w, p]) => { const f = el("div", { class: "fill" }); stage.append(el("div", { class: "hbar" }, el("span", {}, `«${w}»`), el("div", { class: "track" }, f), el("span", { class: "val" }, pc(p)))); return [f, p]; });
+    await sleep(200); fills.forEach(([f, p]) => f.style.width = Math.max(.5, p * 100) + "%");
+  },
+});
+block({
+  kicker: "Paso 3", title: "Lanzar el azar: dónde cae el número", map: "3 · Muestrear",
+  que: `<p>Los porcentajes se ponen uno detrás de otro en una regla de 0 a 1 y se lanza un número al azar (<span class="mono">torch.rand</span> con la semilla). Gana la palabra en cuyo tramo cae (<span class="mono">choose_next_token</span>).</p>`,
+  porque: `<p>Elegir siempre la más probable da textos repetitivos; elegir al azar <b>proporcional</b> a los porcentajes da variedad sin perder sentido.</p>`,
+  paraque: `<p>Aquí el número fue <b>${st.azar.toFixed(4)}</b> y cayó en el tramo de «<b>${st.elegido}</b>» (${pc(st.prob_elegido)}).</p>`,
+  nuevas: `<p><b>Muestrear</b>, <b>semilla</b> (ver el diccionario).</p>`,
+  como: async (stage) => { stage.append(ruler(st, true)); },
+});
+block({
+  kicker: "Paso 4", title: "Añadir y repetir: el texto crece palabra a palabra", map: "4 · Repetir",
+  que: `<p>La palabra elegida <b>se añade</b> al texto y todo vuelve a pasar por el modelo para elegir la siguiente (<span class="mono">generate</span>). Para al escribir <span class="mono">&lt;|endoftext|&gt;</span> o al llegar al máximo.</p>`,
+  porque: `<p>El modelo solo sabe predecir <b>una</b> palabra siguiente; para escribir un cuento hay que repetirlo.</p>`,
+  paraque: `<p>Ver las ${S.length} primeras palabras elegidas, cada una con su porcentaje y su ruleta.</p>`,
+  nuevas: `<p><b>Autoregresivo</b>, <b>ventana de contexto</b> (ver el diccionario).</p>`,
+  como: async (stage, alive) => {
+    const line = el("div", { class: "grow" }, el("b", {}, D.comienzo)); stage.append(line);
+    const holder = el("div"); stage.append(holder);
+    for (const step of S) {
+      if (!alive()) return;
+      holder.innerHTML = ""; holder.append(el("div", { class: "tag" }, `contexto «…${step.contexto.join(" ")}» → ruleta:`), ruler(step, true));
+      await sleep(1700); if (!alive()) return;
+      const w = el("span", { class: "w new", title: `${pc(step.prob_elegido)}` }, step.elegido.replace(/␣/g, " ").replace(/⏎/g, "\n")); line.append(w);
+      setTimeout(() => w.classList.remove("new"), 900); await sleep(500);
+    }
+  },
+});
+
+/* =========================== TEMPERATURA INTERACTIVA =========================== */
+part("3. Juega con la temperatura", "Temperatura");
+block({
+  kicker: "Interactivo", title: "La misma ruleta con otra temperatura", map: "Prueba la temperatura",
+  que: `<p>Las puntuaciones <b>reales</b> de las 10.000 palabras tras «${D.comienzo}». Mueve el control y mira cómo cambian los porcentajes: es la fórmula softmax(puntuación ÷ temperatura) calculada aquí mismo con esos números.</p>`,
+  paraque: `<p>Ver por qué la temperatura baja da textos repetitivos y la alta, caóticos (abajo, los cuentos reales con cada una).</p>`,
+  extra: () => {
+    const slider = el("input", { type: "range", min: 5, max: 200, value: Math.round(T0 * 100) }), label = el("span", { class: "mono" });
+    const bars = el("div");
+    const order = D.deslizador.map(([w]) => w);
+    const allScores = D.puntuaciones_todas;
+    const update = () => {
+      const t = +slider.value / 100; label.textContent = `temperatura ${t.toFixed(2)}`;
+      const p = softmaxT(allScores, t); const byWord = {};
+      D.deslizador.forEach(([w, , index]) => { byWord[w] = p[index]; });  // la posición exacta de cada palabra en las 10.000
+      bars.innerHTML = "";
+      order.slice(0, 10).forEach(w => { const pw = byWord[w]; bars.append(el("div", { class: "hbar" }, el("span", {}, `«${w}»`), el("div", { class: "track" }, el("div", { class: "fill", style: { width: Math.max(.5, pw * 100) + "%", transition: "none" } })), el("span", { class: "val" }, pc(pw)))); });
+      const top10 = order.slice(0, 10).reduce((a, w) => a + byWord[w], 0);
+      bars.append(el("div", { class: "tag" }, `resto de las 9.990 palabras: ${pc(1 - top10, 2)}`));
+    };
+    slider.oninput = update; update();
+    return el("div", { class: "q6 wide how" }, el("div", { class: "row" }, slider, label), bars,
+      el("div", { class: "heads", style: { marginTop: "12px" } },
+        el("div", { style: { flex: "1 1 280px" } }, el("div", { class: "headtitle" }, "Temperatura 0 (codicioso)"), storyBox(D.textos.temperatura_0)),
+        el("div", { style: { flex: "1 1 280px" } }, el("div", { class: "headtitle" }, "Temperatura 1,5"), storyBox(D.textos.temperatura_1_5))));
+  },
+});
+
+/* =========================== CÓMO SE CONECTA TODO =========================== */
+part("4. Cómo se conecta todo", "Conectarlo todo");
+block({
+  kicker: "Conectarlo todo", title: "Una palabra, de las puntuaciones al texto", map: "Una palabra, entera", arrowAfter: false,
+  que: `<p>Seguimos la elección de la palabra 5 («${st.elegido}») de principio a fin. Cada cajita: la <b>fórmula</b>, la fórmula <b>con los números reales</b> y <b>qué significa</b>.</p>`,
+  como: async (stage, alive) => {
+    const top = st.top, chosen = top.find(t => t[0] === st.elegido) ?? [st.elegido, st.prob_elegido, st.puntuacion_elegido];
+    const steps = [
+      ["fwd", "El contexto", `${st.contexto.length}+ tokens`, `contexto = últimos ${D.contexto_max} tokens del texto`, `«…${st.contexto.join(" ")}»`, `Lo escrito hasta ahora: el comienzo más las 4 palabras ya elegidas.`],
+      ["fwd", "Puntuaciones de la última posición", `10.000`, `<i class="v">s</i> = modelo(contexto)<sub>última</sub>  ∈ ℝ<sup>10.000</sup>`, top.map(t => `«${t[0]}» ${fmt(t[2], 3)}`).join(" · ") + " · …", `Una puntuación por palabra posible. Solo se usa la última posición.`],
+      ["fwd", "Dividir por la temperatura", `÷ ${T0}`, `<i class="v">s</i><sub><i class="v">k</i></sub> ⁄ <i class="v">T</i>`, top.slice(0, 3).map(t => `${fmt(t[2], 3)} ⁄ ${T0} = ${fmt(t[2] / T0, 3)}`).join(" · "), `Con <i class="v">T</i> &lt; 1 las diferencias crecen y la favorita gana más peso.`],
+      ["fwd", "Porcentajes (softmax)", pc(chosen[1]), `<i class="v">p</i><sub><i class="v">k</i></sub> = <i class="v">e</i><sup><i class="v">s</i><sub><i class="v">k</i></sub>⁄<i class="v">T</i></sup> ⁄ Σ<sub><i class="v">j</i></sub> <i class="v">e</i><sup><i class="v">s</i><sub><i class="v">j</i></sub>⁄<i class="v">T</i></sup>`,
+        `Σ de las 10.000 <i class="v">e</i><sup><i class="v">s</i>⁄<i class="v">T</i></sup> = ${nfmt(st.suma_exp)} · ` + top.slice(0, 4).map(t => `«${t[0]}» ${pc(t[1])}`).join(" · "), `La ruleta de la palabra siguiente.`],
+      ["bwd", "Regla acumulada", `[${st.tramo[0].toFixed(3)}, ${st.tramo[1].toFixed(3)})`, `<i class="v">C</i><sub><i class="v">k</i></sub> = Σ<sub><i class="v">j</i> ≤ <i class="v">k</i></sub> <i class="v">p</i><sub><i class="v">j</i></sub>  ;  tramo de <i class="v">k</i> = [<i class="v">C</i><sub><i class="v">k</i>−1</sub>, <i class="v">C</i><sub><i class="v">k</i></sub>)`,
+        `en el orden del vocabulario, el tramo de «${st.elegido}» va de ${st.tramo[0].toFixed(6)} a ${st.tramo[1].toFixed(6)} (ancho ${(st.tramo[1] - st.tramo[0]).toFixed(6)} = ${pc(st.prob_elegido)})`, `Cada palabra ocupa en la regla de 0 a 1 un tramo tan ancho como su porcentaje.`],
+      ["bwd", "Lanzar el azar", st.azar.toFixed(4), `<i class="v">u</i> ~ Uniforme(0, 1)  (con la semilla ${D.semilla})`, `<i class="v">u</i> = ${st.azar.toFixed(6)}`, `El mismo número saldría siempre con la misma semilla.`],
+      ["bwd", "La palabra elegida", `«${st.elegido}»`, `elegida = el primer <i class="v">k</i> con <i class="v">C</i><sub><i class="v">k</i></sub> ≥ <i class="v">u</i>  (torch.searchsorted)`, `${st.tramo[0].toFixed(6)} ≤ ${st.azar.toFixed(6)} &lt; ${st.tramo[1].toFixed(6)} → «${st.elegido}» (id ${st.id})`, `Gana la palabra en cuyo tramo cae el número.`],
+      ["upd", "Añadir y repetir", `+1 palabra`, `texto ← texto + [elegida] ;  si elegida = &lt;|endoftext|&gt; → parar`, `«…${st.contexto.slice(1).join(" ")} ${st.elegido}» → vuelta al paso 1 para la palabra 6`, `El modelo escribe leyendo lo que él mismo ha escrito.`],
+    ];
+    const chain = el("div", { class: "chain" }); stage.append(chain); const nodes = [], links = [];
+    steps.forEach(([kind, title, value, formula, numbers, meaning], i) => {
+      if (i) { const l = el("div", { class: `link ${kind}` }, "↓"); chain.append(l); links.push(l); }
+      const n = el("div", { class: `node ${kind}` }, el("div", { class: "num" }, String(i + 1)), el("div", {}, el("b", {}, title)), el("div", { class: "value" }, value),
+        el("div", { class: "body" }, el("div", { class: "lab" }, "Fórmula"), el("div", { class: "formula", html: formula }), el("div", { class: "lab" }, "Con los números"), el("div", { class: "nums", html: numbers }), el("div", { class: "lab" }, "Qué significa"), el("div", { html: meaning })));
+      chain.append(n); nodes.push(n);
+    });
+    for (let i = 0; i < nodes.length; i++) { if (!alive()) return; if (i) { links[i - 1].classList.add("on"); nodes[i - 1].classList.replace("on", "done"); } nodes[i].classList.add("on"); await sleep(1700); }
+    nodes[nodes.length - 1].classList.replace("on", "done");
+  },
+});
+function nfmt(v) { return v.toLocaleString("es-ES", { maximumFractionDigits: 1 }); }
+
+/* =========================== TODO JUNTO =========================== */
+part("5. Todo junto: el proyecto entero", "Todo junto");
+block({
+  kicker: "Todo junto", title: "Del fichero de cuentos a un cuento nuevo", map: "El proyecto entero", arrowAfter: false,
+  extra: () => {
+    const rows = [["Fase 1 · Tokenizador", "texto ↔ números (BPE)", "«Once upon a time» → 427 437 259 396"], ["PR #19 · Capas", "Embedding, RMSNorm, SwiGLU, softmax", "números → vectores procesados"],
+      ["PR #20 · Atención", "cada palabra mira a las anteriores (RoPE, cabezas)", "vectores con información del contexto"], ["PR #21 · Modelo", "4 bloques + capa de salida", "porcentajes de la palabra siguiente"],
+      ["PR #22 · Aprender", "pérdida, gradientes, AdamW", "pesos que aciertan más"], ["PR #23 · Entrenar", "TinyStories, validación, checkpoints", "validación 9,22 → 3,11"], ["PR 7 · Generar", "temperatura, muestreo, repetir", "un cuento nuevo"]];
+    const t = el("table", { class: "t" }, el("tr", {}, el("th", {}, "pieza"), el("th", {}, "qué hace"), el("th", {}, "qué sale")));
+    rows.forEach(r => t.append(el("tr", {}, ...r.map((c, i) => el("td", { style: i === 0 ? { fontWeight: 600 } : {} }, c)))));
+    return el("div", { class: "q6 wide how" }, t, el("p", {}, "Todo escrito desde cero: PyTorch solo pone los tensores y el cálculo de gradientes."));
+  },
+});
+startObserving();
+</script>
+</body>
+</html>

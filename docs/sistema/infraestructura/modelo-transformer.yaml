@@ -4,11 +4,11 @@ id: INF-modelo-transformer
 version: 3
 estado: vigente
 titulo: Modelo Transformer (estilo Llama, escrito desde cero)
-sellada_en: {commit: "1fa68216", fecha: 2026-12-18}
+sellada_en: {commit: "95670785", fecha: 2026-12-18}
 que_es: >
   Las piezas con las que se construye el modelo de lenguaje: capas básicas (Linear, Embedding,
   RMSNorm, softmax, SwiGLU) y, en los siguientes PRs, RoPE, atención, bloque y modelo completo.
-sirve_a: [CU-entrenar-modelo]
+sirve_a: [CU-entrenar-modelo, CU-generar-texto]
 decisiones:
   - id: DEC1
     decision: Ninguna pieza usa las versiones hechas de PyTorch; solo tensores, nn.Parameter, nn.Module y autograd.
