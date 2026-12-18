@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evaluar el modelo: perplejidad y examen, de principio a fin</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-0: #f4f4f1; --surface-1: #ffffff; --border: #e0e0dc;
+  --text-primary: #191919; --text-secondary: #666666;
+  --q: #257de0; --k: #f47230; --v: #00b894;
+  --head0: #257de0; --head1: #6a4ce2;
+  --neg: #ec4647; --mid: #efefef; --pos: #257de0; --masked: #d6d6d2; --seq-strong: #1757ac;
+  --w0: #257de0; --w1: #f47230; --w2: #00b894; --w3: #f2a600;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --surface-0: #111111; --surface-1: #191919; --border: #333333; --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --q: #338ced; --k: #e76624; --v: #00a888; --head0: #338ced; --head1: #9887ef;
+    --neg: #eb6263; --mid: #383838; --pos: #338ced; --masked: #2a2a2a; --seq-strong: #84b9f3;
+    --w0: #338ced; --w1: #e76624; --w2: #00a888; --w3: #d28e05;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.viz-root { background: var(--surface-0); color: var(--text-primary); min-height: 100vh; }
+.layout { display: grid; grid-template-columns: 220px 1fr; max-width: 1240px; margin: 0 auto; gap: 24px; padding: 0 20px; }
+@media (max-width: 900px) { .layout { grid-template-columns: 1fr; } nav.map { display: none; } }
+nav.map { position: sticky; top: 0; align-self: start; height: 100vh; overflow: auto; padding: 24px 0; font-size: 13px; }
+nav.map a { display: block; color: var(--text-secondary); text-decoration: none; padding: 4px 10px; border-left: 3px solid var(--border); }
+nav.map a.on { color: var(--text-primary); border-left-color: var(--text-primary); font-weight: 600; }
+nav.map .grp { margin: 14px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-secondary); }
+main { padding: 24px 0 120px; min-width: 0; }
+h1 { font-size: 30px; margin: 10px 0 4px; }
+.lead { color: var(--text-secondary); max-width: 760px; }
+h2.part { margin: 56px 0 6px; font-size: 22px; }
+.block { background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; padding: 22px 24px; margin: 18px 0; scroll-margin-top: 16px; }
+.block h3 { margin: 0 0 2px; font-size: 21px; }
+.block .kicker { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-secondary); }
+.flow-arrow { text-align: center; font-size: 26px; color: var(--text-secondary); margin: -6px 0; }
+.six { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+@media (max-width: 700px) { .six { grid-template-columns: 1fr; } }
+.q6 { border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; background: var(--surface-0); }
+.q6 .qt { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 4px; }
+.q6.wide { grid-column: 1 / -1; background: var(--surface-1); }
+.q6 p { margin: 4px 0; }
+.io { display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; align-items: center; margin-top: 12px; }
+@media (max-width: 700px) { .io { grid-template-columns: 1fr; } }
+.io .side { border: 2px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--surface-1); min-width: 0; overflow-x: auto; }
+.io .side .qt { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.io .side .desc { font-size: 13px; color: var(--text-secondary); margin: 2px 0 8px; }
+.io .mid { font-size: 28px; color: var(--text-secondary); text-align: center; }
+.words-new { margin-top: 12px; font-size: 14px; }
+.words-new b { white-space: nowrap; }
+.mono { font-family: ui-monospace, Menlo, monospace; }
+.row { display: flex; align-items: center; gap: 8px; margin: 5px 0; flex-wrap: wrap; }
+.word { min-width: 52px; text-align: right; font-weight: 600; font-size: 14px; }
+.vec { display: inline-flex; gap: 2px; }
+.cell { width: 48px; height: 28px; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center;
+  font: 12px ui-monospace, Menlo, monospace; transition: all .5s ease; }
+.cell.s { width: 42px; height: 24px; font-size: 11px; }
+.label { font: 12px ui-monospace, Menlo, monospace; padding: 1px 6px; border-radius: 4px; border: 1.5px solid; }
+.lq { border-color: var(--q); } .lk { border-color: var(--k); } .lv { border-color: var(--v); }
+.tag { font-size: 12px; color: var(--text-secondary); }
+.fade { opacity: 0; transform: translateY(6px); transition: opacity .5s, transform .5s; }
+.fade.in { opacity: 1; transform: none; }
+.hl { outline: 2px solid var(--text-primary); outline-offset: 2px; border-radius: 4px; }
+.grid { display: inline-grid; gap: 2px; }
+.gh { font: 11px ui-monospace, Menlo, monospace; color: var(--text-secondary); display: flex; align-items: center; justify-content: center; }
+.heads { display: flex; gap: 26px; flex-wrap: wrap; align-items: flex-start; }
+.headtitle { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+.h0 { color: var(--head0); } .h1 { color: var(--head1); }
+svg text { font: 12px system-ui, sans-serif; fill: var(--text-primary); }
+svg .axis { stroke: var(--border); }
+button.ctl { font: inherit; font-size: 13px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary);
+  border-radius: 8px; padding: 4px 12px; cursor: pointer; }
+.how { margin-top: 8px; }
+.how-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.stage { margin-top: 8px; min-height: 120px; overflow-x: auto; }
+.dict { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; margin-top: 14px; }
+.dict .card { border: 1px solid var(--border); border-radius: 12px; padding: 14px; background: var(--surface-1); }
+.dict .card h4 { margin: 0 0 4px; font-size: 16px; }
+.dict .card p { margin: 4px 0 8px; font-size: 14px; }
+.legend { display: inline-flex; gap: 10px; font-size: 12px; color: var(--text-secondary); align-items: center; flex-wrap: wrap; }
+.sw { width: 14px; height: 14px; border-radius: 3px; display: inline-block; vertical-align: middle; margin-right: 4px; }
+.chip { display: inline-block; border: 2px solid var(--border); border-radius: 8px; padding: 4px 10px; font-weight: 600; background: var(--surface-1); }
+.pipeline { display: flex; flex-direction: column; gap: 4px; }
+table.t { border-collapse: collapse; font-size: 14px; }
+table.t td, table.t th { border-bottom: 1px solid var(--border); padding: 5px 10px; text-align: left; vertical-align: top; }
+.piece { position: absolute; display: flex; gap: 2px; transition: transform 1.2s cubic-bezier(.4,.1,.2,1); }
+.bar { height: 22px; border-radius: 4px; background: var(--seq-strong); transition: width .8s ease; }
+input[type=range] { width: 200px; }
+.oneliner { border: 2px solid var(--text-primary); border-radius: 12px; padding: 14px 18px; margin: 16px 0 6px; background: var(--surface-1); font-size: 16.5px; line-height: 1.6; max-width: 900px; }
+.oneliner .qt { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 4px; }
+
+.hbar { display: grid; grid-template-columns: 150px 1fr 70px; gap: 10px; align-items: center; margin: 3px 0; font-size: 13.5px; }
+.hbar .track { background: var(--surface-0); border-radius: 4px; height: 18px; border: 1px solid var(--border); position: relative; }
+.hbar .fill { height: 16px; border-radius: 0 4px 4px 0; background: var(--seq-strong); width: 0; transition: width .7s ease, background .4s; }
+.hbar .fill.old { background: #f47230; }
+.hbar .val { font: 12px ui-monospace, Menlo, monospace; }
+.story { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--surface-0); font-size: 14.5px; line-height: 1.55; white-space: pre-wrap; margin: 6px 0; }
+.big { font: 700 44px ui-monospace, Menlo, monospace; text-align: center; margin: 10px 0 2px; }
+.dots { display: flex; flex-wrap: wrap; gap: 3px; max-width: 640px; margin: 8px 0; }
+.dots span { width: 9px; height: 9px; border-radius: 50%; background: var(--seq-strong); opacity: 0; transition: opacity .2s; }
+.dots span.on { opacity: 1; }
+.question { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--surface-0); margin: 8px 0; opacity: .35; transition: opacity .4s; }
+.question.on { opacity: 1; }
+.question .ctx { font-size: 14px; line-height: 1.5; }
+.question .gap { display: inline-block; min-width: 60px; border-bottom: 2px solid var(--text-secondary); text-align: center; font-weight: 700; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; align-items: center; font-size: 13px; }
+.chip { border: 1px solid var(--border); border-radius: 999px; padding: 2px 9px; font: 12.5px ui-monospace, Menlo, monospace; background: var(--surface-1); }
+.chip.hit { background: #00b894; color: #fff; border-color: #00b894; }
+.verdict { font-weight: 700; margin-left: 6px; }
+.verdict.top-1, .verdict.top-5 { color: #00a888; } .verdict.fallo { color: #f47230; }
+.chain { display: flex; flex-direction: column; max-width: 900px; }
+.node { display: grid; grid-template-columns: 44px 1fr 200px; gap: 12px; align-items: center; border: 1.5px solid var(--border); border-radius: 10px; padding: 10px 14px; background: var(--surface-0); opacity: .55; transition: all .45s; }
+.node.on, .node.done { opacity: 1; } .node.on { background: var(--surface-1); box-shadow: 0 0 0 2px var(--edge) inset; }
+.node .num { width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; background: var(--edge); }
+.node .value { font: 600 16px ui-monospace, Menlo, monospace; text-align: right; }
+.node .body { grid-column: 1 / -1; display: grid; grid-template-columns: 150px 1fr; gap: 6px 14px; margin-top: 8px; font-size: 14px; }
+.node .body .lab { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); padding-top: 3px; }
+.node .body .formula { font: 16px "Cambria Math", "STIX Two Math", Georgia, serif; background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; overflow-x: auto; }
+.node .body .nums { font: 12.5px ui-monospace, Menlo, monospace; line-height: 1.7; overflow-x: auto; }
+.link { margin-left: 28px; height: 26px; border-left: 3px solid var(--edge); font-size: 12px; color: var(--text-secondary); padding-left: 12px; display: flex; align-items: center; opacity: .4; transition: opacity .45s; }
+.link.on { opacity: 1; }
+.fwd { --edge: #257de0; } .bwd { --edge: #f47230; } .upd { --edge: #00a888; }
+i.v { font-style: italic; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div class="layout">
+<nav class="map" id="map"></nav>
+<main id="main"></main>
+</div>
+</div>
+<script>
+const D = Object.assign({"paso": 702, "contexto": 128, "ventanas_total": 512, "ventanas": [{"ventana": 0, "inicio": 0, "texto": "\nOnce upon a time, there was a little boy named Tim. Tim loved to whistle. He would whistle all day", "perdida_0": 9.2165, "perdida_ultimo": 2.2076}, {"ventana": 1, "inicio": 128, "texto": ". Can you show me where they are?\"\nTim knew where the apples were, so he whistled a happy tune as", "perdida_0": 9.2059, "perdida_ultimo": 2.6864}, {"ventana": 2, "inicio": 256, "texto": " leaf on the ground. He thought it looked like a fun toy for Spot.\nTim picked up the dry leaf and", "perdida_0": 9.2224, "perdida_ultimo": 3.3954}, {"ventana": 3, "inicio": 384, "texto": ", and their fun day. Tim and Spot were very happy, and they played together every day.\n<|endoftext|>\nOne", "perdida_0": 9.2058, "perdida_ultimo": 2.5548}, {"ventana": 4, "inicio": 512, "texto": " and waited.\nOne morning, Sue ran to the garden and saw a big, beautiful flower! But it was not", "perdida_0": 9.2471, "perdida_ultimo": 2.7998}, {"ventana": 5, "inicio": 640, "texto": " ladder, but it was too big. The ball was sad.\nThere was a little boy named Tim. Tim saw", "perdida_0": 9.2142, "perdida_ultimo": 2.0659}], "posiciones": [{"tras": "⏎", "correcta": "Once", "p": 0.0419, "menos_log": 3.1725}, {"tras": "Once", "correcta": " upon", "p": 0.9261, "menos_log": 0.0768}, {"tras": " upon", "correcta": " a", "p": 0.9926, "menos_log": 0.0074}, {"tras": " a", "correcta": " time", "p": 0.9931, "menos_log": 0.0069}, {"tras": " time", "correcta": ",", "p": 0.9857, "menos_log": 0.0144}, {"tras": ",", "correcta": " there", "p": 0.8663, "menos_log": 0.1435}, {"tras": " there", "correcta": " was", "p": 0.8953, "menos_log": 0.1106}, {"tras": " was", "correcta": " a", "p": 0.9778, "menos_log": 0.0225}, {"tras": " a", "correcta": " little", "p": 0.3347, "menos_log": 1.0945}, {"tras": " little", "correcta": " boy", "p": 0.2748, "menos_log": 1.2918}, {"tras": " boy", "correcta": " named", "p": 0.8818, "menos_log": 0.1258}, {"tras": " named", "correcta": " Tim", "p": 0.6645, "menos_log": 0.4087}, {"tras": " Tim", "correcta": ".", "p": 0.9781, "menos_log": 0.0222}, {"tras": ".", "correcta": " Tim", "p": 0.4894, "menos_log": 0.7145}, {"tras": " Tim", "correcta": " loved", "p": 0.3049, "menos_log": 1.1878}, {"tras": " loved", "correcta": " to", "p": 0.9336, "menos_log": 0.0687}, {"tras": " to", "correcta": " whistle", "p": 0.0005, "menos_log": 7.5739}, {"tras": " whistle", "correcta": ".", "p": 0.0443, "menos_log": 3.1176}, {"tras": ".", "correcta": " He", "p": 0.4583, "menos_log": 0.7803}, {"tras": " He", "correcta": " would", "p": 0.1788, "menos_log": 1.7217}, {"tras": " would", "correcta": " whistle", "p": 0.0007, "menos_log": 7.3292}, {"tras": " whistle", "correcta": " all", "p": 0.0947, "menos_log": 2.357}, {"tras": " all", "correcta": " day", "p": 0.5019, "menos_log": 0.6894}, {"tras": " day", "correcta": " long", "p": 0.4889, "menos_log": 0.7157}, {"tras": " long", "correcta": ".", "p": 0.654, "menos_log": 0.4246}, {"tras": ".", "correcta": " One", "p": 0.506, "menos_log": 0.6812}, {"tras": " One", "correcta": " day", "p": 0.9237, "menos_log": 0.0794}, {"tras": " day", "correcta": ",", "p": 0.9889, "menos_log": 0.0112}, {"tras": ",", "correcta": " Tim", "p": 0.237, "menos_log": 1.4396}, {"tras": " Tim", "correcta": "'s", "p": 0.0805, "menos_log": 2.5191}, {"tras": "'s", "correcta": " mom", "p": 0.555, "menos_log": 0.5887}, {"tras": " mom", "correcta": " said", "p": 0.1926, "menos_log": 1.6471}, {"tras": " said", "correcta": ",", "p": 0.7026, "menos_log": 0.353}, {"tras": ",", "correcta": " \"", "p": 0.9806, "menos_log": 0.0196}, {"tras": " \"", "correcta": "Tim", "p": 0.0222, "menos_log": 3.8065}, {"tras": "Tim", "correcta": ",", "p": 0.9294, "menos_log": 0.0732}, {"tras": ",", "correcta": " we", "p": 0.0224, "menos_log": 3.7972}, {"tras": " we", "correcta": " are", "p": 0.043, "menos_log": 3.1464}, {"tras": " are", "correcta": " going", "p": 0.0057, "menos_log": 5.1627}, {"tras": " going", "correcta": " to", "p": 0.7385, "menos_log": 0.3032}, {"tras": " to", "correcta": " the", "p": 0.0239, "menos_log": 3.7327}, {"tras": " the", "correcta": " market", "p": 0.0019, "menos_log": 6.2882}, {"tras": " market", "correcta": ".", "p": 0.134, "menos_log": 2.0096}, {"tras": ".", "correcta": " Do", "p": 0.0393, "menos_log": 3.2374}, {"tras": " Do", "correcta": " you", "p": 0.8736, "menos_log": 0.1351}, {"tras": " you", "correcta": " want", "p": 0.6477, "menos_log": 0.4343}, {"tras": " want", "correcta": " to", "p": 0.8825, "menos_log": 0.125}, {"tras": " to", "correcta": " come", "p": 0.0048, "menos_log": 5.3419}, {"tras": " come", "correcta": "?\"", "p": 0.0133, "menos_log": 4.3169}, {"tras": "?\"", "correcta": " Tim", "p": 0.0995, "menos_log": 2.3079}, {"tras": " Tim", "correcta": " was", "p": 0.0522, "menos_log": 2.9528}, {"tras": " was", "correcta": " very", "p": 0.1252, "menos_log": 2.0779}, {"tras": " very", "correcta": " excited", "p": 0.1013, "menos_log": 2.2896}, {"tras": " excited", "correcta": ",", "p": 0.0637, "menos_log": 2.7541}, {"tras": ",", "correcta": " so", "p": 0.0949, "menos_log": 2.3545}, {"tras": " so", "correcta": " he", "p": 0.6194, "menos_log": 0.4789}, {"tras": " he", "correcta": " said", "p": 0.141, "menos_log": 1.959}, {"tras": " said", "correcta": ",", "p": 0.9641, "menos_log": 0.0366}, {"tras": ",", "correcta": " \"", "p": 0.9742, "menos_log": 0.0262}, {"tras": " \"", "correcta": "Yes", "p": 0.113, "menos_log": 2.1804}, {"tras": "Yes", "correcta": ",", "p": 0.9442, "menos_log": 0.0574}, {"tras": ",", "correcta": " mom", "p": 0.006, "menos_log": 5.1234}, {"tras": " mom", "correcta": "!\"", "p": 0.1083, "menos_log": 2.2229}, {"tras": "!\"", "correcta": "⏎", "p": 0.4372, "menos_log": 0.8274}, {"tras": "⏎", "correcta": "At", "p": 0.0135, "menos_log": 4.3087}, {"tras": "At", "correcta": " the", "p": 0.6843, "menos_log": 0.3793}, {"tras": " the", "correcta": " market", "p": 0.0006, "menos_log": 7.3925}, {"tras": " market", "correcta": ",", "p": 0.7003, "menos_log": 0.3562}, {"tras": ",", "correcta": " there", "p": 0.0043, "menos_log": 5.4377}, {"tras": " there", "correcta": " were", "p": 0.099, "menos_log": 2.3125}, {"tras": " were", "correcta": " many", "p": 0.056, "menos_log": 2.8822}, {"tras": " many", "correcta": " people", "p": 0.0136, "menos_log": 4.2994}, {"tras": " people", "correcta": ".", "p": 0.0891, "menos_log": 2.4185}, {"tras": ".", "correcta": " Tim", "p": 0.2602, "menos_log": 1.3465}, {"tras": " Tim", "correcta": " saw", "p": 0.044, "menos_log": 3.1245}, {"tras": " saw", "correcta": " a", "p": 0.375, "menos_log": 0.9809}, {"tras": " a", "correcta": " man", "p": 0.0064, "menos_log": 5.0564}, {"tras": " man", "correcta": " who", "p": 0.0948, "menos_log": 2.3564}, {"tras": " who", "correcta": " looked", "p": 0.0035, "menos_log": 5.6661}, {"tras": " looked", "correcta": " lost", "p": 0.0005, "menos_log": 7.5314}, {"tras": " lost", "correcta": ".", "p": 0.5238, "menos_log": 0.6466}, {"tras": ".", "correcta": " The", "p": 0.1085, "menos_log": 2.2213}, {"tras": " The", "correcta": " man", "p": 0.0264, "menos_log": 3.6357}, {"tras": " man", "correcta": " was", "p": 0.146, "menos_log": 1.924}, {"tras": " was", "correcta": " ignorant", "p": 0.0003, "menos_log": 7.9879}, {"tras": " ignorant", "correcta": " about", "p": 0.0045, "menos_log": 5.4086}, {"tras": " about", "correcta": " where", "p": 0.001, "menos_log": 6.8755}, {"tras": " where", "correcta": " to", "p": 0.0018, "menos_log": 6.2988}, {"tras": " to", "correcta": " go", "p": 0.0415, "menos_log": 3.1832}, {"tras": " go", "correcta": ".", "p": 0.1467, "menos_log": 1.9193}, {"tras": ".", "correcta": " Tim", "p": 0.2852, "menos_log": 1.2544}, {"tras": " Tim", "correcta": " walked", "p": 0.0033, "menos_log": 5.7278}, {"tras": " walked", "correcta": " up", "p": 0.1679, "menos_log": 1.7845}, {"tras": " up", "correcta": " to", "p": 0.1538, "menos_log": 1.8723}, {"tras": " to", "correcta": " the", "p": 0.6933, "menos_log": 0.3663}, {"tras": " the", "correcta": " man", "p": 0.0089, "menos_log": 4.7208}, {"tras": " man", "correcta": " and", "p": 0.637, "menos_log": 0.4509}, {"tras": " and", "correcta": " said", "p": 0.3014, "menos_log": 1.1992}, {"tras": " said", "correcta": ",", "p": 0.9349, "menos_log": 0.0674}, {"tras": ",", "correcta": " \"", "p": 0.98, "menos_log": 0.0202}, {"tras": " \"", "correcta": "Hi", "p": 0.0358, "menos_log": 3.3302}, {"tras": "Hi", "correcta": ",", "p": 0.761, "menos_log": 0.2731}, {"tras": ",", "correcta": " I", "p": 0.167, "menos_log": 1.7898}, {"tras": " I", "correcta": " am", "p": 0.1921, "menos_log": 1.6498}, {"tras": " am", "correcta": " Tim", "p": 0.0109, "menos_log": 4.5161}, {"tras": " Tim", "correcta": ".", "p": 0.6157, "menos_log": 0.4849}, {"tras": ".", "correcta": " Do", "p": 0.0322, "menos_log": 3.4363}, {"tras": " Do", "correcta": " you", "p": 0.8947, "menos_log": 0.1113}, {"tras": " you", "correcta": " need", "p": 0.0142, "menos_log": 4.2548}, {"tras": " need", "correcta": " help", "p": 0.036, "menos_log": 3.3235}, {"tras": " help", "correcta": "?\"", "p": 0.3503, "menos_log": 1.049}, {"tras": "?\"", "correcta": " The", "p": 0.181, "menos_log": 1.7093}, {"tras": " The", "correcta": " man", "p": 0.0366, "menos_log": 3.308}, {"tras": " man", "correcta": " smiled", "p": 0.1373, "menos_log": 1.9857}, {"tras": " smiled", "correcta": " and", "p": 0.8924, "menos_log": 0.1139}, {"tras": " and", "correcta": " said", "p": 0.7951, "menos_log": 0.2292}, {"tras": " said", "correcta": ",", "p": 0.9788, "menos_log": 0.0215}, {"tras": ",", "correcta": " \"", "p": 0.9772, "menos_log": 0.0231}, {"tras": " \"", "correcta": "Yes", "p": 0.1257, "menos_log": 2.0738}, {"tras": "Yes", "correcta": ",", "p": 0.95, "menos_log": 0.0513}, {"tras": ",", "correcta": " Tim", "p": 0.0439, "menos_log": 3.1253}, {"tras": " Tim", "correcta": ".", "p": 0.3772, "menos_log": 0.9749}, {"tras": ".", "correcta": " I", "p": 0.36, "menos_log": 1.0215}, {"tras": " I", "correcta": " am", "p": 0.0882, "menos_log": 2.4277}, {"tras": " am", "correcta": " looking", "p": 0.0029, "menos_log": 5.8388}, {"tras": " looking", "correcta": " for", "p": 0.6743, "menos_log": 0.394}, {"tras": " for", "correcta": " apples", "p": 0.0001, "menos_log": 9.1394}, {"tras": " apples", "correcta": ".", "p": 0.0878, "menos_log": 2.4323}], "perdida": 3.1591, "perplejidad": 23.55, "e_perdida": 23.55, "preguntas": [{"contexto": " swan, Mom?\" Sara asks.\n\"Can we go to the swan, Dad?\" Ben asks.\nMom and Dad look at the swan and smile.", "respuesta": " They", "antes": [["apons", 0.0002], [" safe", 0.0002], [" rep", 0.0002], ["io", 0.0002], [" pasta", 0.0002]], "acierto_antes": "fallo", "despues": [[" They", 0.4305], [" She", 0.1363], [" \"", 0.0954], ["⏎", 0.0579], [" He", 0.0506]], "acierto_despues": "top-1"}, {"contexto": ", \"Can I have a picture for my frame?\"\nHer mom said, \"Yes, let's look for a picture together.\" They looked and looked,", "respuesta": " but", "antes": [[" Birdy", 0.0002], [" camera", 0.0002], ["aisy", 0.0002], [" board", 0.0002], [" sear", 0.0002]], "acierto_antes": "fallo", "despues": [[" but", 0.3556], [" and", 0.1502], [" so", 0.0498], [" happy", 0.0276], [" \"", 0.0214]], "acierto_despues": "top-1"}, {"contexto": " I know how to solve that problem.\"\nThe girl watched carefully as her mother used needles and thread to mend the net. She carefully stitched the hole", "respuesta": " until", "antes": [[" designed", 0.0002], ["ecause", 0.0002], ["Jim", 0.0002], [" mater", 0.0002], ["Keep", 0.0002]], "acierto_antes": "fallo", "despues": [[" and", 0.4532], [",", 0.0843], [" in", 0.0699], [" to", 0.0341], [" with", 0.033]], "acierto_despues": "fallo"}, {"contexto": " was very curious about it.\nAndy decided to soak the skull in water. He thought it would be fun to play with. He pushed the skull into a", "respuesta": " puddle", "antes": [[" test", 0.0002], ["Momo", 0.0002], [" En", 0.0002], [" zooming", 0.0002], ["ordinary", 0.0002]], "acierto_antes": "fallo", "despues": [[" big", 0.3644], [" tree", 0.068], [" small", 0.0366], [" new", 0.0142], [" little", 0.0133]], "acierto_despues": "fallo"}, {"contexto": " wanted to win the race and make her mom and dad proud. As she ran, she saw her friends and they cheered for her.\nMia ran faster and", "respuesta": " faster", "antes": [["ime", 0.0002], [" Rocco", 0.0002], [" Rae", 0.0002], [" farm", 0.0002], ["body", 0.0002]], "acierto_antes": "fallo", "despues": [[" said", 0.1657], [" saw", 0.0501], [" started", 0.0307], [" ran", 0.0284], [" went", 0.0264]], "acierto_despues": "fallo"}, {"contexto": " to meet her friends. They played and laughed together. Suddenly, they heard a loud noise outside. They went out to see what it was. They saw a", "respuesta": " big", "antes": [[" relaxing", 0.0002], [" braver", 0.0002], [" smelled", 0.0002], [" zooming", 0.0002], ["vroom", 0.0002]], "acierto_antes": "fallo", "despues": [[" big", 0.4641], [" little", 0.0641], [" small", 0.038], [" bird", 0.0125], [" tree", 0.0112]], "acierto_despues": "top-1"}, {"contexto": " that day on, Tim and Spot played catch every day. They trusted each other and became the best of friends. And whenever they finished playing, they would always", "respuesta": " share", "antes": [[" tanks", 0.0002], [" driving", 0.0002], [" stopped", 0.0002], [" shell", 0.0002], [" familiar", 0.0002]], "acierto_antes": "fallo", "despues": [[" be", 0.124], [" have", 0.0636], [" play", 0.0407], [" make", 0.0389], [" see", 0.0366]], "acierto_despues": "fallo"}, {"contexto": " old and he liked to play games. One day he was walking in the park when he saw an ugly game. It had stripes on the cover and Bob was", "respuesta": " curious", "antes": [[" sparkles", 0.0002], [" x", 0.0002], [" pu", 0.0002], ["uxury", 0.0002], [" milk", 0.0002]], "acierto_antes": "fallo", "despues": [[" very", 0.1145], [" so", 0.0687], [" not", 0.0667], [" happy", 0.0572], [" a", 0.0421]], "acierto_despues": "fallo"}], "n_preguntas": 100, "tabla": {"windows": 512, "questions": 100, "results": [{"step": 0, "loss": 9.2204, "perplexity": 10100.8, "top1": 0.0, "top5": 0.0, "seconds": 9.1}, {"step": 200, "loss": 3.911, "perplexity": 49.95, "top1": 0.1599999964237213, "top5": 0.28999999165534973, "seconds": 7.1}, {"step": 400, "loss": 3.3782, "perplexity": 29.32, "top1": 0.2199999988079071, "top5": 0.4300000071525574, "seconds": 8.2}, {"step": 600, "loss": 3.2024, "perplexity": 24.59, "top1": 0.25999999046325684, "top5": 0.41999998688697815, "seconds": 11.8}, {"step": 702, "loss": 3.1591, "perplexity": 23.55, "top1": 0.2800000011920929, "top5": 0.44999998807907104, "seconds": 8.6}]}, "vocab": 10000}, { palabras: ["x"] });
+/* Piezas comunes de las páginas visuales: colores, celdas, vectores, plano de flechas,
+   bloques con las seis preguntas y el mapa lateral. Necesita `D` (los datos) definido antes. */
+const W = D.palabras.map(w => w.trim()), N = W.length, LAST = N - 1;
+const fmt = (n, d = 2) => (n === null ? "−∞" : (n >= 0 ? "+" : "") + n.toFixed(d));
+const pct = n => Math.round(n * 100) + " %";
+const root = document.querySelector(".viz-root");
+const css = name => getComputedStyle(root).getPropertyValue(name).trim();
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const WC = () => [css("--w0"), css("--w1"), css("--w2"), css("--w3")];
+
+function mix(a, b, t) {
+  const pa = [1, 3, 5].map(i => parseInt(a.slice(i, i + 2), 16)), pb = [1, 3, 5].map(i => parseInt(b.slice(i, i + 2), 16));
+  return "#" + pa.map((v, i) => Math.round(v + (pb[i] - v) * t).toString(16).padStart(2, "0")).join("");
+}
+const diverging = (v, m = 2) => v === null ? css("--masked") : mix(css("--mid"), css(v >= 0 ? "--pos" : "--neg"), Math.min(1, Math.abs(v) / m) * .85);
+const sequential = v => mix(css("--mid"), css("--seq-strong"), Math.min(1, v));
+function textOn(bg) { const [r, g, b] = [1, 3, 5].map(i => parseInt(bg.slice(i, i + 2), 16)); return (.299 * r + .587 * g + .114 * b) > 150 ? "#191919" : "#ffffff"; }
+function el(tag, attrs = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) { if (k === "style") Object.assign(n.style, v); else if (k === "html") n.innerHTML = v; else n.setAttribute(k, v); }
+  for (const c of kids) n.append(c); return n;
+}
+function cell(v, o = {}) {
+  const bg = o.bg ?? diverging(v, o.max ?? 2);
+  return el("div", { class: "cell" + (o.s ? " s" : ""), title: o.title ?? fmt(v, 4), style: { background: bg, color: textOn(bg) } }, o.text ?? fmt(v));
+}
+const vector = (vals, o = {}) => el("div", { class: "vec" }, ...vals.map(v => cell(v, o)));
+function tensor(rows, values, o = {}) {           // una fila por palabra
+  const box = el("div");
+  rows.forEach((label, i) => box.append(el("div", { class: "row" }, el("span", { class: "word", style: { color: o.colorWords ? WC()[i] : "" } }, label), vector(values[i], { s: true }))));
+  return box;
+}
+function headsTensor(values) {                    // [cabeza][palabra][2]
+  return el("div", { class: "heads" }, ...[0, 1].map(h => el("div", {}, el("div", { class: `headtitle h${h}` }, `cabeza ${h}`), tensor(W, values[h]))));
+}
+
+/* --- plano 2D: un vector de 2 números es una flecha --- */
+function plane(size, range) {
+  const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("width", size); svg.setAttribute("height", size); svg.setAttribute("viewBox", `0 0 ${size} ${size}`);
+  const c = size / 2, s = (size / 2 - 22) / range, X = x => c + x * s, Y = y => c - y * s;
+  const add = (t, a) => { const n = document.createElementNS(NS, t); for (const [k, v] of Object.entries(a)) n.setAttribute(k, v); svg.append(n); return n; };
+  add("line", { x1: 6, y1: c, x2: size - 6, y2: c, class: "axis" }); add("line", { x1: c, y1: 6, x2: c, y2: size - 6, class: "axis" });
+  const defs = add("defs", {}); let mk = 0;
+  function arrow(x, y, color, o = {}) {
+    const id = "a" + (++mk) + Math.random().toString(36).slice(2, 7);
+    const m = document.createElementNS(NS, "marker");
+    for (const [k, v] of Object.entries({ id, viewBox: "0 0 10 10", refX: 8, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" })) m.setAttribute(k, v);
+    const p = document.createElementNS(NS, "path"); p.setAttribute("d", "M0,0 L10,5 L0,10 z"); p.setAttribute("fill", color); m.append(p); defs.append(m);
+    let ox = o.ox ?? 0, oy = o.oy ?? 0;
+    const line = add("line", { stroke: color, "stroke-width": o.width ?? 2.5, "marker-end": `url(#${id})`, "stroke-dasharray": o.dash ?? "", opacity: o.opacity ?? 1, "stroke-linecap": "round" });
+    const label = o.label ? add("text", {}) : null; if (label) label.textContent = o.label;
+    const api = { line, label, set(nx, ny, nox = ox, noy = oy) {
+      line.setAttribute("x1", X(nox)); line.setAttribute("y1", Y(noy)); line.setAttribute("x2", X(nox + nx)); line.setAttribute("y2", Y(noy + ny));
+      if (label) { label.setAttribute("x", X(nox + nx) + 6); label.setAttribute("y", Y(noy + ny) - 6); } } };
+    api.set(x, y); return api;
+  }
+  function arc(r, fromDeg, toDeg, color) {
+    const R = r * s, a0 = fromDeg * Math.PI / 180, a1 = toDeg * Math.PI / 180, big = Math.abs(toDeg - fromDeg) > 180 ? 1 : 0;
+    return add("path", { d: `M ${c + R * Math.cos(a0)} ${c - R * Math.sin(a0)} A ${R} ${R} 0 ${big} 0 ${c + R * Math.cos(a1)} ${c - R * Math.sin(a1)}`, fill: "none", stroke: color, "stroke-width": 1.5, "stroke-dasharray": "2 3" });
+  }
+  function text(x, y, t) { const n = add("text", { x: X(x), y: Y(y) }); n.textContent = t; return n; }
+  return { svg, arrow, arc, text };
+}
+const rot = ([x, y], r) => [x * Math.cos(r) - y * Math.sin(r), x * Math.sin(r) + y * Math.cos(r)];
+function animate(ms, fn, alive) {
+  const t0 = performance.now();
+  return new Promise(res => { function f(now) { if (!alive()) return res(); const t = Math.min(1, (now - t0) / ms), e = t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; fn(e); t < 1 ? requestAnimationFrame(f) : res(); } requestAnimationFrame(f); });
+}
+
+/* --- un bloque: las seis preguntas + la animación del «cómo» --- */
+const main = document.getElementById("main"), map = document.getElementById("map");
+let blockCount = 0;
+function part(title, group) { main.append(el("h2", { class: "part" }, title)); map.append(el("div", { class: "grp" }, group)); }
+function block(b) {
+  const id = "b" + (++blockCount);
+  const node = el("section", { class: "block", id });
+  node.append(el("div", { class: "kicker" }, b.kicker ?? ""), el("h3", {}, b.title));
+  const six = el("div", { class: "six" });
+  const q = (t, html, wide) => el("div", { class: "q6" + (wide ? " wide" : "") }, el("div", { class: "qt" }, t), el("div", { html }));
+  if (b.que) six.append(q("Qué es", b.que));
+  if (b.porque) six.append(q("Por qué (el problema)", b.porque));
+  if (b.paraque) six.append(q("Para qué (lo que queremos lograr)", b.paraque));
+  if (b.nuevas) six.append(q("Palabras nuevas en este bloque", b.nuevas));
+  node.append(six);
+  if (b.input || b.output) {
+    const io = el("div", { class: "io" });
+    const side = (t, d, content) => el("div", { class: "side" }, el("div", { class: "qt" }, t), el("div", { class: "desc", html: d }), content);
+    io.append(side("Entrada", b.inputDesc, b.input()), el("div", { class: "mid" }, "→"), side("Salida", b.outputDesc, b.output()));
+    node.append(io);
+  }
+  if (b.como) {
+    const stage = el("div", { class: "stage" }), replay = el("button", { class: "ctl" }, "↻ repetir");
+    const how = el("div", { class: "q6 wide how" }, el("div", { class: "how-head" }, el("div", { class: "qt" }, "Cómo (míralo moverse)"), replay),
+      el("div", { html: b.comoTexto ?? "" }), stage);
+    node.append(how);
+    let generation = 0;
+    const play = () => { const g = ++generation; stage.innerHTML = ""; b.como(stage, () => g === generation); };
+    replay.onclick = play;
+    node._play = play; node._played = false;
+  }
+  if (b.extra) node.append(b.extra());
+  main.append(node);
+  if (b.arrowAfter !== false) main.append(el("div", { class: "flow-arrow" }, "↓"));
+  map.append(el("a", { href: "#" + id, "data-id": id }, b.map ?? b.title));
+  return node;
+}
+
+/* Arranca la animación de cada bloque al llegar a él y marca el mapa lateral. */
+function startObserving() {
+  const observer = new IntersectionObserver(entries => entries.forEach(entry => {
+    const link = map.querySelector(`a[data-id="${entry.target.id}"]`);
+    if (!entry.isIntersecting) return;
+    map.querySelectorAll("a").forEach(a => a.classList.remove("on"));
+    if (link) link.classList.add("on");
+    if (entry.target._play && !entry.target._played) { entry.target._played = true; entry.target._play(); }
+  }), { threshold: 0.35 });
+  document.querySelectorAll(".block").forEach(node => observer.observe(node));
+}
+
+/* Gráfica de una línea (una sola serie: el título la nombra, sin leyenda). Línea de 2px,
+   rejilla discreta, cruceta + tooltip al pasar el ratón, y se dibuja de izquierda a derecha. */
+function lineChart(points, o = {}) {
+  const NS = "http://www.w3.org/2000/svg";
+  const width = o.width ?? 640, height = o.height ?? 260, pad = { l: 56, r: 16, t: 14, b: 38 };
+  const xs = points.map(p => p.x), ys = points.map(p => p.y);
+  const xMin = o.xMin ?? Math.min(...xs), xMax = o.xMax ?? Math.max(...xs);
+  const yMin = o.yMin ?? Math.min(0, ...ys), yMax = o.yMax ?? Math.max(...ys) * 1.05;
+  const X = x => pad.l + (x - xMin) / (xMax - xMin) * (width - pad.l - pad.r);
+  const Y = y => height - pad.b - (y - yMin) / (yMax - yMin) * (height - pad.t - pad.b);
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("width", width); svg.setAttribute("height", height); svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  svg.style.maxWidth = "100%"; svg.style.height = "auto";
+  const add = (tag, attrs, parent = svg) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); parent.append(n); return n; };
+  const yFormat = o.yFormat ?? (v => v.toFixed(2)), xFormat = o.xFormat ?? (v => String(Math.round(v)));
+  for (let i = 0; i <= 4; i++) {
+    const value = yMin + (yMax - yMin) * i / 4, y = Y(value);
+    add("line", { x1: pad.l, x2: width - pad.r, y1: y, y2: y, stroke: css("--border"), "stroke-width": 1 });
+    const label = add("text", { x: pad.l - 8, y: y + 4, "text-anchor": "end", fill: css("--text-secondary") }); label.textContent = yFormat(value);
+  }
+  for (let i = 0; i <= 5; i++) {
+    const value = xMin + (xMax - xMin) * i / 5;
+    const label = add("text", { x: X(value), y: height - pad.b + 16, "text-anchor": "middle", fill: css("--text-secondary") }); label.textContent = xFormat(value);
+  }
+  if (o.xLabel) { const t = add("text", { x: (pad.l + width - pad.r) / 2, y: height - 4, "text-anchor": "middle", fill: css("--text-secondary") }); t.textContent = o.xLabel; }
+  if (o.yLabel) { const t = add("text", { x: 12, y: pad.t + 2, fill: css("--text-secondary") }); t.textContent = o.yLabel; }
+  for (const mark of o.marks ?? []) {   // líneas verticales de referencia con su etiqueta
+    add("line", { x1: X(mark.x), x2: X(mark.x), y1: pad.t, y2: height - pad.b, stroke: css("--text-secondary"), "stroke-dasharray": "3 4" });
+    const t = add("text", { x: X(mark.x) + 4, y: pad.t + 12, fill: css("--text-secondary") }); t.textContent = mark.label;
+  }
+  const path = add("path", { d: points.map((p, i) => `${i ? "L" : "M"}${X(p.x)},${Y(p.y)}`).join(" "), fill: "none",
+    stroke: o.color ?? css("--seq-strong"), "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" });
+  // Segunda serie opcional (p. ej. validación): línea con puntos, leyenda y etiqueta directa al final.
+  if (o.second) {
+    const color2 = o.second.color ?? css("--k");
+    add("path", { d: o.second.points.map((p, i) => `${i ? "L" : "M"}${X(p.x)},${Y(p.y)}`).join(" "), fill: "none", stroke: color2, "stroke-width": 2, "stroke-dasharray": "6 4" });
+    o.second.points.forEach(p => add("circle", { cx: X(p.x), cy: Y(p.y), r: 4, fill: color2, stroke: css("--surface-1"), "stroke-width": 2 }));
+    const lastPoint = o.second.points[o.second.points.length - 1];
+    const label2 = add("text", { x: Math.min(X(lastPoint.x) + 6, width - pad.r - 80), y: Y(lastPoint.y) + 16, fill: css("--text-primary") }); label2.textContent = o.second.label;
+    const legend = add("g", {});
+    [[o.label ?? "serie 1", o.color ?? css("--seq-strong"), ""], [o.second.label, color2, "6 4"]].forEach(([text, color, dash], i) => {
+      add("line", { x1: width - pad.r - 170, x2: width - pad.r - 146, y1: pad.t + 10 + i * 18, y2: pad.t + 10 + i * 18, stroke: color, "stroke-width": 2, "stroke-dasharray": dash }, legend);
+      const t = add("text", { x: width - pad.r - 140, y: pad.t + 14 + i * 18, fill: css("--text-primary") }, legend); t.textContent = text;
+    });
+  }
+  const crossLine = add("line", { y1: pad.t, y2: height - pad.b, stroke: css("--text-secondary"), opacity: 0 });
+  const dot = add("circle", { r: 4, fill: o.color ?? css("--seq-strong"), stroke: css("--surface-1"), "stroke-width": 2, opacity: 0 });
+  const tipBox = add("rect", { rx: 4, fill: css("--surface-1"), stroke: css("--border"), opacity: 0 });
+  const tip = add("text", { opacity: 0 });
+  const hit = add("rect", { x: pad.l, y: pad.t, width: width - pad.l - pad.r, height: height - pad.t - pad.b, fill: "transparent" });
+  hit.addEventListener("mousemove", event => {
+    const box = svg.getBoundingClientRect(), mouseX = (event.clientX - box.left) * width / box.width;
+    let nearest = points[0];
+    for (const p of points) if (Math.abs(X(p.x) - mouseX) < Math.abs(X(nearest.x) - mouseX)) nearest = p;
+    crossLine.setAttribute("x1", X(nearest.x)); crossLine.setAttribute("x2", X(nearest.x)); crossLine.setAttribute("opacity", 1);
+    dot.setAttribute("cx", X(nearest.x)); dot.setAttribute("cy", Y(nearest.y)); dot.setAttribute("opacity", 1);
+    tip.textContent = (o.tooltip ?? (p => `${xFormat(p.x)} → ${yFormat(p.y)}`))(nearest);
+    const tx = Math.min(X(nearest.x) + 10, width - 170), ty = Math.max(Y(nearest.y) - 12, pad.t + 12);
+    tip.setAttribute("x", tx + 6); tip.setAttribute("y", ty); tip.setAttribute("opacity", 1);
+    const bb = tip.getBBox ? tip.getBBox() : { width: 120, height: 14 };
+    tipBox.setAttribute("x", tx); tipBox.setAttribute("y", ty - bb.height + 2); tipBox.setAttribute("width", bb.width + 12); tipBox.setAttribute("height", bb.height + 6); tipBox.setAttribute("opacity", 1);
+  });
+  hit.addEventListener("mouseleave", () => [crossLine, dot, tip, tipBox].forEach(n => n.setAttribute("opacity", 0)));
+  return {
+    svg,
+    async draw(ms, alive) {
+      const length = path.getTotalLength ? path.getTotalLength() : 1000;
+      path.style.strokeDasharray = length; path.style.strokeDashoffset = length;
+      await animate(ms, e => path.style.strokeDashoffset = length * (1 - e), alive);
+    },
+  };
+}
+
+
+const VW = D.ventanas, POS = D.posiciones, Q = D.preguntas, T = D.tabla ? D.tabla.results : [];
+const LAST_ROW = T[T.length - 1], FIRST_ROW = T[0];
+const nf = (n, d = 0) => n.toLocaleString("es-ES", { minimumFractionDigits: d, maximumFractionDigits: d });
+const pc = (p, d = 0) => nf(p * 100, d) + " %";
+const meanZero = POS.reduce((a, p) => a + p.menos_log, 0) / POS.length;
+
+/* =========================== PORTADA =========================== */
+main.append(el("h1", {}, "Evaluar el modelo: un número que dice cuánto mejoró"),
+  el("p", { class: "lead", html: `Una sola página, de arriba abajo. Hasta ahora, para saber si el modelo había aprendido, leíamos sus cuentos «a ojo». Aquí construimos dos <b>medidas con números</b>: la <b>perplejidad</b> y un <b>examen de completar la palabra</b>, y las pasamos a cada checkpoint guardado. Números <b>reales</b> del código (<span class="mono">src/llm/evaluation.py</span> y el comando <span class="mono">python -m llm.evaluate</span>) con el modelo entrenado de <span class="mono">runs/tiny</span>.` }));
+main.append(el("div", { class: "oneliner" }, el("div", { class: "qt" }, "En una frase"), el("div", { html: `Se toman textos que el modelo <b>nunca vio al entrenar</b> (validación) y se mide de dos formas: la <b>perplejidad</b> (= e<sup>pérdida media</sup>, «entre cuántas palabras duda, en promedio»: de ${nf(FIRST_ROW.perplexity, 1)} recién nacido a ${nf(LAST_ROW.perplexity, 1)} al final) y un <b>examen</b> de ${D.n_preguntas} preguntas donde se tapa una palabra entera y se mira si la acierta a la primera (<b>top-1</b>) o entre sus 5 favoritas (<b>top-5</b>); siempre las <b>mismas</b> ventanas y las <b>mismas</b> preguntas, para que los checkpoints se puedan comparar.` })));
+
+part("0. Qué queremos conseguir", "Objetivo");
+block({
+  kicker: "El objetivo", title: "Una tabla: cuánto mejoró el modelo en cada checkpoint", map: "El objetivo",
+  que: `<p>El comando <span class="mono">uv run python -m llm.evaluate --run runs/tiny</span> pasa por los ${T.length} checkpoints guardados y escribe esta tabla (y la guarda en <span class="mono">evaluation.json</span>).</p>`,
+  porque: `<p>Leer cuentos «a ojo» no sirve para comparar: dos cuentos del mismo modelo pueden salir muy distintos por el azar. Hace falta un <b>número</b> que no dependa de la suerte.</p>`,
+  paraque: `<p>Saber si entrenar más ayuda, comparar dos modelos (en la fase 3, el grande de la GPU contra este) y detectar si algo se rompe.</p>`,
+  extra: () => { const t = el("table", { class: "t" }, el("tr", {}, ...["paso", "pérdida", "perplejidad", "top-1", "top-5", "segundos"].map(h => el("th", {}, h))));
+    T.forEach(r => t.append(el("tr", {}, el("td", { class: "mono" }, String(r.step)), el("td", { class: "mono" }, nf(r.loss, 4)), el("td", { class: "mono", style: { fontWeight: 700 } }, nf(r.perplexity, 1)), el("td", { class: "mono" }, pc(r.top1)), el("td", { class: "mono" }, pc(r.top5)), el("td", { class: "mono" }, nf(r.seconds, 1)))));
+    return el("div", { class: "q6 wide how" }, el("div", { class: "qt" }, "La tabla real"), t, el("p", { class: "tag" }, "Perplejidad: cuanto más baja, mejor. top-1 y top-5: cuanto más alto, mejor. Cada checkpoint tarda menos de 60 s en la CPU.")); },
+});
+
+/* =========================== DICCIONARIO =========================== */
+part("1. Las ideas que hacen falta (con dibujo)", "Diccionario");
+const dict = el("div", { class: "dict", id: "dict" }); main.append(dict);
+map.append(el("a", { href: "#dict" }, "Las 8 ideas"));
+function card(title, html) { const c = el("div", { class: "card" }, el("h4", {}, title), el("div", { html })); dict.append(c); return c; }
+card("Checkpoint", `<p>Una «foto» de los pesos del modelo guardada durante el entrenamiento (PR #25). Aquí hay ${T.length}: pasos ${T.map(r => r.step).join(", ")}. El paso 0 es el modelo <b>recién nacido</b>, con pesos al azar.</p>`);
+card("Validación", `<p>El 5 % de los cuentos que <b>nunca</b> se usó para entrenar (PR #23). Medir con ellos es como poner un examen con preguntas que el alumno no ha visto: si acierta, es porque aprendió, no porque memorizó.</p>`);
+card("Ventana", `<p>Un trozo de ${D.contexto} tokens seguidos de la validación (lo máximo que el modelo puede leer de una vez). Las ventanas van una detrás de otra, <b>sin solaparse</b>: 0–${D.contexto}, ${D.contexto}–${2 * D.contexto}… Usamos las primeras ${D.ventanas_total}.</p>`);
+card("Pérdida (recordatorio)", `<p>En cada posición, el modelo da un porcentaje <i>p</i> a la palabra que de verdad venía. La pérdida es <b>−ln p</b>: 0 si <i>p</i> = 100 %, y crece cuanto menos porcentaje le dio. Es la misma <span class="mono">cross_entropy</span> del entrenamiento (PR #22).</p>`);
+card("Perplejidad", `<p><b>e<sup>pérdida media</sup></b>. Convierte la pérdida en algo que se imagina: «el modelo duda como si eligiera al azar entre <b>N</b> palabras». Un modelo perfecto tendría 1; uno que no sabe nada, ≈ ${nf(D.vocab)} (todo el vocabulario).</p>`);
+card("Examen de completar", `<p>Se toman ${D.n_preguntas} trozos de ${32} tokens de un cuento y se <b>tapa</b> la palabra que venía después: «…They saw a ___». El modelo dice sus favoritas y se mira si acertó. Solo se tapan <b>palabras enteras</b> de 3 letras o más («big», no «,» ni «a»).</p>`);
+card("top-1 y top-5", `<p><b>top-1</b>: la favorita del modelo es la correcta. <b>top-5</b>: la correcta está entre sus 5 favoritas. El resultado es la fracción de preguntas acertadas (28 de 100 → 28 %).</p>`);
+card("Mismas preguntas siempre", `<p>Las ventanas son siempre las primeras y las preguntas se eligen con una semilla fija (${2026}). Así, si un checkpoint saca mejor nota, es porque es mejor, no porque le tocaron preguntas más fáciles.</p>`);
+main.append(el("div", { class: "flow-arrow" }, "↓"));
+
+/* =========================== LOS PASOS =========================== */
+part("2. La perplejidad, paso a paso", "Perplejidad");
+const maxLoss = Math.max(...VW.map(w => w.perdida_0));
+block({
+  kicker: "Paso 1", title: "Cortar la validación en ventanas y medir la pérdida de cada una", map: "1 · Ventanas",
+  que: `<p>Las primeras ${VW.length} ventanas (de ${D.ventanas_total}), con la pérdida del modelo recién nacido (paso 0, naranja) y del entrenado (paso ${D.paso}, azul).</p>`,
+  porque: `<p>El modelo no puede leer todo de golpe: lee como mucho ${D.contexto} tokens. Además, cortar siempre por los mismos sitios hace que cada checkpoint haga <b>exactamente</b> las mismas predicciones.</p>`,
+  paraque: `<p>Ver que el recién nacido falla igual en todas (≈ 9,2) y el entrenado mucho menos (entre ${nf(Math.min(...VW.map(w => w.perdida_ultimo)), 2)} y ${nf(Math.max(...VW.map(w => w.perdida_ultimo)), 2)}).</p>`,
+  nuevas: `<p><b>Ventana</b>, <b>validación</b> (ver el diccionario).</p>`,
+  inputDesc: `los tokens de validación: una fila larguísima de números`, input: () => el("div", { class: "story" }, VW[0].texto + "…"),
+  outputDesc: `una pérdida por ventana (un número)`, output: () => el("div", { class: "mono" }, VW.map(w => nf(w.perdida_ultimo, 3)).join(" · ") + " · …"),
+  como: async (stage, alive) => {
+    const rows = VW.map(w => { const a = el("div", { class: "fill old" }), b = el("div", { class: "fill" }), va = el("span", { class: "val" }, ""), vb = el("span", { class: "val" }, "");
+      stage.append(el("div", { class: "story", style: { fontSize: "13px" } }, `ventana ${w.ventana} (tokens ${w.inicio}–${w.inicio + D.contexto}): «${w.texto.trim()}…»`),
+        el("div", { class: "hbar" }, el("span", {}, "paso 0"), el("div", { class: "track" }, a), va), el("div", { class: "hbar" }, el("span", {}, `paso ${D.paso}`), el("div", { class: "track" }, b), vb));
+      return { w, a, b, va, vb }; });
+    for (const r of rows) { if (!alive()) return; await sleep(350); r.a.style.width = r.w.perdida_0 / maxLoss * 100 + "%"; r.va.textContent = nf(r.w.perdida_0, 3);
+      r.b.style.width = r.w.perdida_ultimo / maxLoss * 100 + "%"; r.vb.textContent = nf(r.w.perdida_ultimo, 3); }
+  },
+});
+block({
+  kicker: "Paso 2", title: "Dentro de una ventana: la pérdida de cada posición", map: "2 · Posición a posición",
+  que: `<p>La ventana 0 tiene ${D.contexto} posiciones. En cada una, el modelo ya entrenado da un porcentaje <i>p</i> a la palabra correcta, y se calcula −ln <i>p</i>. La media de las ${POS.length} es la pérdida de la ventana: <b>${nf(meanZero, 3)}</b>.</p>`,
+  porque: `<p>«Once upon a time» es facilísimo (99 % → pérdida casi 0); el nombre del niño o el inicio del cuento son difíciles. La media junta los fáciles y los difíciles en un número.</p>`,
+  paraque: `<p>Es exactamente lo que hace <span class="mono">cross_entropy</span>: la misma cuenta que usábamos para entrenar, pero ahora en textos que nunca vio.</p>`,
+  nuevas: `<p><b>Pérdida</b> (recordatorio, ver el diccionario).</p>`,
+  como: async (stage, alive) => {
+    const t = el("table", { class: "t" }, el("tr", {}, ...["tras", "la correcta era", "p (lo que le dio)", "−ln p"].map(h => el("th", {}, h)))); stage.append(t);
+    for (const p of POS.slice(0, 12)) { if (!alive()) return; await sleep(260);
+      t.append(el("tr", {}, el("td", { class: "mono" }, `«${p.tras}»`), el("td", { class: "mono" }, `«${p.correcta}»`), el("td", { class: "mono" }, pc(p.p, 1)), el("td", { class: "mono", style: { fontWeight: 700, color: p.menos_log > 1 ? "#f47230" : "" } }, nf(p.menos_log, 3)))); }
+    stage.append(el("p", { class: "tag" }, `… y así hasta la posición ${POS.length}. Media de las ${POS.length}: ${nf(meanZero, 3)} = la pérdida de la ventana 0 en el paso anterior.`));
+  },
+});
+block({
+  kicker: "Paso 3", title: "La media de todas las ventanas, y e elevado a ella", map: "3 · e^pérdida",
+  que: `<p>Se promedian las pérdidas de las ${D.ventanas_total} ventanas (${nf(D.ventanas_total * D.contexto)} predicciones): <b>${nf(D.perdida, 4)}</b>. Y la perplejidad es e<sup>${nf(D.perdida, 4)}</sup> = <b>${nf(D.perplejidad, 1)}</b>.</p>`,
+  porque: `<p>Una pérdida de 3,16 no se imagina. «Duda como si eligiera entre ≈ ${nf(D.perplejidad, 0)} palabras» sí.</p>`,
+  paraque: `<p>El recién nacido duda entre ${nf(FIRST_ROW.perplexity, 1)} (≈ todo el vocabulario de ${nf(D.vocab)}: no sabe nada). El entrenado, entre ${nf(LAST_ROW.perplexity, 1)}. Cada puntito de abajo es una palabra «candidata».</p>`,
+  nuevas: `<p><b>Perplejidad</b> (ver el diccionario).</p>`,
+  como: async (stage, alive) => {
+    const big = el("div", { class: "big" }, "…"), sub = el("p", { class: "tag", style: { textAlign: "center" } }, ""), dots = el("div", { class: "dots" });
+    stage.append(big, sub, dots);
+    for (let i = 0; i < 400; i++) dots.append(el("span"));
+    const spans = [...dots.children];
+    big.textContent = nf(FIRST_ROW.perplexity, 1); sub.textContent = `paso 0: e^${nf(FIRST_ROW.loss, 4)} — (solo caben 400 puntos; serían ${nf(FIRST_ROW.perplexity, 1)})`;
+    for (let i = 0; i < spans.length; i += 20) { if (!alive()) return; spans.slice(i, i + 20).forEach(s => s.classList.add("on")); await sleep(25); }
+    await sleep(900);
+    for (const r of T.slice(1)) { if (!alive()) return;
+      big.textContent = nf(r.perplexity, 1); sub.textContent = `paso ${r.step}: e^${nf(r.loss, 4)} = ${nf(r.perplexity, 1)} palabras candidatas`;
+      spans.forEach((s, i) => s.classList.toggle("on", i < Math.round(r.perplexity))); await sleep(1300); }
+  },
+});
+
+part("3. El examen, paso a paso", "Examen");
+block({
+  kicker: "Paso 4", title: `Construir el examen: ${D.n_preguntas} palabras tapadas`, map: "4 · Las preguntas",
+  que: `<p>De la validación se eligen ${D.n_preguntas} posiciones (con la semilla 2026) donde hay una <b>palabra entera</b>, con 32 tokens del <b>mismo cuento</b> delante. Esos 32 tokens son la pregunta; la palabra, la respuesta.</p>`,
+  porque: `<p>La perplejidad mide <b>todo</b>, también comas y «a». El examen mira algo más humano: ¿sabe qué palabra con significado viene después?</p>`,
+  paraque: `<p>Sin fin de cuento dentro del contexto: si no, le preguntaríamos por un cuento mirando el final de otro.</p>`,
+  nuevas: `<p><b>Examen de completar</b>, <b>mismas preguntas siempre</b>.</p>`,
+  como: async (stage, alive) => {
+    for (const q of Q.slice(0, 4)) { if (!alive()) return;
+      const box = el("div", { class: "question" }, el("div", { class: "ctx", html: `…${q.contexto.slice(-110).replace(/</g, "&lt;")} <span class="gap">?</span>` }));
+      stage.append(box); await sleep(120); box.classList.add("on"); await sleep(700);
+      box.querySelector(".gap").textContent = q.respuesta.trim(); await sleep(500); }
+  },
+});
+function questionBox(q, label) {
+  const chips = el("div", { class: "chips" }, el("span", { class: "tag" }, label === "antes" ? "paso 0:" : `paso ${D.paso}:`));
+  q[label].forEach(([w, p]) => chips.append(el("span", { class: "chip" + (w === q.respuesta ? " hit" : "") }, `${w.trim() || w} ${label === "despues" ? pc(p) : ""}`)));
+  chips.append(el("span", { class: "verdict " + q["acierto_" + label] }, q["acierto_" + label] === "fallo" ? "✗ fallo" : `✓ ${q["acierto_" + label]}`));
+  return chips;
+}
+block({
+  kicker: "Paso 5", title: "Preguntar al modelo: sus 5 favoritas", map: "5 · Sus 5 favoritas",
+  que: `<p>Se le pasan los 32 tokens y se miran las puntuaciones de la <b>última</b> posición (la apuesta para la palabra tapada). Las 5 más altas son sus favoritas. En verde, la correcta si está entre ellas.</p>`,
+  porque: `<p>Solo nos importa qué diría <b>después</b> del contexto, así que basta con la última fila de puntuaciones.</p>`,
+  paraque: `<p>Fíjate en los fallos: «big» en vez de «puddle», «said» en vez de «faster»… son <b>razonables</b>. El modelo ya sabe qué <b>tipo</b> de palabra va, aunque no siempre cuál.</p>`,
+  nuevas: `<p><b>top-1 y top-5</b> (ver el diccionario).</p>`,
+  como: async (stage, alive) => {
+    for (const q of Q) { if (!alive()) return;
+      const box = el("div", { class: "question" }, el("div", { class: "ctx", html: `…${q.contexto.slice(-90).replace(/</g, "&lt;")} <span class="gap">${q.respuesta.trim()}</span>` }), questionBox(q, "antes"));
+      stage.append(box); await sleep(100); box.classList.add("on"); await sleep(600); if (!alive()) return; box.append(questionBox(q, "despues")); await sleep(500); }
+  },
+});
+block({
+  kicker: "Paso 6", title: "Contar aciertos: la nota del examen", map: "6 · La nota",
+  que: `<p>Se repite con las ${D.n_preguntas} preguntas (todas a la vez, en un solo lote) y se cuenta. De las ${Q.length} de arriba: top-1 en ${Q.filter(q => q.acierto_despues === "top-1").length}, top-5 en ${Q.filter(q => q.acierto_despues !== "fallo").length}. De las ${D.n_preguntas}: <b>top-1 ${pc(LAST_ROW.top1)}</b>, <b>top-5 ${pc(LAST_ROW.top5)}</b>.</p>`,
+  porque: `<p>Una fracción entre 0 y 1 se compara fácil entre checkpoints.</p>`,
+  paraque: `<p>Con 100 preguntas, cada pregunta vale 1 %: diferencias de 1–3 puntos son <b>ruido</b> (por eso el top-5 baja de ${pc(T[2] ? T[2].top5 : 0)} a ${pc(T[3] ? T[3].top5 : 0)} entre los pasos 400 y 600 sin que el modelo empeore: la perplejidad sí bajó).</p>`,
+  como: async (stage, alive) => {
+    const grid = el("div", { class: "dots", style: { maxWidth: "260px" } }); stage.append(grid);
+    const right1 = Math.round(LAST_ROW.top1 * D.n_preguntas), right5 = Math.round(LAST_ROW.top5 * D.n_preguntas);
+    for (let i = 0; i < D.n_preguntas; i++) grid.append(el("span", { style: { width: "20px", height: "20px", borderRadius: "4px", background: "var(--masked)" } }));
+    const cells = [...grid.children]; cells.forEach(c => c.classList.add("on"));
+    const label = el("p", { class: "tag" }, ""); stage.append(label);
+    for (let i = 0; i < right5; i++) { if (!alive()) return; cells[i].style.background = i < right1 ? "#00b894" : "#9fe3d4"; await sleep(30); }
+    label.innerHTML = `Verde fuerte: top-1 (${right1}). Verde claro: solo en top-5 (${right5 - right1}). Gris: fallo (${D.n_preguntas - right5}). (Ordenadas para contarlas, no en el orden del examen.)`;
+  },
+});
+
+part("4. Checkpoint a checkpoint", "Checkpoints");
+block({
+  kicker: "Checkpoints", title: "Las dos medidas a lo largo del entrenamiento", map: "La curva",
+  que: `<p>Arriba, la perplejidad desde el paso 200 (la del paso 0, ${nf(FIRST_ROW.perplexity, 1)}, se sale del dibujo). Abajo, el examen: top-1 (línea) y top-5 (discontinua).</p>`,
+  porque: `<p>Las dos cuentan la misma historia: la mayor mejora es al principio (hasta el paso 200) y luego cada vez se gana menos.</p>`,
+  paraque: `<p>Si una curva subiera de repente, sabríamos que algo se rompió. Y en la fase 3 pondremos aquí el modelo grande para compararlo.</p>`,
+  como: async (stage, alive) => {
+    const later = T.filter(r => r.step > 0);
+    const c1 = lineChart(later.map(r => ({ x: r.step, y: r.perplexity })), { yMin: 0, xLabel: "paso", yLabel: "perplejidad", yFormat: v => v.toFixed(0), tooltip: p => `paso ${p.x}: perplejidad ${nf(p.y, 1)}` });
+    stage.append(c1.svg); await c1.draw(1500, alive); if (!alive()) return;
+    const c2 = lineChart(T.map(r => ({ x: r.step, y: r.top1 * 100 })), { yMin: 0, yMax: 60, xLabel: "paso", yLabel: "% de aciertos", yFormat: v => v.toFixed(0) + " %", label: "top-1",
+      second: { label: "top-5", color: "#f47230", points: T.map(r => ({ x: r.step, y: r.top5 * 100 })) },
+      tooltip: p => { const r = T.find(t => t.step === p.x); return `paso ${p.x}: top-1 ${pc(r.top1)} · top-5 ${pc(r.top5)}`; } });
+    stage.append(c2.svg); await c2.draw(1500, alive);
+  },
+});
+
+/* =========================== CÓMO SE CONECTA TODO =========================== */
+part("5. Cómo se conecta todo", "Conectarlo todo");
+function chainBlock(title, mapLabel, intro, steps, arrowAfter = true) {
+  block({ kicker: "Conectarlo todo", title, map: mapLabel, arrowAfter, que: intro,
+    como: async (stage, alive) => {
+      const chain = el("div", { class: "chain" }); stage.append(chain); const nodes = [], links = [];
+      steps.forEach(([kind, t, value, formula, numbers, meaning], i) => {
+        if (i) { const l = el("div", { class: `link ${kind}` }, "↓"); chain.append(l); links.push(l); }
+        const node = el("div", { class: `node ${kind}` }, el("div", { class: "num" }, String(i + 1)), el("div", {}, el("b", {}, t)), el("div", { class: "value" }, value),
+          el("div", { class: "body" }, el("div", { class: "lab" }, "Fórmula"), el("div", { class: "formula", html: formula }), el("div", { class: "lab" }, "Con los números"), el("div", { class: "nums", html: numbers }), el("div", { class: "lab" }, "Qué significa"), el("div", { html: meaning })));
+        chain.append(node); nodes.push(node);
+      });
+      for (let i = 0; i < nodes.length; i++) { if (!alive()) return; if (i) { links[i - 1].classList.add("on"); nodes[i - 1].classList.replace("on", "done"); } nodes[i].classList.add("on"); await sleep(1600); }
+      nodes[nodes.length - 1].classList.replace("on", "done");
+    } });
+}
+const P1 = POS[1], q0 = Q[0];
+chainBlock("De los tokens de validación a la perplejidad", "Perplejidad, entera",
+  `<p>Seguimos un número real: la probabilidad que el modelo del paso ${D.paso} dio a «${P1.correcta.trim()}» tras «${P1.tras}», hasta la perplejidad final. Cada cajita: la <b>fórmula</b>, la fórmula <b>con los números reales</b> y <b>qué significa</b>.</p>`, [
+  ["fwd", "Ventana", `${D.contexto} + 1 tokens`, `entrada = <i class="v">x</i><sub><i class="v">w</i>·${D.contexto}</sub> … <i class="v">x</i><sub><i class="v">w</i>·${D.contexto}+${D.contexto - 1}</sub> ; objetivos = los mismos, corridos 1`, `ventana 0: «${VW[0].texto.trim().slice(0, 40)}…»`, `Las primeras ${D.ventanas_total} ventanas, sin solaparse.`],
+  ["fwd", "Puntuaciones → porcentajes", `${nf(D.vocab)} por posición`, `<i class="v">p</i> = softmax(modelo(entrada))<sub><i class="v">t</i></sub>`, `posición 1 (tras «${P1.tras}»): p(«${P1.correcta.trim()}») = ${nf(P1.p, 4)}`, `Lo que el modelo apuesta en cada posición (PR #21).`],
+  ["bwd", "Pérdida de una posición", nf(P1.menos_log, 3), `ℓ<sub><i class="v">t</i></sub> = −ln <i class="v">p</i>(correcta)`, `−ln ${nf(P1.p, 4)} = ${nf(P1.menos_log, 4)} · y tras «${POS[0].tras}» → «${POS[0].correcta}»: −ln ${nf(POS[0].p, 4)} = ${nf(POS[0].menos_log, 3)}`, `Casi 0 si acertó con seguridad; grande si le dio poco.`],
+  ["bwd", "Pérdida de la ventana", nf(meanZero, 3), `ℓ<sub>ventana</sub> = (1/${D.contexto}) Σ<sub><i class="v">t</i></sub> ℓ<sub><i class="v">t</i></sub>`, `(${POS.slice(0, 3).map(p => nf(p.menos_log, 3)).join(" + ")} + … ) / ${D.contexto} = ${nf(meanZero, 3)}`, `Es lo que devuelve <span class="mono">cross_entropy</span> para esa ventana.`],
+  ["upd", "Pérdida media", nf(D.perdida, 4), `ℓ̄ = Σ<sub>lotes</sub> (media del lote × predicciones) / predicciones totales`, `${D.ventanas_total} ventanas × ${D.contexto} = ${nf(D.ventanas_total * D.contexto)} predicciones → ${nf(D.perdida, 4)}`, `Ponderada por cuántas predicciones tiene cada lote (el último puede ser más corto).`],
+  ["upd", "Perplejidad", nf(D.perplejidad, 1), `PPL = <i class="v">e</i><sup>ℓ̄</sup>`, `e<sup>${nf(D.perdida, 4)}</sup> = ${nf(D.e_perdida, 2)}  (paso 0: e<sup>${nf(FIRST_ROW.loss, 4)}</sup> = ${nf(FIRST_ROW.perplexity, 1)})`, `«Duda como si eligiera entre ≈ ${nf(D.perplejidad, 0)} palabras».`],
+]);
+const top5 = q0.despues;
+chainBlock("De una pregunta del examen a la nota", "Examen, entero",
+  `<p>Seguimos la pregunta «…${q0.contexto.slice(-40).replace(/\n/g, " ")} ___» (respuesta «${q0.respuesta.trim()}»).</p>`, [
+  ["fwd", "Pregunta", "32 tokens", `contexto = <i class="v">x</i><sub><i class="v">i</i>−32</sub> … <i class="v">x</i><sub><i class="v">i</i>−1</sub> ; respuesta = <i class="v">x</i><sub><i class="v">i</i></sub> (palabra entera, ≥ 3 letras)`, `«…${q0.contexto.slice(-50).replace(/\n/g, "⏎")}» → «${q0.respuesta.trim()}»`, `Elegida con la semilla 2026; siempre la misma.`],
+  ["fwd", "Última fila de puntuaciones", `${nf(D.vocab)} números`, `<i class="v">s</i> = modelo(contexto)<sub>[−1]</sub>`, `una puntuación por cada una de las ${nf(D.vocab)} palabras`, `La apuesta para la palabra que falta.`],
+  ["bwd", "Las 5 mejores", "topk(5)", `F = las 5 palabras con <i class="v">s</i> más alta`, top5.map(([w, p]) => `«${w.trim() || w}» ${pc(p)}`).join(" · "), `Ordenadas: la primera es su favorita.`],
+  ["bwd", "Acierto", q0.acierto_despues, `top1 = [F<sub>1</sub> = respuesta] ; top5 = [respuesta ∈ F]`, `F<sub>1</sub> = «${top5[0][0].trim()}» = «${q0.respuesta.trim()}» → top1 = 1, top5 = 1`, `1 si acierta, 0 si no.`],
+  ["upd", "Nota", `${pc(LAST_ROW.top1)} · ${pc(LAST_ROW.top5)}`, `nota = (1/${D.n_preguntas}) Σ<sub>preguntas</sub> acierto`, `top-1: ${Math.round(LAST_ROW.top1 * 100)}/${D.n_preguntas} = ${pc(LAST_ROW.top1)} · top-5: ${Math.round(LAST_ROW.top5 * 100)}/${D.n_preguntas} = ${pc(LAST_ROW.top5)}`, `La fracción de preguntas acertadas.`],
+], false);
+main.append(el("div", { class: "flow-arrow" }, "↓"));
+const summary = el("table", { class: "t" }, el("tr", {}, ...["cálculo", "usa", "produce", "lo usa después"].map(h => el("th", {}, h))));
+[["ventanas (perplexity)", "tokens de validación", `${D.ventanas_total} trozos de ${D.contexto}+1`, "el modelo"],
+ ["modelo + cross_entropy", "cada ventana", "pérdida media por lote", "la media ponderada"],
+ ["media ponderada", "las pérdidas de los lotes", `pérdida ${nf(D.perdida, 4)}`, "e^pérdida"],
+ ["e^pérdida", "la pérdida media", `perplejidad ${nf(D.perplejidad, 1)}`, "la tabla"],
+ ["build_cloze_exam", "tokens de validación + tokenizador", `${D.n_preguntas} preguntas fijas`, "score_cloze_exam (todos los checkpoints)"],
+ ["score_cloze_exam", "modelo + preguntas", "top-1 y top-5", "la tabla"],
+ ["llm.evaluate", "cada checkpoint", "una fila por checkpoint", "evaluation.json, y la fase 3 para comparar"],
+].forEach(r => summary.append(el("tr", {}, ...r.map((c, i) => el("td", { class: i === 0 ? "mono" : "" }, c)))));
+main.append(el("section", { class: "block" }, el("div", { class: "kicker" }, "Resumen"), el("h3", {}, "Qué usa cada cálculo y quién usa lo que produce"), summary));
+
+/* =========================== PREGUNTAS FRECUENTES =========================== */
+part("6. Preguntas frecuentes", "Preguntas");
+block({
+  kicker: "Pregunta frecuente", title: `¿Por qué el modelo recién nacido tiene perplejidad ${nf(FIRST_ROW.perplexity, 1)}, casi el tamaño del vocabulario?`, map: "¿Por qué ≈ 10.000?",
+  que: `<p>Con pesos al azar, el modelo reparte los porcentajes casi por igual entre las ${nf(D.vocab)} palabras: a la correcta le da ≈ 1/${nf(D.vocab)}. Entonces −ln(1/${nf(D.vocab)}) = ln ${nf(D.vocab)} = ${nf(Math.log(D.vocab), 4)}, muy cerca de su pérdida real (${nf(FIRST_ROW.loss, 4)}), y e<sup>ln ${nf(D.vocab)}</sup> = ${nf(D.vocab)}.</p>`,
+  porque: `<p>Es una buena comprobación: si un modelo sin entrenar diera una perplejidad muy distinta del vocabulario, algo estaría mal en las cuentas.</p>`,
+});
+block({
+  kicker: "Pregunta frecuente", title: "¿Por qué no medir con los cuentos de entrenamiento?", map: "¿Por qué validación?", arrowAfter: false,
+  que: `<p>Porque el modelo pudo <b>memorizarlos</b>. Si sacara buena nota ahí, no sabríamos si aprendió a escribir o si se los sabe de memoria. Con la validación (que nunca vio), una buena nota solo puede venir de haber aprendido.</p>`,
+  porque: `<p>Es la misma razón por la que la pérdida de validación del entrenamiento (PR #25) se calculaba aparte.</p>`,
+});
+startObserving();
+</script>
+</body>
+</html>

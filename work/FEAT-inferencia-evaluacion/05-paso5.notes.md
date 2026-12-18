@@ -24,3 +24,9 @@
 - #32 mergeado, #28 cerrado. top-k y top-p: 7 promesas en verde (80 passed, 5 xfailed). --top-k/--top-p en llm.generate.
 - Medido: núcleo de top-p 0,9 entre 1 y 1.392 palabras en un cuento; con T=1,5 top-p sigue desordenado (la temperatura iguala antes del filtro).
 - CU-generar-texto v3, sellada (10 fichas, 87 anclas).
+
+## 2026-12-18 — TK-4
+- #33 mergeado, #29 cerrado. Perplejidad y examen: las 5 promesas en verde (85 passed, 0 pendientes). Comando llm.evaluate.
+- Medido en runs/tiny: perplejidad 10.100,8 → 50,0 → 29,3 → 24,6 → 23,6; top-1 0 → 28 %; top-5 0 → 45 %. Entre 7 y 12 s por checkpoint (NFR-eval ≤ 60 s ✔); memoria pico 772 MB.
+- top-5 baja 43 % → 42 % entre los pasos 400 y 600: 1 pregunta de 100, ruido (la perplejidad sí baja).
+- Ficha nueva CU-evaluar-modelo sellada (11 fichas, 100 anclas). Página docs/visual/evaluar.html.

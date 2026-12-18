@@ -14,6 +14,7 @@ ejecuta el modelo; no hay números escritos a mano).
 | Las promesas de la fase 4 (PR #31) | [fase4-promesas.html](fase4-promesas.html) | `uv run python scripts/visual_suite_inferencia.py` |
 | KV cache (PR #32) | [cache.html](cache.html) | `uv run python scripts/visual_cache.py` |
 | top-k y top-p (PR #33) | [filtros.html](filtros.html) | `uv run python scripts/visual_filtros.py` |
+| Perplejidad y examen (PR #34) | [evaluar.html](evaluar.html) | `uv run python scripts/visual_evaluar.py` |
 | Atención y RoPE (PR #20) · en diapositivas | [atencion-diapositivas.html](atencion-diapositivas.html) | (el mismo comando genera las dos) |
 
 Para verla: abre el `.html` en el navegador (doble clic), o sírvela con
