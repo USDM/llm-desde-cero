@@ -30,10 +30,10 @@ class ModelConfig:
 
 
 class GenerationCache:
-    """Una KVCache por bloque y cuántas posiciones llevan guardadas. Pendiente de TK-inferencia-2."""
+    """Una KVCache por bloque y cuántas posiciones llevan guardadas."""
 
     def __init__(self, config: ModelConfig) -> None:
-        self.layers = [KVCache() for _ in range(config.num_layers)]
+        self.layers = [KVCache(config.context_length) for _ in range(config.num_layers)]
 
     @property
     def length(self) -> int:
@@ -64,10 +64,10 @@ class TransformerBlock(nn.Module):
         self.feed_forward_norm = RMSNorm(config.d_model)
         self.feed_forward = SwiGLU(config.d_model, config.d_ff)
 
-    def forward(self, inputs: torch.Tensor) -> torch.Tensor:
+    def forward(self, inputs: torch.Tensor, cache: KVCache | None = None) -> torch.Tensor:
         # Atajo residual: el vector original pasa tal cual y la atención solo le SUMA una
         # corrección. Así, con muchos bloques apilados, nada de lo anterior se pierde.
-        after_attention = inputs + self.attention(self.attention_norm(inputs))
+        after_attention = inputs + self.attention(self.attention_norm(inputs), cache=cache)
         return after_attention + self.feed_forward(self.feed_forward_norm(after_attention))
 
 
@@ -90,16 +90,21 @@ class TransformerLM(nn.Module):
         self.output_layer = Linear(config.d_model, config.vocab_size)
 
     def forward(self, token_ids: torch.Tensor, cache: GenerationCache | None = None) -> torch.Tensor:
-        if cache is not None:
-            raise NotImplementedError("TK-inferencia-2")
         sequence_length = token_ids.shape[-1]
-        if sequence_length > self.context_length:
+        already_cached = cache.length if cache is not None else 0
+        if already_cached + sequence_length > self.context_length:
+            if cache is not None:
+                raise ValueError(
+                    f"Con la caché ya hay {already_cached} tokens y llegan {sequence_length}: "
+                    f"se pasaría del contexto máximo ({self.context_length})"
+                )
             raise ValueError(
                 f"La secuencia tiene {sequence_length} tokens y el contexto máximo es {self.context_length}"
             )
         hidden = self.token_embeddings(token_ids)  # (lote, posiciones, d_model)
-        for block in self.layers:
-            hidden = block(hidden)  # misma forma en cada bloque
+        layer_caches = cache.layers if cache is not None else [None] * len(self.layers)
+        for block, layer_cache in zip(self.layers, layer_caches):
+            hidden = block(hidden, cache=layer_cache)  # misma forma en cada bloque
         return self.output_layer(self.final_norm(hidden))  # (lote, posiciones, vocab_size)
 
 

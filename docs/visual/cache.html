@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KV cache, de principio a fin</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-0: #f4f4f1; --surface-1: #ffffff; --border: #e0e0dc;
+  --text-primary: #191919; --text-secondary: #666666;
+  --q: #257de0; --k: #f47230; --v: #00b894;
+  --head0: #257de0; --head1: #6a4ce2;
+  --neg: #ec4647; --mid: #efefef; --pos: #257de0; --masked: #d6d6d2; --seq-strong: #1757ac;
+  --w0: #257de0; --w1: #f47230; --w2: #00b894; --w3: #f2a600;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --surface-0: #111111; --surface-1: #191919; --border: #333333; --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --q: #338ced; --k: #e76624; --v: #00a888; --head0: #338ced; --head1: #9887ef;
+    --neg: #eb6263; --mid: #383838; --pos: #338ced; --masked: #2a2a2a; --seq-strong: #84b9f3;
+    --w0: #338ced; --w1: #e76624; --w2: #00a888; --w3: #d28e05;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.viz-root { background: var(--surface-0); color: var(--text-primary); min-height: 100vh; }
+.layout { display: grid; grid-template-columns: 220px 1fr; max-width: 1240px; margin: 0 auto; gap: 24px; padding: 0 20px; }
+@media (max-width: 900px) { .layout { grid-template-columns: 1fr; } nav.map { display: none; } }
+nav.map { position: sticky; top: 0; align-self: start; height: 100vh; overflow: auto; padding: 24px 0; font-size: 13px; }
+nav.map a { display: block; color: var(--text-secondary); text-decoration: none; padding: 4px 10px; border-left: 3px solid var(--border); }
+nav.map a.on { color: var(--text-primary); border-left-color: var(--text-primary); font-weight: 600; }
+nav.map .grp { margin: 14px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-secondary); }
+main { padding: 24px 0 120px; min-width: 0; }
+h1 { font-size: 30px; margin: 10px 0 4px; }
+.lead { color: var(--text-secondary); max-width: 760px; }
+h2.part { margin: 56px 0 6px; font-size: 22px; }
+.block { background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; padding: 22px 24px; margin: 18px 0; scroll-margin-top: 16px; }
+.block h3 { margin: 0 0 2px; font-size: 21px; }
+.block .kicker { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-secondary); }
+.flow-arrow { text-align: center; font-size: 26px; color: var(--text-secondary); margin: -6px 0; }
+.six { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+@media (max-width: 700px) { .six { grid-template-columns: 1fr; } }
+.q6 { border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; background: var(--surface-0); }
+.q6 .qt { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 4px; }
+.q6.wide { grid-column: 1 / -1; background: var(--surface-1); }
+.q6 p { margin: 4px 0; }
+.io { display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; align-items: center; margin-top: 12px; }
+@media (max-width: 700px) { .io { grid-template-columns: 1fr; } }
+.io .side { border: 2px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--surface-1); min-width: 0; overflow-x: auto; }
+.io .side .qt { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.io .side .desc { font-size: 13px; color: var(--text-secondary); margin: 2px 0 8px; }
+.io .mid { font-size: 28px; color: var(--text-secondary); text-align: center; }
+.words-new { margin-top: 12px; font-size: 14px; }
+.words-new b { white-space: nowrap; }
+.mono { font-family: ui-monospace, Menlo, monospace; }
+.row { display: flex; align-items: center; gap: 8px; margin: 5px 0; flex-wrap: wrap; }
+.word { min-width: 52px; text-align: right; font-weight: 600; font-size: 14px; }
+.vec { display: inline-flex; gap: 2px; }
+.cell { width: 48px; height: 28px; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center;
+  font: 12px ui-monospace, Menlo, monospace; transition: all .5s ease; }
+.cell.s { width: 42px; height: 24px; font-size: 11px; }
+.label { font: 12px ui-monospace, Menlo, monospace; padding: 1px 6px; border-radius: 4px; border: 1.5px solid; }
+.lq { border-color: var(--q); } .lk { border-color: var(--k); } .lv { border-color: var(--v); }
+.tag { font-size: 12px; color: var(--text-secondary); }
+.fade { opacity: 0; transform: translateY(6px); transition: opacity .5s, transform .5s; }
+.fade.in { opacity: 1; transform: none; }
+.hl { outline: 2px solid var(--text-primary); outline-offset: 2px; border-radius: 4px; }
+.grid { display: inline-grid; gap: 2px; }
+.gh { font: 11px ui-monospace, Menlo, monospace; color: var(--text-secondary); display: flex; align-items: center; justify-content: center; }
+.heads { display: flex; gap: 26px; flex-wrap: wrap; align-items: flex-start; }
+.headtitle { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+.h0 { color: var(--head0); } .h1 { color: var(--head1); }
+svg text { font: 12px system-ui, sans-serif; fill: var(--text-primary); }
+svg .axis { stroke: var(--border); }
+button.ctl { font: inherit; font-size: 13px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary);
+  border-radius: 8px; padding: 4px 12px; cursor: pointer; }
+.how { margin-top: 8px; }
+.how-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.stage { margin-top: 8px; min-height: 120px; overflow-x: auto; }
+.dict { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; margin-top: 14px; }
+.dict .card { border: 1px solid var(--border); border-radius: 12px; padding: 14px; background: var(--surface-1); }
+.dict .card h4 { margin: 0 0 4px; font-size: 16px; }
+.dict .card p { margin: 4px 0 8px; font-size: 14px; }
+.legend { display: inline-flex; gap: 10px; font-size: 12px; color: var(--text-secondary); align-items: center; flex-wrap: wrap; }
+.sw { width: 14px; height: 14px; border-radius: 3px; display: inline-block; vertical-align: middle; margin-right: 4px; }
+.chip { display: inline-block; border: 2px solid var(--border); border-radius: 8px; padding: 4px 10px; font-weight: 600; background: var(--surface-1); }
+.pipeline { display: flex; flex-direction: column; gap: 4px; }
+table.t { border-collapse: collapse; font-size: 14px; }
+table.t td, table.t th { border-bottom: 1px solid var(--border); padding: 5px 10px; text-align: left; vertical-align: top; }
+.piece { position: absolute; display: flex; gap: 2px; transition: transform 1.2s cubic-bezier(.4,.1,.2,1); }
+.bar { height: 22px; border-radius: 4px; background: var(--seq-strong); transition: width .8s ease; }
+input[type=range] { width: 200px; }
+.oneliner { border: 2px solid var(--text-primary); border-radius: 12px; padding: 14px 18px; margin: 16px 0 6px; background: var(--surface-1); font-size: 16.5px; line-height: 1.6; max-width: 900px; }
+.oneliner .qt { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 4px; }
+
+.tok { display: inline-block; border: 1px solid var(--border); border-radius: 4px; padding: 2px 6px; margin: 2px; font: 13px ui-monospace, Menlo, monospace; background: var(--surface-0); transition: all .35s; }
+.tok.calc { background: #fde0d0; border-color: var(--k); color: #191919; }
+.tok.saved { background: #cce3fd; border-color: var(--q); color: #191919; }
+.turnrow { display: grid; grid-template-columns: 90px 1fr 70px; gap: 8px; align-items: center; margin: 3px 0; }
+.turnrow .lbl { font-size: 12px; color: var(--text-secondary); text-align: right; }
+.turnrow .cnt { font: 12px ui-monospace, Menlo, monospace; }
+.hbar { display: grid; grid-template-columns: 140px 1fr 150px; gap: 10px; align-items: center; margin: 5px 0; font-size: 14px; }
+.hbar .track { background: var(--surface-0); border-radius: 4px; height: 20px; border: 1px solid var(--border); }
+.hbar .fill { height: 18px; border-radius: 0 4px 4px 0; background: var(--seq-strong); width: 0; transition: width 1s ease; }
+.hbar .val { font: 13px ui-monospace, Menlo, monospace; }
+.memgrid { display: inline-grid; gap: 2px; }
+.memgrid .c { width: 14px; height: 14px; border-radius: 2px; background: var(--masked); transition: background .3s; }
+.memgrid .c.k { background: var(--q); } .memgrid .c.v { background: var(--v); }
+.chain { display: flex; flex-direction: column; max-width: 900px; }
+.node { display: grid; grid-template-columns: 44px 1fr 200px; gap: 12px; align-items: center; border: 1.5px solid var(--border); border-radius: 10px; padding: 10px 14px; background: var(--surface-0); opacity: .55; transition: all .45s; }
+.node.on, .node.done { opacity: 1; } .node.on { background: var(--surface-1); box-shadow: 0 0 0 2px var(--edge) inset; }
+.node .num { width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; background: var(--edge); }
+.node .value { font: 600 16px ui-monospace, Menlo, monospace; text-align: right; }
+.node .body { grid-column: 1 / -1; display: grid; grid-template-columns: 150px 1fr; gap: 6px 14px; margin-top: 8px; font-size: 14px; }
+.node .body .lab { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); padding-top: 3px; }
+.node .body .formula { font: 16px "Cambria Math", "STIX Two Math", Georgia, serif; background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; overflow-x: auto; }
+.node .body .nums { font: 12.5px ui-monospace, Menlo, monospace; line-height: 1.7; overflow-x: auto; }
+.link { margin-left: 28px; height: 26px; border-left: 3px solid var(--edge); font-size: 12px; color: var(--text-secondary); padding-left: 12px; display: flex; align-items: center; opacity: .4; transition: opacity .45s; }
+.link.on { opacity: 1; }
+.fwd { --edge: #257de0; } .bwd { --edge: #f47230; } .upd { --edge: #00a888; }
+i.v { font-style: italic; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div class="layout">
+<nav class="map" id="map"></nav>
+<main id="main"></main>
+</div>
+</div>
+<script>
+const D = Object.assign({"comienzo": "Once upon a time", "ids": [427, 437, 259, 396], "paso": 702, "contexto": 128, "config": {"vocab_size": 10000, "context_length": 128, "d_model": 128, "num_layers": 4, "num_heads": 4, "d_ff": 384, "rope_theta": 10000.0}, "vueltas": [{"vuelta": 1, "entra_sin_cache": ["Once", "␣upon", "␣a", "␣time"], "entra_con_cache": ["Once", "␣upon", "␣a", "␣time"], "posiciones_con_cache": [0, 1, 2, 3], "longitud_cache": 4, "forma_claves_bloque0": [1, 4, 4, 32], "diferencia_maxima": 0.0, "elegido": ","}, {"vuelta": 2, "entra_sin_cache": ["Once", "␣upon", "␣a", "␣time", ","], "entra_con_cache": [","], "posiciones_con_cache": [4], "longitud_cache": 5, "forma_claves_bloque0": [1, 4, 5, 32], "diferencia_maxima": 4.76837158203125e-06, "elegido": "␣there"}, {"vuelta": 3, "entra_sin_cache": ["Once", "␣upon", "␣a", "␣time", ",", "␣there"], "entra_con_cache": ["␣there"], "posiciones_con_cache": [5], "longitud_cache": 6, "forma_claves_bloque0": [1, 4, 6, 32], "diferencia_maxima": 6.67572021484375e-06, "elegido": "␣was"}, {"vuelta": 4, "entra_sin_cache": ["Once", "␣upon", "␣a", "␣time", ",", "␣there", "␣was"], "entra_con_cache": ["␣was"], "posiciones_con_cache": [6], "longitud_cache": 7, "forma_claves_bloque0": [1, 4, 7, 32], "diferencia_maxima": 9.5367431640625e-06, "elegido": "␣a"}, {"vuelta": 5, "entra_sin_cache": ["Once", "␣upon", "␣a", "␣time", ",", "␣there", "␣was", "␣a"], "entra_con_cache": ["␣a"], "posiciones_con_cache": [7], "longitud_cache": 8, "forma_claves_bloque0": [1, 4, 8, 32], "diferencia_maxima": 4.291534423828125e-06, "elegido": "␣little"}, {"vuelta": 6, "entra_sin_cache": ["Once", "␣upon", "␣a", "␣time", ",", "␣there", "␣was", "␣a", "␣little"], "entra_con_cache": ["␣little"], "posiciones_con_cache": [8], "longitud_cache": 9, "forma_claves_bloque0": [1, 4, 9, 32], "diferencia_maxima": 2.86102294921875e-06, "elegido": "␣girl"}], "forma_consulta_nueva": [1, 4, 1, 32], "nuevos": 120, "trabajo_sin": 7620, "trabajo_con": 123, "vuelta_cambio": 125, "medida": {"tokens": 120, "tandas": 9, "hilos": 4, "mejor_s": {"sin": 2.955, "con": 0.831}, "mediana_s": {"sin": 5.818, "con": 1.718}, "tokens_por_s": {"sin": 40.6, "con": 144.5}, "aceleracion": 3.56, "aceleracion_mediana": 3.39, "texto_identico": true, "todas_s": {"sin": [2.95, 7.75, 5.82, 3.72, 8.24, 6.8, 10.69, 3.33, 5.1], "con": [2.2, 1.47, 3.77, 1.72, 0.83, 6.88, 0.87, 1.01, 2.53]}}, "faq": {"palabras": ["Once", "␣upon", "␣a", "␣time", ","], "por_bloque": [{"K": [-1.07, 1.11, 0.64, 0.15], "V": [-0.16, -0.38, -0.18, 1.01]}, {"K": [-0.81, 0.23, 0.57, -0.74], "V": [-0.16, 0.45, -0.41, 0.33]}, {"K": [0.65, -0.83, -0.6, -1.5], "V": [0.73, -0.22, -0.68, -1.56]}, {"K": [3.73, -2.36, -3.1, 1.5], "V": [0.59, 0.59, -0.03, -0.53]}], "q": [1.59, 1.57, 0.9, -1.85], "filas": [{"K": [0.32, -1.55, 0.88, -0.46], "V": [-0.68, 0.31, -0.8, -1.07], "puntuacion": -0.837, "peso": 0.0199}, {"K": [-1.43, -0.03, 0.06, -1.74], "V": [-0.3, 1.17, -0.27, -0.66], "puntuacion": 1.922, "peso": 0.3136}, {"K": [-0.11, 0.42, -0.87, 0.49], "V": [-0.79, 0.57, 0.81, 0.4], "puntuacion": -1.562, "peso": 0.0096}, {"K": [-1.07, 1.11, 0.64, 0.15], "V": [-0.16, -0.38, -0.18, 1.01], "puntuacion": -0.77, "peso": 0.0212}, {"K": [0.59, 0.81, 0.11, 0.16], "V": [0.18, 0.76, 0.41, -0.28], "puntuacion": 2.629, "peso": 0.6357}], "mezcla": [-0.004, 0.855, 0.167, -0.381]}, "rango_observado": "entre 2,0× y 3,8× (mejor tanda de 9, en 4 mediciones distintas)"}, { palabras: ["x"] });
+/* Piezas comunes de las páginas visuales: colores, celdas, vectores, plano de flechas,
+   bloques con las seis preguntas y el mapa lateral. Necesita `D` (los datos) definido antes. */
+const W = D.palabras.map(w => w.trim()), N = W.length, LAST = N - 1;
+const fmt = (n, d = 2) => (n === null ? "−∞" : (n >= 0 ? "+" : "") + n.toFixed(d));
+const pct = n => Math.round(n * 100) + " %";
+const root = document.querySelector(".viz-root");
+const css = name => getComputedStyle(root).getPropertyValue(name).trim();
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const WC = () => [css("--w0"), css("--w1"), css("--w2"), css("--w3")];
+
+function mix(a, b, t) {
+  const pa = [1, 3, 5].map(i => parseInt(a.slice(i, i + 2), 16)), pb = [1, 3, 5].map(i => parseInt(b.slice(i, i + 2), 16));
+  return "#" + pa.map((v, i) => Math.round(v + (pb[i] - v) * t).toString(16).padStart(2, "0")).join("");
+}
+const diverging = (v, m = 2) => v === null ? css("--masked") : mix(css("--mid"), css(v >= 0 ? "--pos" : "--neg"), Math.min(1, Math.abs(v) / m) * .85);
+const sequential = v => mix(css("--mid"), css("--seq-strong"), Math.min(1, v));
+function textOn(bg) { const [r, g, b] = [1, 3, 5].map(i => parseInt(bg.slice(i, i + 2), 16)); return (.299 * r + .587 * g + .114 * b) > 150 ? "#191919" : "#ffffff"; }
+function el(tag, attrs = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) { if (k === "style") Object.assign(n.style, v); else if (k === "html") n.innerHTML = v; else n.setAttribute(k, v); }
+  for (const c of kids) n.append(c); return n;
+}
+function cell(v, o = {}) {
+  const bg = o.bg ?? diverging(v, o.max ?? 2);
+  return el("div", { class: "cell" + (o.s ? " s" : ""), title: o.title ?? fmt(v, 4), style: { background: bg, color: textOn(bg) } }, o.text ?? fmt(v));
+}
+const vector = (vals, o = {}) => el("div", { class: "vec" }, ...vals.map(v => cell(v, o)));
+function tensor(rows, values, o = {}) {           // una fila por palabra
+  const box = el("div");
+  rows.forEach((label, i) => box.append(el("div", { class: "row" }, el("span", { class: "word", style: { color: o.colorWords ? WC()[i] : "" } }, label), vector(values[i], { s: true }))));
+  return box;
+}
+function headsTensor(values) {                    // [cabeza][palabra][2]
+  return el("div", { class: "heads" }, ...[0, 1].map(h => el("div", {}, el("div", { class: `headtitle h${h}` }, `cabeza ${h}`), tensor(W, values[h]))));
+}
+
+/* --- plano 2D: un vector de 2 números es una flecha --- */
+function plane(size, range) {
+  const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("width", size); svg.setAttribute("height", size); svg.setAttribute("viewBox", `0 0 ${size} ${size}`);
+  const c = size / 2, s = (size / 2 - 22) / range, X = x => c + x * s, Y = y => c - y * s;
+  const add = (t, a) => { const n = document.createElementNS(NS, t); for (const [k, v] of Object.entries(a)) n.setAttribute(k, v); svg.append(n); return n; };
+  add("line", { x1: 6, y1: c, x2: size - 6, y2: c, class: "axis" }); add("line", { x1: c, y1: 6, x2: c, y2: size - 6, class: "axis" });
+  const defs = add("defs", {}); let mk = 0;
+  function arrow(x, y, color, o = {}) {
+    const id = "a" + (++mk) + Math.random().toString(36).slice(2, 7);
+    const m = document.createElementNS(NS, "marker");
+    for (const [k, v] of Object.entries({ id, viewBox: "0 0 10 10", refX: 8, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" })) m.setAttribute(k, v);
+    const p = document.createElementNS(NS, "path"); p.setAttribute("d", "M0,0 L10,5 L0,10 z"); p.setAttribute("fill", color); m.append(p); defs.append(m);
+    let ox = o.ox ?? 0, oy = o.oy ?? 0;
+    const line = add("line", { stroke: color, "stroke-width": o.width ?? 2.5, "marker-end": `url(#${id})`, "stroke-dasharray": o.dash ?? "", opacity: o.opacity ?? 1, "stroke-linecap": "round" });
+    const label = o.label ? add("text", {}) : null; if (label) label.textContent = o.label;
+    const api = { line, label, set(nx, ny, nox = ox, noy = oy) {
+      line.setAttribute("x1", X(nox)); line.setAttribute("y1", Y(noy)); line.setAttribute("x2", X(nox + nx)); line.setAttribute("y2", Y(noy + ny));
+      if (label) { label.setAttribute("x", X(nox + nx) + 6); label.setAttribute("y", Y(noy + ny) - 6); } } };
+    api.set(x, y); return api;
+  }
+  function arc(r, fromDeg, toDeg, color) {
+    const R = r * s, a0 = fromDeg * Math.PI / 180, a1 = toDeg * Math.PI / 180, big = Math.abs(toDeg - fromDeg) > 180 ? 1 : 0;
+    return add("path", { d: `M ${c + R * Math.cos(a0)} ${c - R * Math.sin(a0)} A ${R} ${R} 0 ${big} 0 ${c + R * Math.cos(a1)} ${c - R * Math.sin(a1)}`, fill: "none", stroke: color, "stroke-width": 1.5, "stroke-dasharray": "2 3" });
+  }
+  function text(x, y, t) { const n = add("text", { x: X(x), y: Y(y) }); n.textContent = t; return n; }
+  return { svg, arrow, arc, text };
+}
+const rot = ([x, y], r) => [x * Math.cos(r) - y * Math.sin(r), x * Math.sin(r) + y * Math.cos(r)];
+function animate(ms, fn, alive) {
+  const t0 = performance.now();
+  return new Promise(res => { function f(now) { if (!alive()) return res(); const t = Math.min(1, (now - t0) / ms), e = t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; fn(e); t < 1 ? requestAnimationFrame(f) : res(); } requestAnimationFrame(f); });
+}
+
+/* --- un bloque: las seis preguntas + la animación del «cómo» --- */
+const main = document.getElementById("main"), map = document.getElementById("map");
+let blockCount = 0;
+function part(title, group) { main.append(el("h2", { class: "part" }, title)); map.append(el("div", { class: "grp" }, group)); }
+function block(b) {
+  const id = "b" + (++blockCount);
+  const node = el("section", { class: "block", id });
+  node.append(el("div", { class: "kicker" }, b.kicker ?? ""), el("h3", {}, b.title));
+  const six = el("div", { class: "six" });
+  const q = (t, html, wide) => el("div", { class: "q6" + (wide ? " wide" : "") }, el("div", { class: "qt" }, t), el("div", { html }));
+  if (b.que) six.append(q("Qué es", b.que));
+  if (b.porque) six.append(q("Por qué (el problema)", b.porque));
+  if (b.paraque) six.append(q("Para qué (lo que queremos lograr)", b.paraque));
+  if (b.nuevas) six.append(q("Palabras nuevas en este bloque", b.nuevas));
+  node.append(six);
+  if (b.input || b.output) {
+    const io = el("div", { class: "io" });
+    const side = (t, d, content) => el("div", { class: "side" }, el("div", { class: "qt" }, t), el("div", { class: "desc", html: d }), content);
+    io.append(side("Entrada", b.inputDesc, b.input()), el("div", { class: "mid" }, "→"), side("Salida", b.outputDesc, b.output()));
+    node.append(io);
+  }
+  if (b.como) {
+    const stage = el("div", { class: "stage" }), replay = el("button", { class: "ctl" }, "↻ repetir");
+    const how = el("div", { class: "q6 wide how" }, el("div", { class: "how-head" }, el("div", { class: "qt" }, "Cómo (míralo moverse)"), replay),
+      el("div", { html: b.comoTexto ?? "" }), stage);
+    node.append(how);
+    let generation = 0;
+    const play = () => { const g = ++generation; stage.innerHTML = ""; b.como(stage, () => g === generation); };
+    replay.onclick = play;
+    node._play = play; node._played = false;
+  }
+  if (b.extra) node.append(b.extra());
+  main.append(node);
+  if (b.arrowAfter !== false) main.append(el("div", { class: "flow-arrow" }, "↓"));
+  map.append(el("a", { href: "#" + id, "data-id": id }, b.map ?? b.title));
+  return node;
+}
+
+/* Arranca la animación de cada bloque al llegar a él y marca el mapa lateral. */
+function startObserving() {
+  const observer = new IntersectionObserver(entries => entries.forEach(entry => {
+    const link = map.querySelector(`a[data-id="${entry.target.id}"]`);
+    if (!entry.isIntersecting) return;
+    map.querySelectorAll("a").forEach(a => a.classList.remove("on"));
+    if (link) link.classList.add("on");
+    if (entry.target._play && !entry.target._played) { entry.target._played = true; entry.target._play(); }
+  }), { threshold: 0.35 });
+  document.querySelectorAll(".block").forEach(node => observer.observe(node));
+}
+
+/* Gráfica de una línea (una sola serie: el título la nombra, sin leyenda). Línea de 2px,
+   rejilla discreta, cruceta + tooltip al pasar el ratón, y se dibuja de izquierda a derecha. */
+function lineChart(points, o = {}) {
+  const NS = "http://www.w3.org/2000/svg";
+  const width = o.width ?? 640, height = o.height ?? 260, pad = { l: 56, r: 16, t: 14, b: 38 };
+  const xs = points.map(p => p.x), ys = points.map(p => p.y);
+  const xMin = o.xMin ?? Math.min(...xs), xMax = o.xMax ?? Math.max(...xs);
+  const yMin = o.yMin ?? Math.min(0, ...ys), yMax = o.yMax ?? Math.max(...ys) * 1.05;
+  const X = x => pad.l + (x - xMin) / (xMax - xMin) * (width - pad.l - pad.r);
+  const Y = y => height - pad.b - (y - yMin) / (yMax - yMin) * (height - pad.t - pad.b);
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("width", width); svg.setAttribute("height", height); svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  svg.style.maxWidth = "100%"; svg.style.height = "auto";
+  const add = (tag, attrs, parent = svg) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); parent.append(n); return n; };
+  const yFormat = o.yFormat ?? (v => v.toFixed(2)), xFormat = o.xFormat ?? (v => String(Math.round(v)));
+  for (let i = 0; i <= 4; i++) {
+    const value = yMin + (yMax - yMin) * i / 4, y = Y(value);
+    add("line", { x1: pad.l, x2: width - pad.r, y1: y, y2: y, stroke: css("--border"), "stroke-width": 1 });
+    const label = add("text", { x: pad.l - 8, y: y + 4, "text-anchor": "end", fill: css("--text-secondary") }); label.textContent = yFormat(value);
+  }
+  for (let i = 0; i <= 5; i++) {
+    const value = xMin + (xMax - xMin) * i / 5;
+    const label = add("text", { x: X(value), y: height - pad.b + 16, "text-anchor": "middle", fill: css("--text-secondary") }); label.textContent = xFormat(value);
+  }
+  if (o.xLabel) { const t = add("text", { x: (pad.l + width - pad.r) / 2, y: height - 4, "text-anchor": "middle", fill: css("--text-secondary") }); t.textContent = o.xLabel; }
+  if (o.yLabel) { const t = add("text", { x: 12, y: pad.t + 2, fill: css("--text-secondary") }); t.textContent = o.yLabel; }
+  for (const mark of o.marks ?? []) {   // líneas verticales de referencia con su etiqueta
+    add("line", { x1: X(mark.x), x2: X(mark.x), y1: pad.t, y2: height - pad.b, stroke: css("--text-secondary"), "stroke-dasharray": "3 4" });
+    const t = add("text", { x: X(mark.x) + 4, y: pad.t + 12, fill: css("--text-secondary") }); t.textContent = mark.label;
+  }
+  const path = add("path", { d: points.map((p, i) => `${i ? "L" : "M"}${X(p.x)},${Y(p.y)}`).join(" "), fill: "none",
+    stroke: o.color ?? css("--seq-strong"), "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" });
+  // Segunda serie opcional (p. ej. validación): línea con puntos, leyenda y etiqueta directa al final.
+  if (o.second) {
+    const color2 = o.second.color ?? css("--k");
+    add("path", { d: o.second.points.map((p, i) => `${i ? "L" : "M"}${X(p.x)},${Y(p.y)}`).join(" "), fill: "none", stroke: color2, "stroke-width": 2, "stroke-dasharray": "6 4" });
+    o.second.points.forEach(p => add("circle", { cx: X(p.x), cy: Y(p.y), r: 4, fill: color2, stroke: css("--surface-1"), "stroke-width": 2 }));
+    const lastPoint = o.second.points[o.second.points.length - 1];
+    const label2 = add("text", { x: Math.min(X(lastPoint.x) + 6, width - pad.r - 80), y: Y(lastPoint.y) + 16, fill: css("--text-primary") }); label2.textContent = o.second.label;
+    const legend = add("g", {});
+    [[o.label ?? "serie 1", o.color ?? css("--seq-strong"), ""], [o.second.label, color2, "6 4"]].forEach(([text, color, dash], i) => {
+      add("line", { x1: width - pad.r - 170, x2: width - pad.r - 146, y1: pad.t + 10 + i * 18, y2: pad.t + 10 + i * 18, stroke: color, "stroke-width": 2, "stroke-dasharray": dash }, legend);
+      const t = add("text", { x: width - pad.r - 140, y: pad.t + 14 + i * 18, fill: css("--text-primary") }, legend); t.textContent = text;
+    });
+  }
+  const crossLine = add("line", { y1: pad.t, y2: height - pad.b, stroke: css("--text-secondary"), opacity: 0 });
+  const dot = add("circle", { r: 4, fill: o.color ?? css("--seq-strong"), stroke: css("--surface-1"), "stroke-width": 2, opacity: 0 });
+  const tipBox = add("rect", { rx: 4, fill: css("--surface-1"), stroke: css("--border"), opacity: 0 });
+  const tip = add("text", { opacity: 0 });
+  const hit = add("rect", { x: pad.l, y: pad.t, width: width - pad.l - pad.r, height: height - pad.t - pad.b, fill: "transparent" });
+  hit.addEventListener("mousemove", event => {
+    const box = svg.getBoundingClientRect(), mouseX = (event.clientX - box.left) * width / box.width;
+    let nearest = points[0];
+    for (const p of points) if (Math.abs(X(p.x) - mouseX) < Math.abs(X(nearest.x) - mouseX)) nearest = p;
+    crossLine.setAttribute("x1", X(nearest.x)); crossLine.setAttribute("x2", X(nearest.x)); crossLine.setAttribute("opacity", 1);
+    dot.setAttribute("cx", X(nearest.x)); dot.setAttribute("cy", Y(nearest.y)); dot.setAttribute("opacity", 1);
+    tip.textContent = (o.tooltip ?? (p => `${xFormat(p.x)} → ${yFormat(p.y)}`))(nearest);
+    const tx = Math.min(X(nearest.x) + 10, width - 170), ty = Math.max(Y(nearest.y) - 12, pad.t + 12);
+    tip.setAttribute("x", tx + 6); tip.setAttribute("y", ty); tip.setAttribute("opacity", 1);
+    const bb = tip.getBBox ? tip.getBBox() : { width: 120, height: 14 };
+    tipBox.setAttribute("x", tx); tipBox.setAttribute("y", ty - bb.height + 2); tipBox.setAttribute("width", bb.width + 12); tipBox.setAttribute("height", bb.height + 6); tipBox.setAttribute("opacity", 1);
+  });
+  hit.addEventListener("mouseleave", () => [crossLine, dot, tip, tipBox].forEach(n => n.setAttribute("opacity", 0)));
+  return {
+    svg,
+    async draw(ms, alive) {
+      const length = path.getTotalLength ? path.getTotalLength() : 1000;
+      path.style.strokeDasharray = length; path.style.strokeDashoffset = length;
+      await animate(ms, e => path.style.strokeDashoffset = length * (1 - e), alive);
+    },
+  };
+}
+
+
+const V = D.vueltas, M = D.medida, C = D.config, HD = C.d_model / C.num_heads;
+const nf = n => n.toLocaleString("es-ES");
+const memoryKB = Math.round(2 * C.num_layers * D.contexto * C.d_model * 4 / 1024);
+
+/* =========================== PORTADA =========================== */
+main.append(el("h1", {}, "KV cache: el mismo texto, más rápido"),
+  el("p", { class: "lead", html: `Una sola página, de arriba abajo. Hasta ahora, para escribir cada palabra el modelo volvía a calcular <b>todo el texto</b>. Aquí aprende a <b>guardar</b> lo que ya calculó. Números <b>reales</b> del código (<span class="mono">src/llm/model/attention.py</span>, <span class="mono">generation.py</span>) con el modelo entrenado (paso ${D.paso}).` }));
+main.append(el("div", { class: "oneliner" }, el("div", { class: "qt" }, "En una frase"), el("div", { html: `Al escribir, cada palabra nueva necesita las <b>claves y valores</b> de todas las anteriores (la atención); en vez de recalcularlas en cada vuelta, el modelo las <b>guarda en una caché</b> (una por bloque) y en cada vuelta solo calcula la <b>palabra nueva</b>, con su posición, y la compara con todo lo guardado; así hace <b>${Math.round(D.trabajo_sin / D.trabajo_con)} veces menos</b> trabajo y en esta CPU va <b>${M.aceleracion}× más rápido</b>, escribiendo <b>exactamente el mismo texto</b> — mientras el texto quepa en la ventana de ${D.contexto} tokens.` })));
+
+part("0. Qué queremos conseguir", "Objetivo");
+block({
+  kicker: "El objetivo", title: "El mismo texto, más rápido", map: "El objetivo",
+  que: `<p>Generar ${D.nuevos} tokens con el modelo entrenado, con y sin caché, y comparar tiempo y texto.</p>`,
+  porque: `<p>Sin caché, escribir es cada vez más lento: la palabra 100 obliga a recalcular las 99 anteriores.</p>`,
+  paraque: `<p>Escribir rápido sin cambiar nada del resultado. Medido en esta CPU (mejor tanda de ${M.tandas}, con otros programas usando la máquina): <b>${M.aceleracion}×</b>; texto idéntico: <b>${M.texto_identico ? "sí ✓" : "no ✗"}</b>.</p>`,
+  como: async (stage, alive) => {
+    const max = Math.max(M.tokens_por_s.sin, M.tokens_por_s.con);
+    const fills = [["sin caché", M.tokens_por_s.sin, M.mejor_s.sin], ["con caché", M.tokens_por_s.con, M.mejor_s.con]].map(([l, v, s]) => { const f = el("div", { class: "fill" }); stage.append(el("div", { class: "hbar" }, el("span", {}, l), el("div", { class: "track" }, f), el("span", { class: "val" }, `${v} tokens/s (${s} s)`))); return [f, v]; });
+    await sleep(150); fills.forEach(([f, v]) => f.style.width = v / max * 100 + "%");
+    stage.append(el("p", { class: "tag" }, `Mediana de las ${M.tandas} tandas: ${M.aceleracion_mediana}×. En esta máquina, con otros servicios usando la CPU, la mejora varía: ${D.rango_observado}. El texto salió idéntico en todas.`));
+  },
+});
+
+/* =========================== DICCIONARIO =========================== */
+part("1. Las ideas que hacen falta (con dibujo)", "Diccionario");
+const dict = el("div", { class: "dict", id: "dict" }); main.append(dict);
+map.append(el("a", { href: "#dict" }, "Las 8 ideas"));
+function card(title, html, visual) { const c = el("div", { class: "card" }, el("h4", {}, title), el("div", { html })); if (visual) c.append(visual); dict.append(c); return c; }
+card("Clave y valor (repaso)", `<p>En la atención (PR #20) cada palabra calcula una <b>clave</b> («qué ofrezco») y un <b>valor</b> («qué entrego»). La palabra nueva compara su <b>consulta</b> con las claves de todas las anteriores y se lleva una mezcla de sus valores.</p>`);
+card("Vuelta", `<p>Cada vez que el modelo elige una palabra al generar. ${D.nuevos} tokens nuevos = ${D.nuevos} vueltas.</p>`);
+card("Caché", `<p>Una <b>memoria</b> para no repetir cálculos. Aquí guarda, en cada uno de los ${C.num_layers} bloques, las claves y valores de las palabras ya leídas.</p>`,
+  el("div", {}, el("span", { class: "tok saved" }, "guardado"), el("span", { class: "tok calc" }, "se calcula ahora")));
+card("Rellenar el comienzo (prefill)", `<p>La primera vuelta procesa el comienzo entero de una vez («${D.comienzo}», ${D.ids.length} tokens) y llena la caché. Después, una palabra por vuelta.</p>`);
+card("Posición", `<p>El lugar de la palabra en el texto. Con caché, la palabra nueva toma la posición siguiente a las guardadas (la 4, la 5…): RoPE necesita la real para girarla bien.</p>`);
+card("Ventana de contexto", `<p>El modelo solo puede tener ${D.contexto} tokens a la vez. Si el texto crece más, la caché ya no sirve (habría que olvidar el principio y eso cambia todo lo calculado después), así que se vuelve a calcular como sin caché.</p>`);
+card("Trabajo", `<p>Aquí, contamos cuántas <b>posiciones</b> pasan por el modelo. Sin caché, en la vuelta n pasan n; con caché, 1. Para ${D.nuevos} tokens: <b>${nf(D.trabajo_sin)}</b> frente a <b>${nf(D.trabajo_con)}</b>.</p>`);
+card("Error de redondeo", `<p>Hacer las mismas cuentas en otro orden puede cambiar la 6.ª cifra decimal (≈ 0,00001). Es normal en los ordenadores; aquí no llega a cambiar ninguna palabra elegida.</p>`);
+main.append(el("div", { class: "flow-arrow" }, "↓"));
+
+/* =========================== LOS PASOS =========================== */
+part("2. Vuelta a vuelta: sin caché y con caché", "Los pasos");
+block({
+  kicker: "Paso 1", title: "Sin caché: cada vuelta recalcula todo", map: "1 · Sin caché",
+  que: `<p>En cada vuelta entra <b>todo el texto</b> en el modelo: el comienzo y todas las palabras ya escritas. Solo se usa la última posición.</p>`,
+  porque: `<p>Es lo más sencillo (lo que hacíamos en la fase 2), pero repite casi todo el trabajo de la vuelta anterior.</p>`,
+  paraque: `<p>Verlo para entender qué se ahorra. Naranja = se calcula en esta vuelta.</p>`,
+  como: async (stage, alive) => {
+    for (const t of V) { if (!alive()) return; stage.append(el("div", { class: "turnrow" }, el("span", { class: "lbl" }, `vuelta ${t.vuelta}`), el("div", {}, ...t.entra_sin_cache.map(w => el("span", { class: "tok calc" }, w))), el("span", { class: "cnt" }, `${t.entra_sin_cache.length} pos.`))); await sleep(550); }
+  },
+});
+block({
+  kicker: "Paso 2", title: "Con caché: solo la palabra nueva", map: "2 · Con caché",
+  que: `<p>La primera vuelta procesa el comienzo y llena la caché. Desde la segunda, entra <b>una sola palabra</b>, en su posición; lo de antes sale de la caché.</p>`,
+  porque: `<p>Las claves y valores de las palabras ya leídas <b>no cambian</b> al añadir otra palabra detrás (la máscara impide que miren al futuro): recalcularlas es tirar el trabajo.</p>`,
+  paraque: `<p>Hacer solo lo nuevo. Azul = sale de la caché; naranja = se calcula ahora.</p>`,
+  nuevas: `<p><b>Caché</b>, <b>rellenar el comienzo</b>, <b>posición</b> (ver el diccionario).</p>`,
+  como: async (stage, alive) => {
+    for (const t of V) {
+      if (!alive()) return;
+      const saved = t.vuelta === 1 ? [] : t.entra_sin_cache.slice(0, -1);
+      stage.append(el("div", { class: "turnrow" }, el("span", { class: "lbl" }, `vuelta ${t.vuelta}`), el("div", {}, ...saved.map(w => el("span", { class: "tok saved" }, w)), ...t.entra_con_cache.map(w => el("span", { class: "tok calc" }, w))), el("span", { class: "cnt" }, `${t.entra_con_cache.length} pos.`)));
+      await sleep(550);
+    }
+  },
+});
+block({
+  kicker: "Paso 3", title: "Qué hay dentro de la caché", map: "3 · Qué se guarda",
+  que: `<p>En cada bloque, dos tablas que crecen una fila por vuelta: las <b>claves</b> (ya giradas por RoPE) y los <b>valores</b>. Forma de cada una: (lote, cabezas, posiciones guardadas, números por cabeza) = (1, ${C.num_heads}, n, ${HD}).</p>`,
+  porque: `<p>Es justo lo que la palabra nueva necesita de las anteriores en la atención: con qué comparar (claves) y qué llevarse (valores).</p>`,
+  paraque: `<p>Ocupa poco: con la ventana llena (${D.contexto} posiciones), ${C.num_layers} bloques × 2 tablas × ${D.contexto} × ${C.d_model} números × 4 bytes ≈ <b>${memoryKB} KB</b>.</p>`,
+  como: async (stage, alive) => {
+    stage.append(el("div", { class: "tag" }, `bloque 0, vuelta a vuelta: forma de las claves`));
+    for (const t of V) { if (!alive()) return; stage.append(el("div", { class: "mono" }, `vuelta ${t.vuelta}: claves ${JSON.stringify(t.forma_claves_bloque0)} · valores ${JSON.stringify(t.forma_claves_bloque0)}`)); await sleep(450); }
+  },
+});
+block({
+  kicker: "Paso 4", title: "La palabra nueva mira a todo lo guardado", map: "4 · La atención con caché",
+  que: `<p>La consulta de la palabra nueva, forma ${JSON.stringify(D.forma_consulta_nueva)}, se compara con <b>todas</b> las claves guardadas más la suya, forma (1, ${C.num_heads}, n, ${HD}): sale una fila de n puntuaciones por cabeza, (1, ${C.num_heads}, 1, n).</p>`,
+  porque: `<p>Es la misma atención de siempre; solo que en vez de una tabla de n × n puntuaciones, se calcula <b>una fila</b> (la de la palabra nueva). Las demás filas ya se calcularon en vueltas anteriores.</p>`,
+  paraque: `<p>Que el resultado sea el mismo: la diferencia máxima de puntuaciones con y sin caché en estas vueltas es ${V.slice(1).map(t => t.diferencia_maxima.toExponential(1)).join(", ")} (error de redondeo).</p>`,
+  nuevas: `<p><b>Error de redondeo</b> (ver el diccionario). La máscara deja mirar las posiciones 0…p, que con caché son todas las guardadas.</p>`,
+});
+block({
+  kicker: "Paso 5", title: "La ventana: hasta dónde ayuda la caché", map: "5 · La ventana",
+  que: `<p>Con ${D.ids.length} tokens de comienzo y ${D.contexto} de contexto, la caché se usa hasta la vuelta ${D.vuelta_cambio}. A partir de ahí, cada vuelta recalcula los últimos ${D.contexto} tokens, como sin caché.</p>`,
+  porque: `<p>Para seguir con caché habría que olvidar las palabras más antiguas, pero lo que se calculó después «las había visto»: el resultado cambiaría. Preferimos texto idéntico.</p>`,
+  paraque: `<p>Con modelos de contexto más largo (fase 3) la caché ayudará durante mucho más texto.</p>`,
+  nuevas: `<p><b>Ventana de contexto</b> (ver el diccionario).</p>`,
+});
+block({
+  kicker: "Paso 6", title: `${Math.round(D.trabajo_sin / D.trabajo_con)} veces menos trabajo… y ${M.aceleracion}× más rápido. ¿Por qué no más?`, map: "6 · Cuánto se ahorra",
+  que: `<p>Para ${D.nuevos} tokens, sin caché pasan por el modelo <b>${nf(D.trabajo_sin)}</b> posiciones; con caché, <b>${nf(D.trabajo_con)}</b>.</p>`,
+  porque: `<p>Pero cada vuelta tiene además un <b>coste fijo</b> que no depende de cuántas posiciones entren: preparar las operaciones, recorrer los ${C.num_layers} bloques, la capa de salida de ${nf(C.vocab_size)} palabras, elegir la palabra… Con un modelo tan pequeño y frases tan cortas, ese coste fijo pesa mucho. En modelos grandes y textos largos, la caché ahorra muchísimo más.</p>`,
+  paraque: `<p>Pasa el ratón: posiciones que entran en cada vuelta, sin caché (línea) y con caché (puntos).</p>`,
+  como: async (stage, alive) => {
+    const n0 = D.ids.length, without = [], withc = [];
+    for (let i = 0; i < D.nuevos; i++) { without.push({ x: i + 1, y: Math.min(n0 + i, D.contexto) }); withc.push({ x: i + 1, y: i === 0 ? n0 : 1 }); }
+    const chart = lineChart(without, { yMin: 0, xLabel: "vuelta", yLabel: "posiciones que entran", label: "sin caché", second: { points: withc.filter((p, i) => i % 6 === 0), label: "con caché" }, tooltip: p => `vuelta ${p.x}: ${p.y} posiciones` });
+    stage.append(chart.svg); await chart.draw(2000, alive);
+  },
+});
+
+/* =========================== CÓMO SE CONECTA TODO =========================== */
+part("3. Cómo se conecta todo", "Conectarlo todo");
+const T2 = V[1];
+block({
+  kicker: "Conectarlo todo", title: `Una vuelta con caché: la palabra «${T2.entra_con_cache[0]}» en la posición ${T2.posiciones_con_cache[0]}`, map: "Una vuelta, entera", arrowAfter: false,
+  que: `<p>Seguimos la vuelta 2: entra solo «${T2.entra_con_cache[0]}» y sale la puntuación de la palabra siguiente. Cada cajita: la <b>fórmula</b>, la fórmula <b>con los números reales</b> y <b>qué significa</b>.</p>`,
+  como: async (stage, alive) => {
+    const p = T2.posiciones_con_cache[0], n = p + 1;
+    const steps = [
+      ["fwd", "Entra la palabra nueva", "(1, 1)", `<i class="v">x</i> = [id de «${T2.entra_con_cache[0]}»]`, `una sola posición, la ${p}`, `Lo demás ya está en la caché.`],
+      ["fwd", "Embedding + RMSNorm", `(1, 1, ${C.d_model})`, `<i class="v">h</i> = RMSNorm(Embedding(<i class="v">x</i>))`, `1 vector de ${C.d_model} números (en vez de ${n})`, `El mismo Embedding de siempre, para una palabra.`],
+      ["fwd", "Consulta, clave y valor nuevos", `(1, ${C.num_heads}, 1, ${HD})`, `<i class="v">q</i> = <i class="v">W</i><sub>Q</sub><i class="v">h</i>, <i class="v">k</i> = <i class="v">W</i><sub>K</sub><i class="v">h</i>, <i class="v">v</i> = <i class="v">W</i><sub>V</sub><i class="v">h</i>`, `partidos en ${C.num_heads} cabezas de ${HD}`, `Solo para la palabra nueva.`],
+      ["fwd", "Girar con su posición", `pos ${p}`, `<i class="v">q</i>, <i class="v">k</i> ← RoPE(<i class="v">q</i>, <i class="v">k</i>; posición = longitud de la caché = ${p})`, `ángulo de la 1.ª pareja: ${p} × 57,3° = ${(p * 57.2958).toFixed(1)}°`, `La posición sigue a las guardadas: por eso hay que saber cuántas hay.`],
+      ["upd", "Añadir a la caché", `(1, ${C.num_heads}, ${n}, ${HD})`, `<i class="v">K</i> ← [<i class="v">K</i><sub>guardadas</sub> ; <i class="v">k</i>] , <i class="v">V</i> ← [<i class="v">V</i><sub>guardados</sub> ; <i class="v">v</i>]`, `${p} guardadas + 1 nueva = ${n} posiciones (en cada uno de los ${C.num_layers} bloques)`, `La caché crece una fila por vuelta.`],
+      ["fwd", "Puntuar contra todo lo guardado", `(1, ${C.num_heads}, 1, ${n})`, `puntuaciones = <i class="v">q</i> · <i class="v">K</i><sup>T</sup> ⁄ √${HD}`, `(1, ${C.num_heads}, 1, ${HD}) @ (1, ${C.num_heads}, ${HD}, ${n}) → (1, ${C.num_heads}, 1, ${n})`, `Una sola fila de la tabla de atención; las otras ${p} filas se calcularon en vueltas anteriores.`],
+      ["fwd", "Máscara, porcentajes y mezcla", `(1, ${C.num_heads}, 1, ${HD})`, `pesos = softmax(puntuaciones, máscara clave ≤ ${p}) ; salida = pesos · <i class="v">V</i>`, `la máscara deja las ${n} posiciones (0…${p}): todas son pasado o presente`, `La misma atención de siempre.`],
+      ["fwd", "Resto del bloque y bloques siguientes", `× ${C.num_layers}`, `bloque: + atención ; + SwiGLU (cada bloque con su propia caché)`, `${C.num_layers} bloques, una posición cada uno`, `Todo el modelo, para una palabra.`],
+      ["bwd", "Puntuaciones de la palabra siguiente", `(1, 1, ${nf(C.vocab_size)})`, `<i class="v">s</i> = capa de salida(RMSNorm(<i class="v">h</i>))`, `diferencia máxima con «sin caché»: ${T2.diferencia_maxima.toExponential(1)} → elige «${T2.elegido}» igual que sin caché`, `Mismo resultado, con una fracción del trabajo.`],
+    ];
+    const chain = el("div", { class: "chain" }); stage.append(chain); const nodes = [], links = [];
+    steps.forEach(([kind, title, value, formula, numbers, meaning], i) => {
+      if (i) { const l = el("div", { class: `link ${kind}` }, "↓"); chain.append(l); links.push(l); }
+      const node = el("div", { class: `node ${kind}` }, el("div", { class: "num" }, String(i + 1)), el("div", {}, el("b", {}, title)), el("div", { class: "value" }, value),
+        el("div", { class: "body" }, el("div", { class: "lab" }, "Fórmula"), el("div", { class: "formula", html: formula }), el("div", { class: "lab" }, "Con los números"), el("div", { class: "nums", html: numbers }), el("div", { class: "lab" }, "Qué significa"), el("div", { html: meaning })));
+      chain.append(node); nodes.push(node);
+    });
+    chain.append(el("div", { class: "link upd" }, "↺ la palabra elegida entra en la vuelta siguiente, en la posición " + (p + 1)));
+    for (let i = 0; i < nodes.length; i++) { if (!alive()) return; if (i) { links[i - 1].classList.add("on"); nodes[i - 1].classList.replace("on", "done"); } nodes[i].classList.add("on"); await sleep(1600); }
+    nodes[nodes.length - 1].classList.replace("on", "done"); chain.lastChild.classList.add("on");
+  },
+});
+block({
+  kicker: "Conectarlo todo", title: "Qué usa cada pieza y adónde va su resultado", map: "Tabla de conexiones", arrowAfter: false,
+  extra: () => {
+    const rows = [["GenerationCache", "la configuración del modelo", "una KVCache vacía por bloque", "TransformerLM.forward"], ["TransformerLM.forward(…, cache)", "tokens nuevos + caché", "posiciones a partir de la caché; puntuaciones", "generate_with_cache"],
+      ["MultiHeadSelfAttention.forward(…, cache)", "vectores nuevos + KVCache del bloque", "q, k, v nuevos; atención contra todo lo guardado", "el resto del bloque"], ["KVCache.append", "claves y valores nuevos", "todas las claves y valores (guardados + nuevos)", "la atención"],
+      ["generate_with_cache", "comienzo + ajustes", "tokens nuevos (idénticos a sin caché)", "llm.generate (por defecto con caché)"]];
+    const t = el("table", { class: "t" }, el("tr", {}, el("th", {}, "pieza"), el("th", {}, "usa"), el("th", {}, "produce"), el("th", {}, "lo usa después")));
+    rows.forEach(r => t.append(el("tr", {}, ...r.map((c, i) => el("td", { class: i === 0 ? "mono" : "" }, c)))));
+    return el("div", { class: "q6 wide how" }, t);
+  },
+});
+/* =========================== PREGUNTAS FRECUENTES =========================== */
+part("4. Preguntas frecuentes", "Preguntas");
+const F = D.faq, FW = F.palabras;
+block({
+  kicker: "Pregunta frecuente", title: "¿Qué se guarda exactamente: todo lo del token o los números de la atención?", map: "¿Qué se guarda?",
+  que: `<p><b>Solo sus claves (K) y valores (V), en cada bloque.</b> Ni su consulta, ni sus puntuaciones o porcentajes de atención, ni lo que sale de SwiGLU, ni sus puntuaciones de palabras: todo eso solo servía para predecir <b>su</b> palabra siguiente, y eso ya se hizo.</p>`,
+  porque: `<p>La palabra nueva «toca» a las anteriores en un único sitio, la atención, y de ellas solo usa dos cosas: compara su consulta con sus <b>K</b> y se lleva una mezcla de sus <b>V</b>. Todo lo demás del bloque trabaja con cada palabra por separado. Y por la máscara, la K y la V de una palabra nunca cambian al añadir palabras detrás.</p>`,
+  extra: () => { const t = el("table", { class: "t" }, el("tr", {}, el("th", {}, "lo que calcula el modelo para un token"), el("th", {}, "¿se guarda?")));
+    [["su clave K (ya girada), en cada bloque", "✅ sí"], ["su valor V, en cada bloque", "✅ sí"], ["su consulta Q", "❌ no"], ["sus puntuaciones y porcentajes de atención", "❌ no"], ["SwiGLU, atajos, su vector en cada bloque", "❌ no"], ["sus puntuaciones de las 10.000 palabras", "❌ no"]].forEach(r => t.append(el("tr", {}, el("td", {}, r[0]), el("td", {}, r[1]))));
+    return el("div", { class: "q6 wide how" }, t, el("div", { class: "oneliner" }, el("div", { class: "qt" }, "En una frase"), el("div", { html: "En la caché no se guarda todo lo del token ni los números de la atención: se guardan <b>solo sus claves y valores</b> (una pareja por bloque), porque es lo único que las palabras siguientes necesitan de él." }))); },
+});
+block({
+  kicker: "Pregunta frecuente", title: "¿Qué es un «bloque» y por qué hay una K y una V por bloque?", map: "¿Por qué por bloque?",
+  que: `<p>El modelo hace la atención <b>${C.num_layers} veces seguidas</b>: cada vez es un <b>bloque</b> (RMSNorm → atención → sumar → RMSNorm → SwiGLU → sumar). Como un edificio de ${C.num_layers} plantas: en cada planta las palabras se reúnen (atención) y luego cada una procesa lo que oyó (SwiGLU).</p>`,
+  porque: `<p>Cada bloque tiene <b>sus propias</b> matrices W<sub>K</sub> y W<sub>V</sub>, y la palabra llega a cada planta <b>distinta</b> (ya corregida por las anteriores). Por eso «${FW[3]}» tiene una K y una V diferentes en cada bloque, y la caché tiene ${C.num_layers} cajones. La forma de cada cajón tras leer «${D.comienzo}» es (1, ${C.num_heads}, ${FW.length - 1}, ${HD}) = frase, cabezas, tokens leídos, números por cabeza.</p>`,
+  extra: () => { const t = el("table", { class: "t" }, el("tr", {}, el("th", {}, "bloque"), el("th", {}, `K de «${FW[3]}» (cabeza 0, primeros 4)`), el("th", {}, "V")));
+    F.por_bloque.forEach((b, i) => t.append(el("tr", {}, el("td", {}, String(i + 1)), el("td", { class: "mono" }, JSON.stringify(b.K)), el("td", { class: "mono" }, JSON.stringify(b.V)))));
+    return el("div", { class: "q6 wide how" }, el("div", { class: "qt" }, "Números reales"), t); },
+});
+block({
+  kicker: "Pregunta frecuente", title: "¿Qué representan Q, K y V en términos de información?", map: "¿Qué son Q, K y V?",
+  que: `<p>Como un <b>buscador de biblioteca</b>: <b>Q</b> es lo que escribes en la barra de búsqueda (qué busca la palabra nueva); <b>K</b> es el título y las etiquetas de cada libro (cómo se anuncia cada palabra anterior); <b>V</b> es el contenido del libro (lo que entrega si la eligen).</p>`,
+  porque: `<p>K y V salen de la misma palabra pero son distintas porque <b>cómo te encuentran</b> no es lo mismo que <b>lo que das</b>. Nadie le dice al modelo qué poner: lo aprende al entrenar. En modelos entrenados se ven cabezas que, por ejemplo, hacen que «She» busque «la persona de la que hablamos» y encuentre la K de «Lily».</p>`,
+  paraque: `<p>Por eso la caché es, literalmente, <b>la biblioteca de etiquetas y contenidos</b> de las palabras ya leídas (una por bloque): la búsqueda de cada palabra antigua ya no le sirve a nadie.</p>`,
+});
+block({
+  kicker: "Pregunta frecuente", title: `¿Cómo usa la palabra nueva esas K y V? (con «${FW[FW.length - 1]}», bloque 1, cabeza 0)`, map: "¿Cómo las usa?", arrowAfter: false,
+  que: `<p>1) Calcula su búsqueda <b>Q</b> = ${JSON.stringify(F.q)}… y añade su K y V a la caché. 2) Compara su Q con <b>cada K</b> (parecido q·K/√${HD}). 3) <b>softmax</b> → porcentajes. 4) Se lleva <b>Σ porcentaje × V</b>: la información que toma de las anteriores en esta cabeza.</p>`,
+  paraque: `<p>De las palabras anteriores solo usó su <b>K</b> (paso 2) y su <b>V</b> (paso 4): por eso es lo único que se guarda.</p>`,
+  extra: () => { const t = el("table", { class: "t" }, el("tr", {}, el("th", {}, "palabra"), el("th", {}, "K (de la caché)"), el("th", {}, "q·K/√d"), el("th", {}, "porcentaje"), el("th", {}, "V")));
+    F.filas.forEach((r, i) => t.append(el("tr", {}, el("td", {}, `«${FW[i]}»`), el("td", { class: "mono" }, JSON.stringify(r.K)), el("td", { class: "mono" }, fmt(r.puntuacion, 3)), el("td", { class: "mono", style: { fontWeight: 700 } }, (r.peso * 100).toFixed(1) + " %"), el("td", { class: "mono" }, JSON.stringify(r.V)))));
+    return el("div", { class: "q6 wide how" }, el("div", { class: "qt" }, "Números reales"), t,
+      el("p", { class: "mono" }, `1.er número de la mezcla: ${F.filas.map(r => `${r.peso.toFixed(3)}×${fmt(r.V[0], 2)}`).join(" + ")} = ${fmt(F.mezcla[0], 3)}`),
+      el("div", { class: "oneliner" }, el("div", { class: "qt" }, "En una frase"), el("div", { html: "La palabra nueva calcula su búsqueda (Q), la <b>compara con las claves (K)</b> de todas las palabras anteriores y la suya, convierte esos parecidos en <b>porcentajes</b> y se lleva una <b>mezcla de los valores (V)</b>; se repite en cada cabeza y en cada uno de los bloques, cada uno con su propia caché." }))); },
+});
+
+startObserving();
+</script>
+</body>
+</html>

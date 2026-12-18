@@ -16,3 +16,4 @@ cómo funciona por dentro. La primera pieza es el tokenizador, que convierte tex
 | Entrenar, medir, guardar y retomar | [Entrenar el modelo](casos-de-uso/entrenar-modelo.md) |
 | Qué hay dentro del progreso guardado | [Checkpoints](infraestructura/checkpoint.md) |
 | Que el modelo escriba a partir de un comienzo | [Generar texto](casos-de-uso/generar-texto.md) |
+| Por qué generar ahora es más rápido (memoria de claves y valores) | [KV cache](infraestructura/kv-cache.md) |

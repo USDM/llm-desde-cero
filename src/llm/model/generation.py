@@ -7,6 +7,7 @@ import torch
 from torch import nn
 
 from llm.model.layers import softmax
+from llm.model.transformer import GenerationCache
 
 
 def filter_logits(logits: torch.Tensor, top_k: int | None = None, top_p: float | None = None) -> torch.Tensor:
@@ -48,14 +49,14 @@ def generate(
     generator: torch.Generator | None = None,
     top_k: int | None = None,
     top_p: float | None = None,
-    use_cache: bool = False,  # pasará a True en TK-inferencia-2
+    use_cache: bool = False,
 ) -> list[int]:
     """Devuelve solo los tokens nuevos. Temperatura 0 = siempre el más probable.
 
     Usa como contexto los últimos `model.context_length` tokens.
     """
     if use_cache:
-        raise NotImplementedError("TK-inferencia-2")
+        return generate_with_cache(model, prompt_ids, max_new_tokens, temperature, end_of_text_id, generator, top_k, top_p)
     sequence = list(prompt_ids)
     new_tokens: list[int] = []
     for _ in range(max_new_tokens):
@@ -66,4 +67,40 @@ def generate(
         sequence.append(next_token)
         if next_token == end_of_text_id:
             break  # el modelo dice «fin del cuento»
+    return new_tokens
+
+
+@torch.no_grad()
+def generate_with_cache(
+    model: nn.Module,
+    prompt_ids: list[int],
+    max_new_tokens: int,
+    temperature: float,
+    end_of_text_id: int | None = None,
+    generator: torch.Generator | None = None,
+    top_k: int | None = None,
+    top_p: float | None = None,
+) -> list[int]:
+    """Lo mismo que generate, pero guardando claves y valores: cada vuelta solo calcula la palabra nueva.
+
+    1. El comienzo se procesa de una vez y llena la caché.
+    2. Después, cada palabra elegida entra sola, con la caché.
+    3. Si el texto ya no cabe en el contexto, se sigue como sin caché (ventana de los últimos
+       tokens), para que el texto sea idéntico.
+    """
+    sequence = list(prompt_ids)
+    new_tokens: list[int] = []
+    cache: GenerationCache | None = GenerationCache(model.config)  # una KVCache por bloque, vacía
+    logits = model(torch.tensor([sequence[-model.context_length:]]), cache=cache)[0, -1]
+    for _ in range(max_new_tokens):
+        next_token = choose_next_token(logits, temperature, generator, top_k, top_p)
+        new_tokens.append(next_token)
+        sequence.append(next_token)
+        if next_token == end_of_text_id or len(new_tokens) == max_new_tokens:
+            break
+        if cache is not None and cache.length + 1 <= model.context_length:
+            logits = model(torch.tensor([[next_token]]), cache=cache)[0, -1]  # solo la palabra nueva
+        else:
+            cache = None  # se pasó de la ventana: a partir de aquí, como sin caché
+            logits = model(torch.tensor([sequence[-model.context_length:]]))[0, -1]
     return new_tokens

@@ -3,11 +3,13 @@
     uv run python -m llm.generate --run runs/tiny --prompt "Once upon a time"
     uv run python -m llm.generate --run runs/tiny --prompt "Once upon a time" --step 0     # sin entrenar
     uv run python -m llm.generate --run runs/tiny --prompt "Once upon a time" --temperature 0
+    uv run python -m llm.generate --run runs/tiny --prompt "Once upon a time" --timing --no-cache   # comparar velocidad
 """
 
 import argparse
 import json
 import sys
+import time
 from pathlib import Path
 
 import torch
@@ -47,8 +49,13 @@ def run_generate(arguments: argparse.Namespace) -> None:
     model, tokenizer, step = load_trained_model(Path(arguments.run), arguments.step)
     generator = torch.Generator().manual_seed(arguments.seed)
     end_of_text_id = tokenizer.id_by_piece[END_OF_TEXT.encode("utf-8")]
-    new_tokens = generate(model, tokenizer.encode(arguments.prompt), arguments.max_tokens, arguments.temperature, end_of_text_id, generator)
-    print(f"[modelo del paso {step} · temperatura {arguments.temperature}]", file=sys.stderr)
+    started_at = time.perf_counter()
+    new_tokens = generate(model, tokenizer.encode(arguments.prompt), arguments.max_tokens, arguments.temperature, end_of_text_id,
+                          generator, use_cache=not arguments.no_cache)
+    elapsed_seconds = time.perf_counter() - started_at
+    print(f"[modelo del paso {step} · temperatura {arguments.temperature} · {'sin' if arguments.no_cache else 'con'} caché]", file=sys.stderr)
+    if arguments.timing:
+        print(f"[{len(new_tokens)} tokens en {elapsed_seconds:.2f} s = {len(new_tokens) / elapsed_seconds:.0f} tokens/s]", file=sys.stderr)
     print(arguments.prompt + tokenizer.decode(new_tokens))
 
 
@@ -60,6 +67,8 @@ def build_argument_parser() -> argparse.ArgumentParser:
     parser.add_argument("--temperature", type=float, default=0.8)
     parser.add_argument("--step", type=int, default=None, help="qué checkpoint usar (por defecto, el último; 0 = sin entrenar)")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--no-cache", action="store_true", help="recalcular todo el texto en cada palabra (para comparar)")
+    parser.add_argument("--timing", action="store_true", help="mostrar cuántos tokens por segundo")
     return parser
 
 

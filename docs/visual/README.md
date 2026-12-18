@@ -12,6 +12,7 @@ ejecuta el modelo; no hay números escritos a mano).
 | Entrenar con TinyStories (PR #23) | [entrenamiento.html](entrenamiento.html) | `uv run python scripts/visual_entrenamiento.py [runs/tiny]` |
 | Generar texto (PR #24) | [generar.html](generar.html) | `uv run python scripts/visual_generar.py [runs/tiny]` |
 | Las promesas de la fase 4 (PR #31) | [fase4-promesas.html](fase4-promesas.html) | `uv run python scripts/visual_suite_inferencia.py` |
+| KV cache (PR #32) | [cache.html](cache.html) | `uv run python scripts/visual_cache.py` |
 | Atención y RoPE (PR #20) · en diapositivas | [atencion-diapositivas.html](atencion-diapositivas.html) | (el mismo comando genera las dos) |
 
 Para verla: abre el `.html` en el navegador (doble clic), o sírvela con
