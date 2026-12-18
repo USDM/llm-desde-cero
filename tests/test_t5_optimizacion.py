@@ -5,7 +5,7 @@ import math
 import torch
 import torch.nn.functional as F
 
-from conftest import pendiente, tiny_model_config
+from conftest import tiny_model_config
 from llm.model.transformer import TransformerLM
 from llm.training.loss import cross_entropy
 from llm.training.optimizer import AdamW, clip_gradient_norm, cosine_learning_rate
@@ -13,7 +13,6 @@ from llm.training.optimizer import AdamW, clip_gradient_norm, cosine_learning_ra
 torch.manual_seed(0)
 
 
-@pendiente(5)
 def test_perdida_igual_que_la_oficial_incluso_con_numeros_enormes():
     logits = torch.randn(4, 7, 50)
     targets = torch.randint(0, 50, (4, 7))
@@ -24,7 +23,6 @@ def test_perdida_igual_que_la_oficial_incluso_con_numeros_enormes():
     assert torch.allclose(result, F.cross_entropy(huge.view(-1, 50), targets.view(-1)), rtol=1e-4)
 
 
-@pendiente(5)
 def test_adamw_deja_los_mismos_pesos_que_el_de_pytorch():
     torch.manual_seed(1)
     ours = torch.nn.Linear(6, 3)
@@ -42,7 +40,6 @@ def test_adamw_deja_los_mismos_pesos_que_el_de_pytorch():
         assert torch.allclose(our_parameter, official_parameter, atol=1e-6)
 
 
-@pendiente(5)
 def test_programa_de_learning_rate_calculado_a_mano():
     settings = dict(max_learning_rate=1.0, min_learning_rate=0.1, warmup_steps=10, total_steps=110)
     assert cosine_learning_rate(0, **settings) == 0.0
@@ -53,7 +50,6 @@ def test_programa_de_learning_rate_calculado_a_mano():
     assert math.isclose(cosine_learning_rate(500, **settings), 0.1)          # después: se queda en el mínimo
 
 
-@pendiente(5)
 def test_recorte_de_gradiente_igual_que_el_de_pytorch():
     ours, official = torch.nn.Linear(5, 5), torch.nn.Linear(5, 5)
     official.load_state_dict(ours.state_dict())
@@ -67,7 +63,6 @@ def test_recorte_de_gradiente_igual_que_el_de_pytorch():
         assert torch.allclose(our_parameter.grad, official_parameter.grad, atol=1e-6)
 
 
-@pendiente(5)
 def test_un_modelo_minusculo_memoriza_un_lote():
     """AC-sobreajuste: si todo encaja, el modelo puede aprenderse de memoria unos pocos ejemplos."""
     torch.manual_seed(0)

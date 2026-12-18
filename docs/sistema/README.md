@@ -11,3 +11,4 @@ cómo funciona por dentro. La primera pieza es el tokenizador, que convierte tex
 | Convertir una frase en números y de vuelta | [Tokenizar texto](casos-de-uso/tokenizar-texto.md) |
 | Qué hay en vocab.json y merges.txt y por qué se ve «Ġ» | [Formato del tokenizador](infraestructura/formato-tokenizador.md) |
 | Cómo está hecho el modelo y qué decisiones lleva cada capa | [Modelo Transformer](infraestructura/modelo-transformer.md) |
+| Cómo aprende el modelo: pérdida, AdamW, learning rate y recorte | [Optimización](infraestructura/optimizacion.md) |

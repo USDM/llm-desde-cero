@@ -30,3 +30,12 @@
 - 5 promesas en verde (55 passed, 13 xfailed). Ficha v3 sellada (42 anclas).
 - Piezas comunes de las páginas visuales extraídas a scripts/plantillas/base_visual.{css,js}.
 - Página visual docs/visual/modelo.html (11 bloques, sin errores en jsdom; sin navegador real disponible).
+
+## 2026-12-18 — TK-5
+- Uriel: «ok haz el merge y seguimos» → #21 mergeado, #14 cerrado. Tomado como opción A: la página
+  visual es la explicación principal, el recorrido queda de referencia (anotado en CLAUDE.md).
+- cross_entropy (logsumexp), AdamW (= torch.optim.AdamW en 10 pasos), coseno con calentamiento, recorte.
+- 5 promesas en verde (60 passed, 8 xfailed; la suite tarda ~18 s por la prueba de memorizar).
+- Ficha nueva INF-optimizacion (sirve_a provisional), sellada. 5 fichas, 49 anclas.
+- Fábrica: un modelo pequeño memoriza «Once upon a time, there was a little cat.»: pérdida
+  9,2269 → 0,0073 en 150 pasos; cada palabra correcta 0,01 % → ≈ 99 %. Gráfica de línea añadida a base_visual.js.
