@@ -22,3 +22,10 @@
 - Primera versión: OOM a los 70 s (9,9 GB) por cargar 2,2 GB como str (1,36 M bytes no ASCII → 2 bytes por letra). Arreglado: cada proceso lee su trozo del disco (story_end_offsets + _encode_file_range). Test reforzado: por trozos del disco = codificar todo, token a token.
 - Parada parcial hecha por Claude en esta máquina (autorizado): 2.227.753.162 bytes → 541.622.501 tokens en 141 s con 4 procesos, 2,3 GB de pico (NFR-prepare ✔). Con el fichero pequeño, idéntico a la fase 2.
 - 103 passed, 2 xfailed. CU-preparar-datos v2.
+
+## 2026-12-18 — TK-4
+- #47 mergeado por Claude (autorizado), #41 cerrado.
+- llm.compare (summarize_run, --out, --best); scripts/gpu/preparar_maquina.sh (torch CUDA con fallback cu132→cu130→cu126, UV_NO_SYNC=1), prueba_humo.sh, barrido.sh (barrido 4×3 en S + escala XS/S/M/L, topes de minutos, sigue si un lr rompe la pérdida); docs/gpu/guia.md (RunPod con crédito prepago de 10 USD como tope duro; rsync porque el repo es privado; tmux; Terminate).
+- Parada completa (ensayo) hecha por Claude en esta máquina: prueba de humo en CPU ✓; barrido+escala en modo ensayo, 10 min, LR=0.003 BATCH=8.
+- 105 passed, 0 pendientes (todas las promesas automáticas de la fase 3 en verde). Ficha CU-comparar-entrenamientos nueva.
+- Riesgo con nombre: torch 2.16 solo está para cu132 (driver reciente); con un driver viejo se usa torch 2.14.1 (cu130/cu126).

@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Todo listo para alquilar: la sesión de GPU, paso a paso</title>
+<style>
+__BASE_CSS__
+.code { font: 12.5px ui-monospace, Menlo, monospace; background: var(--surface-0); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; white-space: pre-wrap; overflow-x: auto; margin: 4px 0; }
+.timeline { display: flex; gap: 4px; margin: 10px 0; height: 54px; }
+.timeline .seg { border-radius: 6px; color: #fff; font-size: 12px; padding: 4px 6px; overflow: hidden; opacity: .2; transition: opacity .35s; display: flex; flex-direction: column; justify-content: center; }
+.timeline .seg.on { opacity: 1; }
+.timeline .seg small { font: 11px ui-monospace, Menlo, monospace; }
+.grid { display: grid; grid-template-columns: 90px repeat(3, 1fr); gap: 4px; max-width: 560px; margin: 8px 0; }
+.grid .h { font-size: 12px; color: var(--text-secondary); text-align: center; align-self: end; }
+.grid .c { border: 1.5px solid var(--border); border-radius: 6px; padding: 6px; font: 12px ui-monospace, Menlo, monospace; text-align: center; background: var(--surface-0); opacity: .25; transition: all .3s; }
+.grid .c.on { opacity: 1; } .grid .c.best { border-color: #00a888; box-shadow: 0 0 0 2px #00a888 inset; }
+.check { margin: 3px 0; font-size: 14px; opacity: .25; transition: opacity .3s; } .check.on { opacity: 1; }
+.chain { display: flex; flex-direction: column; max-width: 920px; }
+.node { display: grid; grid-template-columns: 44px 1fr 230px; gap: 12px; align-items: center; border: 1.5px solid var(--border); border-radius: 10px; padding: 10px 14px; background: var(--surface-0); opacity: .55; transition: all .45s; }
+.node.on, .node.done { opacity: 1; } .node.on { background: var(--surface-1); box-shadow: 0 0 0 2px var(--edge) inset; }
+.node .num { width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; background: var(--edge); }
+.node .value { font: 600 14px ui-monospace, Menlo, monospace; text-align: right; }
+.node .body { grid-column: 1 / -1; display: grid; grid-template-columns: 150px 1fr; gap: 6px 14px; margin-top: 8px; font-size: 14px; }
+.node .body .lab { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); padding-top: 3px; }
+.node .body .formula { font: 16px "Cambria Math", "STIX Two Math", Georgia, serif; background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; overflow-x: auto; }
+.node .body .nums { font: 12.5px ui-monospace, Menlo, monospace; line-height: 1.7; overflow-x: auto; }
+.link { margin-left: 28px; height: 26px; border-left: 3px solid var(--edge); font-size: 12px; color: var(--text-secondary); padding-left: 12px; display: flex; align-items: center; opacity: .4; transition: opacity .45s; }
+.link.on { opacity: 1; }
+.fwd { --edge: #257de0; } .bwd { --edge: #f47230; } .upd { --edge: #00a888; } .gen { --edge: #f2a600; }
+i.v { font-style: italic; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div class="layout">
+<nav class="map" id="map"></nav>
+<main id="main"></main>
+</div>
+</div>
+<script>
+const D = __DATOS__;
+__BASE_JS__
+
+const nf = (n, d = 0) => n.toLocaleString("es-ES", { minimumFractionDigits: d, maximumFractionDigits: d });
+const SW = D.barrido, SC = D.escala, EN = D.ensayo, L = SC[SC.length - 1];
+const sweepMin = SW.reduce((a, r) => a + r.minutos, 0), scaleMin = SC.reduce((a, r) => a + r.minutos, 0);
+function table(headers, rows) { const t = el("table", { class: "t" }, el("tr", {}, ...headers.map(h => el("th", {}, h)))); rows.forEach(r => t.append(el("tr", {}, ...r.map((c, i) => el("td", { class: i ? "mono" : "" }, String(c)))))); return t; }
+
+/* =========================== PORTADA =========================== */
+main.append(el("h1", {}, "Todo listo para alquilar: la sesión de GPU, paso a paso"),
+  el("p", { class: "lead", html: `PR 4 de la fase 3, el último antes de gastar. Tres scripts y una guía convierten la sesión de GPU en una lista de comandos: <span class="mono">preparar_maquina.sh</span>, <span class="mono">prueba_humo.sh</span>, <span class="mono">barrido.sh</span> y <span class="mono">docs/gpu/guia.md</span>, más <span class="mono">python -m llm.compare</span> para poner los entrenamientos en una tabla. Todo <b>ensayado en la CPU de casa</b> con modelos diminutos; aquí, los números reales del ensayo y el plan para la GPU.` }));
+main.append(el("div", { class: "oneliner" }, el("div", { class: "qt" }, "En una frase"), el("div", { html: `Se alquila <b>una vez</b>: un script deja la máquina lista (torch con CUDA y los ${nf(541.6, 1)} M tokens), la <b>prueba de humo</b> compara GPU con CPU y mide la velocidad antes de gastar en serio, el <b>barrido</b> entrena 12 veces el tamaño S (4 learning rates × 3 lotes) y elige el mejor con <span class="mono">llm.compare</span>, la <b>ley de escala</b> entrena XS, S, M y L con esa elección, y al final se descarga todo y se <b>apaga</b>: ≈ ${nf(D.minutos_total / 60, 1)} h de cálculo, ≈ ${nf(D.usd_total, 2)} USD estimados.` })));
+
+part("0. Qué queremos conseguir", "Objetivo");
+const SEGMENTS = [["Preparar", 5, "#8a63d2"], ["Humo", 3, "#f2a600"], ["Barrido", sweepMin, "#257de0"], ["Escala", scaleMin, "#00a888"], ["Descargar", 10, "#8a63d2"], ["APAGAR", 1, "#f47230"]];
+block({
+  kicker: "El objetivo", title: "Una sola sesión de GPU, sin improvisar", map: "La sesión",
+  que: `<p>La sesión entera, en minutos estimados a ${nf(D.velocidad)} tokens/s (la prueba de humo dará la velocidad real).</p>`,
+  porque: `<p>En la GPU cada minuto cuesta. Si hay que pensar, equivocarse o reinstalar allí, se paga.</p>`,
+  paraque: `<p>Que en la GPU solo se ejecuten comandos ya ensayados, y que el último paso sea siempre <b>apagar</b>.</p>`,
+  como: async (stage, alive) => {
+    const total = SEGMENTS.reduce((a, s) => a + s[1], 0), line = el("div", { class: "timeline" }); stage.append(line);
+    const segs = SEGMENTS.map(([n, m, c]) => { const s = el("div", { class: "seg", style: { background: c, flex: `${Math.max(m, 4)} 1 0` } }, el("b", {}, n), el("small", {}, `${nf(m, 0)} min`)); line.append(s); return s; });
+    for (const s of segs) { if (!alive()) return; s.classList.add("on"); await sleep(450); }
+    stage.append(el("p", { class: "tag" }, `Total ≈ ${nf(total, 0)} min. Con 10 USD de crédito prepago en RunPod, el gasto nunca puede pasar de 10 USD.`));
+  },
+});
+
+/* =========================== DICCIONARIO =========================== */
+part("1. Las ideas que hacen falta (con dibujo)", "Diccionario");
+const dict = el("div", { class: "dict", id: "dict" }); main.append(dict);
+map.append(el("a", { href: "#dict" }, "Las 7 ideas"));
+function card(title, html, drawing) { const c = el("div", { class: "card" }, el("h4", {}, title), el("div", { html })); if (drawing) c.append(el("div", { class: "code" }, drawing)); dict.append(c); }
+card("Pod (RunPod)", `<p>Una máquina alquilada con GPU. Se paga por hora mientras existe.</p>`, `RTX 4090 · ≈ 0,7 USD/h`);
+card("Crédito prepago", `<p>Se carga saldo antes de usar. Si se acaba, la máquina se para: es un tope de gasto que no depende de acordarse.</p>`, `10 USD → nunca más de 10 USD`);
+card("ssh y rsync", `<p><b>ssh</b> abre una terminal en la máquina alquilada. <b>rsync</b> copia carpetas entre casa y la máquina (solo lo que cambió).</p>`, `rsync -az ./ root@IP:/workspace/llm-desde-cero/`);
+card("tmux", `<p>Una terminal que sigue viva aunque se corte la conexión. El entrenamiento no muere si cierras el portátil.</p>`, `tmux new -s fase3  ·  tmux attach -t fase3`);
+card("Stop y Terminate", `<p><b>Stop</b> apaga la GPU pero guarda el disco (sigue cobrando un poco). <b>Terminate</b> lo borra todo y deja de cobrar.</p>`, `al terminar: Terminate`);
+card("Barrido (rejilla)", `<p>Probar todas las combinaciones de unos pocos valores: 4 learning rates × 3 lotes = 12 entrenamientos iguales salvo en eso.</p>`, `lr: 0,0003 0,001 0,003 0,01 × lote: 32 64 128`);
+card("Calentamiento y tope", `<p>Pasos del principio con learning rate subiendo (2 % de los pasos, mínimo 10). Y cada entrenamiento tiene un tope de minutos: si lo alcanza, se para y guarda.</p>`, `--warmup 24 · --max-minutes 8`);
+main.append(el("div", { class: "flow-arrow" }, "↓"));
+
+/* =========================== BLOQUES =========================== */
+part("2. Los scripts, uno por uno", "Los scripts");
+block({
+  kicker: "Script 1", title: "preparar_maquina.sh: de máquina vacía a lista para entrenar", map: "1 · Preparar",
+  que: `<p>Comprueba la GPU (<span class="mono">nvidia-smi</span>), instala uv y las dependencias, cambia torch por la versión con <b>CUDA</b>, descarga los cuentos, prepara los tokens y comprueba que son <b>exactamente</b> los de casa (541.622.501 y 272.228).</p>`,
+  porque: `<p>El proyecto fija torch para CPU (para casa). En la GPU hace falta la versión con CUDA, y cuál funciona depende del driver de la máquina alquilada.</p>`,
+  paraque: `<p>Prueba de la más nueva a la más compatible (cu132 → cu130 → cu126) hasta que torch vea la GPU, y deja puesto <span class="mono">UV_NO_SYNC=1</span> para que nada la vuelva a cambiar por la de CPU.</p>`,
+  extra: () => el("div", { class: "q6 wide how" }, el("div", { class: "code" }, `for indice in cu132 cu130 cu126; do
+  uv pip install --reinstall torch --index-url https://download.pytorch.org/whl/$indice \\
+    && uv run --no-sync python -c "import torch, sys; sys.exit(0 if torch.cuda.is_available() else 1)" && break
+done`)),
+});
+block({
+  kicker: "Script 2", title: "prueba_humo.sh: si algo va a fallar, que falle en 3 minutos", map: "2 · Prueba de humo",
+  que: `<p>1) qué GPU hay y si tiene bf16; 2) 20 pasos de un modelo diminuto en la GPU (bf16) y en la CPU (fp32), con la misma semilla: las pérdidas deben quedar a menos de 0,05; 3) la velocidad del modelo L con y sin <span class="mono">--compile</span> (se queda con el más rápido); 4) el tiempo y el coste estimados de todo.</p>`,
+  porque: `<p>Es lo único que no se puede probar en casa: la GPU de verdad.</p>`,
+  paraque: `<p>Ensayo en casa (<span class="mono">DEVICE=cpu</span>): pérdida tras 20 pasos ${EN.humo.dispositivo} en el «dispositivo» y ${EN.humo.cpu} en CPU → <b>✓ OK, puedes lanzar</b>.</p>`,
+  nuevas: `<p><b>Pod</b>, <b>tmux</b>.</p>`,
+});
+block({
+  kicker: "Script 3a", title: "El barrido: 12 entrenamientos del tamaño S", map: "3 · El barrido",
+  que: `<p>Cada combinación entrena ${nf(20e6)} tokens. Con lotes más grandes, menos pasos (los mismos tokens). Al acabar, <span class="mono">llm.compare --best</span> elige el de menor pérdida de validación.</p>`,
+  porque: `<p>El learning rate es el ajuste que más cambia un entrenamiento: demasiado bajo, aprende lento; demasiado alto, se rompe. Mejor medirlo en pequeño que adivinarlo en el modelo grande.</p>`,
+  paraque: `<p>≈ ${nf(sweepMin, 0)} min en total. En el ensayo de casa (2 learning rates, lote 8, diminuto) ganó <span class="mono">${EN.mejor}</span>.</p>`,
+  nuevas: `<p><b>Barrido</b>, <b>calentamiento y tope</b>.</p>`,
+  como: async (stage, alive) => {
+    const g = el("div", { class: "grid" }); stage.append(g);
+    g.append(el("div", {}), ...[32, 64, 128].map(b => el("div", { class: "h" }, `lote ${b}`)));
+    const cells = [];
+    [3e-4, 1e-3, 3e-3, 1e-2].forEach(lr => { g.append(el("div", { class: "h", style: { textAlign: "right" } }, `lr ${lr}`));
+      [32, 64, 128].forEach(b => { const r = SW.find(x => x.lr === lr && x.lote === b), c = el("div", { class: "c" }, `${nf(r.pasos)} pasos`); g.append(c); cells.push(c); }); });
+    for (const c of cells) { if (!alive()) return; c.classList.add("on"); await sleep(120); }
+    stage.append(el("p", { class: "tag" }, "El ganador se sabrá en la GPU; en el ensayo, con 2 casillas, ganó lr 0,003."));
+  },
+});
+block({
+  kicker: "Herramienta", title: "llm.compare: los entrenamientos en una tabla", map: "4 · llm.compare",
+  que: `<p>Lee solo <span class="mono">run.json</span> y <span class="mono">metrics.jsonl</span> de cada entrenamiento: tamaño, parámetros, tokens vistos (pasos × lote × contexto), validación final, minutos. Con <span class="mono">--best</span>, imprime <span class="mono">LR=… BATCH=…</span> del mejor.</p>`,
+  porque: `<p>Son 16 entrenamientos; mirarlos uno a uno sería un lío.</p>`,
+  paraque: `<p>Los resultados reales del ensayo en casa:</p>`,
+  extra: () => el("div", { class: "q6 wide how" }, table(["entrenamiento", "parámetros", "tokens vistos", "lr", "lote", "validación", "minutos"],
+    [...EN.barrido, ...EN.escala].map(r => [r.nombre, nf(r.parametros), nf(r.tokens_vistos), r.lr, r.lote, r.validacion.toFixed(4), r.minutos]))),
+});
+block({
+  kicker: "Script 3b", title: "La ley de escala: XS, S, M y L con lo mejor del barrido", map: "5 · La escala",
+  que: `<p>Cada tamaño entrena 20 tokens por parámetro, con el learning rate y el lote ganadores, y guarda 5 checkpoints. El último, <b>escala-L</b>, es el modelo final de la fase.</p>`,
+  porque: `<p>Con los 4 puntos (parámetros, pérdida) se dibuja la ley de escala: cuánto mejora al crecer.</p>`,
+  paraque: `<p>≈ ${nf(scaleMin, 0)} min. Cada uno con un tope generoso (el doble de lo estimado) por si la GPU va más lenta.</p>`,
+  extra: () => el("div", { class: "q6 wide how" }, table(["tamaño", "parámetros", "tokens", "pasos (lote 64)", "guardar cada", "≈ minutos", "tope"],
+    SC.map(r => [r.nombre, nf(r.parametros), nf(r.tokens), nf(r.pasos), nf(r.guardar_cada), nf(r.minutos, 1), r.tope]))),
+});
+block({
+  kicker: "La guía", title: "docs/gpu/guia.md: del registro a apagar", map: "6 · La guía", arrowAfter: false,
+  que: `<p>Diez pasos con casillas para marcar. Los más importantes:</p>`,
+  como: async (stage, alive) => {
+    const items = ["Ensayar en casa (gratis): prueba de humo y barrido en CPU", "RunPod: cargar 10 USD de crédito prepago (tope duro)", "Alquilar una RTX 4090 con la plantilla RunPod PyTorch", "Subir el código con rsync (el repo es privado) y abrir tmux", "preparar_maquina.sh → 541.622.501 tokens", "prueba_humo.sh → solo si dice «✓ OK, puedes lanzar»", "barrido.sh todo (≈ 2,5 h)", "Descargar resultados/ y runs/escala-L con rsync", "Probar en casa generate y evaluate ANTES de apagar", "Terminate (no Stop) y apuntar el gasto"];
+    const nodes = items.map((t, i) => { const n = el("div", { class: "check" }, `☐ ${i + 1}. ${t}`); stage.append(n); return n; });
+    for (const n of nodes) { if (!alive()) return; n.classList.add("on"); n.textContent = n.textContent.replace("☐", "☑"); await sleep(300); }
+  },
+});
+
+/* =========================== CÓMO SE CONECTA TODO =========================== */
+part("3. Cómo se conecta todo", "Conectarlo todo");
+block({
+  kicker: "Conectarlo todo", title: "Del plan al recibo: las cuentas de los scripts", map: "Las cuentas", arrowAfter: false,
+  que: `<p>Las mismas fórmulas que usa <span class="mono">barrido.sh</span>, con el modelo L y una casilla del barrido. Cada cajita: <b>fórmula</b>, <b>con los números</b> y <b>qué significa</b>.</p>`,
+  como: async (stage, alive) => {
+    const s0 = SW.find(r => r.lr === 1e-3 && r.lote === 64);
+    const steps = [
+      ["fwd", "Tokens del modelo L", nf(L.tokens), `tokens = 20 × parámetros`, `20 × ${nf(L.parametros)} = ${nf(L.tokens)}`, `Regla de Chinchilla (PR 1).`],
+      ["fwd", "Pasos", nf(L.pasos), `pasos = tokens ⁄ (lote × contexto)`, `${nf(L.tokens)} ⁄ (64 × ${D.contexto}) = ${nf(L.pasos)}`, `Cuántas veces se corrigen los pesos.`],
+      ["fwd", "Calentamiento", nf(Math.max(10, Math.floor(L.pasos / 50))), `máx(10, pasos ⁄ 50)`, `${nf(L.pasos)} ⁄ 50 = ${nf(Math.floor(L.pasos / 50))}`, `El learning rate sube en el 2 % inicial.`],
+      ["fwd", "Medir y guardar", `cada ${nf(L.medir_cada)} · ${nf(L.guardar_cada)}`, `medir = pasos ⁄ 20 ; guardar = pasos ⁄ 5`, `20 medidas de validación y 5 checkpoints (+ el del paso 0)`, `Suficiente para la curva sin perder tiempo midiendo.`],
+      ["bwd", "Barrido: una casilla", `${nf(s0.pasos)} pasos`, `20 M ⁄ (lote × 256) ; lr mínimo = lr ⁄ 10`, `lr 0,001 · lote 64 → ${nf(s0.pasos)} pasos, calentamiento ${s0.calentamiento}, lr final 0,0001`, `12 casillas iguales salvo lr y lote.`],
+      ["upd", "Elegir", "--best", `mejor = argmin validación`, `en la GPU: la casilla con menor pérdida → LR=… BATCH=… en resultados/mejor.env`, `La ley de escala lo lee (source).`],
+      ["gen", "Tiempo", `≈ ${nf(D.minutos_total, 0)} min`, `minutos = Σ tokens ⁄ velocidad ⁄ 60`, `(12 × 20 M + ${nf(SC.reduce((a, r) => a + r.tokens, 0))}) ⁄ ${nf(D.velocidad)} ⁄ 60 = ${nf(D.minutos_total, 1)}`, `La prueba de humo lo recalcula con la velocidad real.`],
+      ["gen", "Recibo", `≈ ${nf(D.usd_total, 2)} USD`, `USD = horas × precio`, `${nf(D.minutos_total / 60, 2)} h × ${D.usd_hora} USD/h = ${nf(D.usd_total, 2)} USD (+ ≈ 0,2 de preparar y descargar)`, `Muy lejos del tope de 25 USD (y del crédito de 10).`],
+    ];
+    const chain = el("div", { class: "chain" }); stage.append(chain); const nodes = [], links = [];
+    steps.forEach(([kind, title, value, formula, numbers, meaning], i) => {
+      if (i) { const l = el("div", { class: `link ${kind}` }, "↓"); chain.append(l); links.push(l); }
+      const node = el("div", { class: `node ${kind}` }, el("div", { class: "num" }, String(i + 1)), el("div", {}, el("b", {}, title)), el("div", { class: "value" }, value),
+        el("div", { class: "body" }, el("div", { class: "lab" }, "Fórmula"), el("div", { class: "formula", html: formula }), el("div", { class: "lab" }, "Con los números"), el("div", { class: "nums", html: numbers }), el("div", { class: "lab" }, "Qué significa"), el("div", { html: meaning })));
+      chain.append(node); nodes.push(node);
+    });
+    for (let i = 0; i < nodes.length; i++) { if (!alive()) return; if (i) { links[i - 1].classList.add("on"); nodes[i - 1].classList.replace("on", "done"); } nodes[i].classList.add("on"); await sleep(1400); }
+    nodes[nodes.length - 1].classList.replace("on", "done");
+  },
+});
+startObserving();
+</script>
+</body>
+</html>

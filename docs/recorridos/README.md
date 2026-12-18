@@ -22,3 +22,4 @@ producto final) y **el código explicado** función por función.
 | #45 Suite de la fase 3 (GPU) | [f3-1-suite.md](f3-1-suite.md) · 🎬 [visual](../visual/fase3-promesas.html) |
 | #46 El mismo código en CPU y GPU | [f3-2-gpu.md](f3-2-gpu.md) · 🎬 [visual](../visual/gpu.html) |
 | #47 Todos los cuentos de TinyStories | [f3-3-datos.md](f3-3-datos.md) · 🎬 [visual](../visual/datos.html) |
+| #48 Todo listo para alquilar | [f3-4-herramientas.md](f3-4-herramientas.md) · 🎬 [visual](../visual/herramientas.html) · 📋 [guía](../gpu/guia.md) |

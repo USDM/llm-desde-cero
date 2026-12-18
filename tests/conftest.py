@@ -22,12 +22,3 @@ def tiny_model_config():
 
     return ModelConfig(vocab_size=300, context_length=16, d_model=32, num_layers=2, num_heads=4, d_ff=64)
 
-
-# --- FEAT-entrenamiento-gpu: promesas escritas antes que el código (TK-gpu-1) ---
-def pendiente_f3(ticket: int) -> pytest.MarkDecorator:
-    """Estricta: solo acepta el esqueleto (NotImplementedError) o una firma que aún no existe (TypeError)."""
-    return pytest.mark.xfail(strict=True, raises=(NotImplementedError, TypeError), reason=f"Se implementa en TK-gpu-{ticket}")
-
-
-def pendiente_comando_f3(ticket: int) -> pytest.MarkDecorator:
-    return pytest.mark.xfail(strict=True, reason=f"Se implementa en TK-gpu-{ticket}")

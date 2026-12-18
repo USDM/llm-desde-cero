@@ -19,6 +19,7 @@ ejecuta el modelo; no hay números escritos a mano).
 | Las promesas de la fase 3, la GPU y el coste (PR #45) | [fase3-promesas.html](fase3-promesas.html) | `uv run python scripts/visual_suite_gpu.py` |
 | El mismo código en la CPU y en la GPU (PR #46) | [gpu.html](gpu.html) | `uv run python scripts/visual_gpu.py` |
 | Todos los cuentos de TinyStories (PR #47) | [datos.html](datos.html) | `uv run python scripts/visual_datos.py` |
+| Todo listo para alquilar (PR #48) | [herramientas.html](herramientas.html) | `uv run python scripts/visual_herramientas.py` |
 | Atención y RoPE (PR #20) · en diapositivas | [atencion-diapositivas.html](atencion-diapositivas.html) | (el mismo comando genera las dos) |
 
 Para verla: abre el `.html` en el navegador (doble clic), o sírvela con
