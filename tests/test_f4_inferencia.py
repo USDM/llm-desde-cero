@@ -51,7 +51,6 @@ def test_pasarse_del_contexto_con_cache_da_error():
 
 
 # ------------------------------------------------------------------ TK-inferencia-3: top-k y top-p
-@pendiente_f4(3)
 def test_top_k_1_es_elegir_la_mas_probable():
     """AC-topk."""
     logits = torch.randn(50)
@@ -59,7 +58,6 @@ def test_top_k_1_es_elegir_la_mas_probable():
         assert choose_next_token(logits, 1.0, torch.Generator().manual_seed(seed), top_k=1) == int(logits.argmax())
 
 
-@pendiente_f4(3)
 def test_top_k_5_nunca_elige_fuera_de_las_5_mejores():
     """AC-topk."""
     logits = torch.randn(50)
@@ -69,7 +67,6 @@ def test_top_k_5_nunca_elige_fuera_de_las_5_mejores():
     assert chosen <= best_five
 
 
-@pendiente_f4(3)
 def test_top_p_ejemplo_a_mano():
     """AC-topp: [50 %, 30 %, 15 %, 5 %] con p = 0,7 → solo quedan las dos primeras."""
     logits = torch.log(torch.tensor([0.5, 0.3, 0.15, 0.05]))
@@ -81,14 +78,12 @@ def test_top_p_ejemplo_a_mano():
     assert chosen == {0, 1}
 
 
-@pendiente_f4(3)
 def test_top_p_muy_pequeno_es_elegir_la_mas_probable():
     """AC-topp."""
     logits = torch.randn(50)
     assert choose_next_token(logits, 1.0, torch.Generator().manual_seed(3), top_p=1e-6) == int(logits.argmax())
 
 
-@pendiente_f4(3)
 @pytest.mark.parametrize("arguments", [{"top_k": 0}, {"top_p": 0.0}, {"top_p": 1.5}])
 def test_filtros_invalidos_dan_error(arguments):
     """ERR-filtros."""

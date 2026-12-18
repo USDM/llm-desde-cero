@@ -4,6 +4,7 @@
     uv run python -m llm.generate --run runs/tiny --prompt "Once upon a time" --step 0     # sin entrenar
     uv run python -m llm.generate --run runs/tiny --prompt "Once upon a time" --temperature 0
     uv run python -m llm.generate --run runs/tiny --prompt "Once upon a time" --timing --no-cache   # comparar velocidad
+    uv run python -m llm.generate --run runs/tiny --prompt "Once upon a time" --temperature 1.2 --top-p 0.9
 """
 
 import argparse
@@ -51,9 +52,10 @@ def run_generate(arguments: argparse.Namespace) -> None:
     end_of_text_id = tokenizer.id_by_piece[END_OF_TEXT.encode("utf-8")]
     started_at = time.perf_counter()
     new_tokens = generate(model, tokenizer.encode(arguments.prompt), arguments.max_tokens, arguments.temperature, end_of_text_id,
-                          generator, use_cache=not arguments.no_cache)
+                          generator, top_k=arguments.top_k, top_p=arguments.top_p, use_cache=not arguments.no_cache)
     elapsed_seconds = time.perf_counter() - started_at
-    print(f"[modelo del paso {step} · temperatura {arguments.temperature} · {'sin' if arguments.no_cache else 'con'} caché]", file=sys.stderr)
+    filters = "".join(f" · {name} {value}" for name, value in (("top-k", arguments.top_k), ("top-p", arguments.top_p)) if value is not None)
+    print(f"[modelo del paso {step} · temperatura {arguments.temperature}{filters} · {'sin' if arguments.no_cache else 'con'} caché]", file=sys.stderr)
     if arguments.timing:
         print(f"[{len(new_tokens)} tokens en {elapsed_seconds:.2f} s = {len(new_tokens) / elapsed_seconds:.0f} tokens/s]", file=sys.stderr)
     print(arguments.prompt + tokenizer.decode(new_tokens))
@@ -67,6 +69,8 @@ def build_argument_parser() -> argparse.ArgumentParser:
     parser.add_argument("--temperature", type=float, default=0.8)
     parser.add_argument("--step", type=int, default=None, help="qué checkpoint usar (por defecto, el último; 0 = sin entrenar)")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--top-k", type=int, default=None, help="elegir solo entre las k palabras más probables")
+    parser.add_argument("--top-p", type=float, default=None, help="elegir solo entre las más probables hasta sumar p (0-1)")
     parser.add_argument("--no-cache", action="store_true", help="recalcular todo el texto en cada palabra (para comparar)")
     parser.add_argument("--timing", action="store_true", help="mostrar cuántos tokens por segundo")
     return parser

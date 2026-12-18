@@ -16,3 +16,4 @@ producto final) y **el código explicado** función por función.
 | #24 Generar texto | [tt7-generar.md](tt7-generar.md) · 🎬 [visual](../visual/generar.html) |
 | #31 Suite de la fase 4 | [f4-1-suite.md](f4-1-suite.md) |
 | #32 KV cache | [f4-2-cache.md](f4-2-cache.md) · 🎬 [visual](../visual/cache.html) |
+| #33 top-k y top-p | [f4-3-filtros.md](f4-3-filtros.md) · 🎬 [visual](../visual/filtros.html) |
