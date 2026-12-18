@@ -4,7 +4,7 @@ id: CU-generar-texto
 version: 1
 estado: vigente
 titulo: Generar texto
-sellada_en: {commit: "95670785", fecha: 2026-12-18}
+sellada_en: {commit: "6edd6861", fecha: 2026-12-18}
 que_hace: >
   A partir de un comienzo («Once upon a time»), el modelo elige la palabra siguiente, la añade
   y repite, hasta escribir la marca de fin de cuento o llegar al máximo de palabras.
@@ -36,13 +36,13 @@ contrato:
 recorrido:
   pasos:
     - {paso: 1, archivo: src/llm/generate.py, linea: 35, simbolo: "def load_trained_model", huella: "026b7159d884af", que_hace: Lee run.json y carga el checkpoint pedido (por defecto el último; 0 = sin entrenar).}
-    - {paso: 2, archivo: src/llm/model/generation.py, linea: 44, simbolo: "context = sequence[-model.context_length:]", huella: "0046ae0dfaacb9", que_hace: El modelo solo ve los últimos tokens que caben., regla: [R2]}
-    - {paso: 3, archivo: src/llm/model/generation.py, linea: 21, simbolo: "probabilities = softmax(logits / temperature, dim=-1)", huella: "10091443eb9b82", que_hace: Puntuaciones ÷ temperatura → porcentajes., regla: [R1]}
-    - {paso: 4, archivo: src/llm/model/generation.py, linea: 24, simbolo: "chosen = int(torch.searchsorted(cumulative, random_point))", huella: "1b9733f260bd8a", que_hace: Gana la palabra en cuyo tramo cae el número al azar., regla: [R1, R4]}
-    - {paso: 5, archivo: src/llm/model/generation.py, linea: 49, simbolo: "if next_token == end_of_text_id:", huella: "0e7257c3873e65", que_hace: Para al escribir el fin de cuento., regla: [R3]}
+    - {paso: 2, archivo: src/llm/model/generation.py, linea: 62, simbolo: "context = sequence[-model.context_length:]", huella: "0046ae0dfaacb9", que_hace: El modelo solo ve los últimos tokens que caben., regla: [R2]}
+    - {paso: 3, archivo: src/llm/model/generation.py, linea: 34, simbolo: "probabilities = softmax(logits / temperature, dim=-1)", huella: "10091443eb9b82", que_hace: Puntuaciones ÷ temperatura → porcentajes., regla: [R1]}
+    - {paso: 4, archivo: src/llm/model/generation.py, linea: 37, simbolo: "chosen = int(torch.searchsorted(cumulative, random_point))", huella: "1b9733f260bd8a", que_hace: Gana la palabra en cuyo tramo cae el número al azar., regla: [R1, R4]}
+    - {paso: 5, archivo: src/llm/model/generation.py, linea: 67, simbolo: "if next_token == end_of_text_id:", huella: "0e7257c3873e65", que_hace: Para al escribir el fin de cuento., regla: [R3]}
 usa: [CU-entrenar-modelo, INF-checkpoint, INF-modelo-transformer, CU-tokenizar-texto]
 codigo:
-  - {archivo: src/llm/model/generation.py, simbolo: "def generate(", huella: "0266925ec6adfb", linea: 29}
+  - {archivo: src/llm/model/generation.py, simbolo: "def generate(", huella: "1bb2568f19ae78", linea: 42}
   - {archivo: src/llm/generate.py, simbolo: "def run_generate", huella: "0fca07742f91a2", linea: 46}
 vigilado_por:
   - comando: uv run pytest tests/test_t7_generacion.py

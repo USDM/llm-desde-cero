@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fase 4: las promesas y cómo se comprobarán</title>
+<style>
+__BASE_CSS__
+.hbar { display: grid; grid-template-columns: 120px 1fr 80px; gap: 10px; align-items: center; margin: 3px 0; font-size: 13px; }
+.hbar .track { background: var(--surface-0); border-radius: 4px; height: 16px; border: 1px solid var(--border); }
+.hbar .fill { height: 14px; border-radius: 0 4px 4px 0; background: var(--seq-strong); width: 0; transition: width .6s ease; }
+.hbar .val { font: 12px ui-monospace, Menlo, monospace; }
+.tok { display: inline-block; border: 1px solid var(--border); border-radius: 4px; padding: 2px 6px; margin: 2px; font: 13px ui-monospace, Menlo, monospace; background: var(--surface-0); transition: all .4s; }
+.tok.calc { background: #fde0d0; border-color: var(--k); color: #191919; }
+.tok.saved { background: #cce3fd; border-color: var(--q); color: #191919; }
+.status { display: inline-block; border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 600; }
+.status.pend { background: var(--masked); color: var(--text-primary); }
+.status.ok { background: #0aac23; color: #fff; }
+.lane { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+.lane .lbl { width: 150px; font-size: 13px; color: var(--text-secondary); text-align: right; }
+.flowbox { border: 1.5px solid var(--border); border-radius: 8px; padding: 6px 10px; background: var(--surface-0); font-size: 14px; transition: all .4s; }
+.flowbox.on { border-color: var(--text-primary); box-shadow: 0 0 0 2px var(--text-primary) inset; background: var(--surface-1); }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div class="layout">
+<nav class="map" id="map"></nav>
+<main id="main"></main>
+</div>
+</div>
+<script>
+const D = __DATOS__;
+__BASE_JS__
+
+const P = D.promesas, byTicket = t => P.filter(p => p.ticket === t);
+const CHECKS = (D.pytest.match(/(\d+) xfailed/) || [0, "?"])[1];  // comprobaciones contando variantes
+const TITLES = { 2: "KV cache", 3: "top-k y top-p", 4: "Perplejidad, examen y llm.evaluate" };
+function promiseTable(ticket) {
+  const t = el("table", { class: "t" }, el("tr", {}, el("th", {}, "test (promesa)"), el("th", {}, "qué comprueba"), el("th", {}, "estado")));
+  byTicket(ticket).forEach(p => t.append(el("tr", {}, el("td", { class: "mono" }, p.test.replace(/^test_/, "").replace(/_/g, " ")), el("td", {}, p.promesa || "—"), el("td", {}, el("span", { class: "status pend" }, `pendiente · TK-${ticket}`)))));
+  return t;
+}
+
+/* =========================== PORTADA =========================== */
+main.append(el("h1", {}, "Fase 4: las promesas y cómo se comprobarán"),
+  el("p", { class: "lead", html: `Este PR todavía <b>no construye nada</b>: deja escrito, como tests, <b>todo lo que la fase 4 tiene que cumplir</b>, y declara las piezas nuevas vacías. Esta página explica cada promesa con un dibujo y <b>cómo vamos a comprobar</b> que se cumple. Estado ahora: <span class="mono">${D.pytest}</span>.` }));
+main.append(el("div", { class: "oneliner" }, el("div", { class: "qt" }, "En una frase"), el("div", { html: `Antes de construir la fase 4 escribimos sus <b>${P.filter(p => p.ticket).length} promesas</b> (${CHECKS} comprobaciones, porque algunas se prueban con varias variantes) como tests que hoy fallan a propósito (<b>pendientes</b>): ${byTicket(2).length} para que el modelo escriba <b>igual pero más rápido</b> (KV cache), ${byTicket(3).length} para <b>dejar fuera las palabras improbables</b> al elegir (top-k y top-p) y ${byTicket(4).length} para <b>medir con números</b> cuánto mejoró el modelo (perplejidad y un examen); en cada PR siguiente, al construir la pieza, sus promesas pasarán a <b>verde</b>.` })));
+
+part("0. Qué queremos conseguir", "Objetivo");
+block({
+  kicker: "El objetivo", title: "Fijar qué significa «funciona» antes de construir", map: "El objetivo",
+  que: `<p>Una lista de comprobaciones automáticas (tests) que dicen, con números, qué tiene que hacer cada pieza nueva. Hoy todas están <b>pendientes</b>; al terminar la fase 4, todas en <b>verde</b>.</p>`,
+  porque: `<p>Si las promesas se escriben después del código, es fácil acomodarlas a lo que salió. Escribiéndolas antes, la meta no se mueve.</p>`,
+  paraque: `<p>Que en cada PR veas qué promesas pasan a verde y que nada se dé por bueno por casualidad.</p>`,
+  como: async (stage, alive) => {
+    const lanes = [2, 3, 4].map(t => { const row = el("div", { class: "lane" }, el("span", { class: "lbl" }, `TK-${t} · ${TITLES[t]}`)); byTicket(t).forEach(() => row.append(el("span", { class: "status pend" }, "pendiente"))); stage.append(row); return row; });
+    stage.append(el("p", { class: "tag" }, "Así irán cambiando, PR a PR (simulación):"));
+    for (let i = 0; i < lanes.length; i++) { await sleep(900); if (!alive()) return; lanes[i].querySelectorAll(".status").forEach(s => { s.className = "status ok"; s.textContent = "verde"; }); }
+  },
+});
+
+/* =========================== DICCIONARIO =========================== */
+part("1. Las ideas que hacen falta (con dibujo)", "Diccionario");
+const dict = el("div", { class: "dict", id: "dict" }); main.append(dict);
+map.append(el("a", { href: "#dict" }, "Las 9 ideas"));
+function card(title, html, visual) { const c = el("div", { class: "card" }, el("h4", {}, title), el("div", { html })); if (visual) c.append(visual); dict.append(c); return c; }
+card("Test", `<p>Un pequeño programa que hace una pregunta de sí o no sobre el código («¿con y sin caché sale el mismo texto?») y la comprueba automáticamente. Verde = sí; rojo = no.</p>`);
+card("Promesa pendiente", `<p>Un test marcado como «<b>falla a propósito</b>: la pieza todavía no existe». Si empezara a pasar sin quitar la marca, la suite avisaría (marca <b>estricta</b>). Al construir la pieza, se quita la marca y tiene que ponerse en verde.</p>`, el("div", {}, el("span", { class: "status pend" }, "pendiente"), " → ", el("span", { class: "status ok" }, "verde")));
+card("Esqueleto", `<p>Las funciones nuevas ya existen con su nombre y su descripción, pero por dentro solo dicen «pendiente». Así los tests se pueden escribir hoy.</p>`);
+const kvCard = card("KV cache", `<p>«Memoria de claves y valores». En la atención, cada palabra calcula su <b>clave</b> y su <b>valor</b> (PR #20). Sin caché, al escribir cada palabra nueva se recalculan las de <b>todas</b> las anteriores. Con caché se <b>guardan</b> y solo se calcula la nueva.</p>`);
+kvCard.append(el("div", { class: "tag" }, "sin caché (palabra 5): se calculan las 5"), el("div", {}, ...["Once", "upon", "a", "time", ","].map(w => el("span", { class: "tok calc" }, w))),
+  el("div", { class: "tag" }, "con caché (palabra 5): 4 guardadas + 1 nueva"), el("div", {}, ...["Once", "upon", "a", "time"].map(w => el("span", { class: "tok saved" }, w)), el("span", { class: "tok calc" }, ",")));
+card("top-k", `<p>Al elegir la palabra siguiente, solo se permiten las <b>k más probables</b> (por ejemplo, 40); las demás pasan a 0 %. Evita que salga una palabra absurda de la cola de 10.000.</p>`);
+card("top-p (núcleo)", `<p>Solo se permiten las palabras más probables <b>hasta sumar p</b> (por ejemplo, el 90 %). Si el modelo está seguro, quedan pocas; si duda, quedan muchas. Ejemplo: [50 %, 30 %, 15 %, 5 %] con p = 0,7 → quedan las dos primeras (50 + 30 = 80 % ≥ 70 %).</p>`);
+card("Perplejidad", `<p>e<sup>pérdida</sup>: <b>entre cuántas palabras duda el modelo, de media</b>. Al azar: 10.000. Nuestro modelo entrenado: ≈ ${D.perplejidad_actual}. Cuanto más baja, mejor.</p>`);
+card("Examen de completar", `<p>100 frases de cuentos que el modelo no ha visto, con la palabra siguiente tapada («…Lily went to the park with her ___»). Se mide cuántas acierta en primera opción y cuántas entre sus 5 favoritas.</p>`);
+card("Modelo de mentira", `<p>Un «modelo» falso hecho para un test, con un comportamiento conocido. Si la fórmula está bien, tiene que dar un resultado que sabemos de antemano (por ejemplo, perplejidad exactamente 10.000).</p>`);
+main.append(el("div", { class: "flow-arrow" }, "↓"));
+
+/* =========================== LAS PROMESAS =========================== */
+part("2. Las promesas, pieza a pieza", "Las promesas");
+block({
+  kicker: "TK-inferencia-2", title: "KV cache: el mismo texto, más rápido", map: "1 · KV cache",
+  que: `<p>Guardar, en cada bloque, las claves y valores de las palabras ya leídas para no recalcularlas.</p>`,
+  porque: `<p>Hoy genera a ${D.velocidad_sin_cache} tokens por segundo porque, para cada palabra nueva, recalcula todo el texto anterior.</p>`,
+  paraque: `<p>Escribir <b>exactamente lo mismo</b> pero <b>al menos 3 veces más rápido</b> (dentro de la ventana de 128 tokens).</p>`,
+  nuevas: `<p><b>KV cache</b> (ver el diccionario).</p>`,
+  comoTexto: `<p><b>Cómo se comprobará</b> («de una vez = poco a poco»): la misma frase procesada de golpe y procesada palabra a palabra con caché tiene que dar las mismas puntuaciones. Naranja = se calcula; azul = sale de la caché.</p>`,
+  como: async (stage, alive) => {
+    const words = ["Once", "upon", "a", "time", ",", "there"];
+    const all = el("div", {}, el("div", { class: "tag" }, "de una vez:"), ...words.map(w => el("span", { class: "tok calc" }, w)));
+    const step = el("div", {}, el("div", { class: "tag" }, "palabra a palabra con caché:"));
+    stage.append(all, step);
+    for (let i = 0; i < words.length; i++) {
+      if (!alive()) return;
+      step.querySelectorAll(".tok").forEach(t => t.className = "tok saved");
+      step.append(el("span", { class: "tok calc" }, words[i])); await sleep(700);
+    }
+    stage.append(el("p", {}, "Al final, las dos filas tienen que dar las mismas puntuaciones (hasta la 5.ª cifra decimal)."), promiseTable(2));
+  },
+});
+block({
+  kicker: "TK-inferencia-3", title: "top-k y top-p: dejar fuera las palabras improbables", map: "2 · top-k y top-p",
+  que: `<p>Dos filtros que se aplican antes de lanzar el azar: solo las k mejores, o solo las mejores hasta sumar p.</p>`,
+  porque: `<p>Con solo temperatura, a veces sale una palabra absurda de la cola (a temperatura 1,5 salía «toilet pony»).</p>`,
+  paraque: `<p>Más control sobre qué palabras se pueden elegir.</p>`,
+  nuevas: `<p><b>top-k</b>, <b>top-p</b> (ver el diccionario).</p>`,
+  comoTexto: `<p><b>Cómo se comprobará</b> con el ejemplo a mano: [50 %, 30 %, 15 %, 5 %] y p = 0,7. Se suman de mayor a menor hasta llegar al 70 %.</p>`,
+  como: async (stage, alive) => {
+    const probs = [.5, .3, .15, .05], names = ["A", "B", "C", "D"];
+    const fills = probs.map((p, i) => { const f = el("div", { class: "fill" }); const v = el("span", { class: "val" }, (p * 100) + " %"); stage.append(el("div", { class: "hbar" }, el("span", {}, `palabra ${names[i]}`), el("div", { class: "track" }, f), v)); return [f, v]; });
+    await sleep(150); fills.forEach(([f], i) => f.style.width = probs[i] * 100 + "%");
+    let sum = 0; const note = el("p", { class: "mono" }); stage.append(note);
+    for (let i = 0; i < probs.length; i++) {
+      await sleep(900); if (!alive()) return;
+      if (sum >= .7) { fills[i][0].style.background = css("--masked"); fills[i][1].textContent = "fuera"; continue; }
+      sum += probs[i]; note.textContent = `suma = ${(sum * 100).toFixed(0)} %${sum >= .7 ? " ≥ 70 % → ya basta: las demás quedan fuera" : " < 70 % → sigo"}`;
+    }
+    stage.append(promiseTable(3));
+  },
+});
+block({
+  kicker: "TK-inferencia-4", title: "Medir con números cuánto mejoró el modelo", map: "3 · Evaluar",
+  que: `<p><b>Perplejidad</b> con cuentos de validación y un <b>examen</b> de 100 frases con la palabra tapada, para cada checkpoint del entrenamiento (pasos 0, 200, 400, 600 y 702), con el comando <span class="mono">llm.evaluate</span>.</p>`,
+  porque: `<p>Hoy solo hay una pérdida y la lectura a ojo de los cuentos.</p>`,
+  paraque: `<p>Ver con números que el modelo mejora cuanto más entrena, y poder comparar en la fase 3 modelos entrenados en GPU.</p>`,
+  nuevas: `<p><b>Perplejidad</b>, <b>examen de completar</b>, <b>modelo de mentira</b> (ver el diccionario).</p>`,
+  comoTexto: `<p><b>Cómo se comprobará</b>, con dos modelos de mentira. 1) Uno que reparte <b>por igual</b> entre las 10.000 palabras: su perplejidad tiene que ser <b>exactamente 10.000</b>. 2) Uno que <b>se sabe las respuestas</b> del examen: tiene que sacar <b>100 %</b>.</p>`,
+  como: async (stage, alive) => {
+    stage.append(el("div", { class: "headtitle" }, "Modelo que reparte por igual (10 de las 10.000 barras)"));
+    const fills = Array.from({ length: 10 }, (_, i) => { const f = el("div", { class: "fill" }); stage.append(el("div", { class: "hbar" }, el("span", {}, `palabra ${i + 1}`), el("div", { class: "track" }, f), el("span", { class: "val" }, "0,01 %"))); return f; });
+    await sleep(150); fills.forEach(f => f.style.width = "8%");
+    await sleep(900); if (!alive()) return;
+    stage.append(el("div", { class: "mono", html: `pérdida = −ln(1/10.000) = ln 10.000 = ${D.ln10000.toFixed(4)} → perplejidad = e<sup>${D.ln10000.toFixed(4)}</sup> = <b>10.000</b>` }));
+    stage.append(promiseTable(4));
+  },
+});
+
+/* =========================== CÓMO SE CONECTA TODO =========================== */
+part("3. Cómo se conecta todo", "Conectarlo todo");
+block({
+  kicker: "Conectarlo todo", title: "De la especificación al verde", map: "De la promesa al verde", arrowAfter: false,
+  que: `<p>Cada promesa recorre el mismo camino: nace en la especificación que firmaste, se escribe como test pendiente en este PR, y se cumple en el PR de su pieza.</p>`,
+  como: async (stage, alive) => {
+    const steps = [["Especificación firmada", "«con y sin caché, el mismo texto» (AC-cache-texto)"], ["Test pendiente (este PR)", "test_con_y_sin_cache_el_mismo_texto… marcado «pendiente · TK-2»"],
+      ["Esqueleto (este PR)", "generate(..., use_cache) existe pero dice «pendiente»"], ["PR de la pieza (TK-2)", "se escribe la caché y se quita la marca"], ["Verde", "la suite lo comprueba en cada cambio, para siempre"]];
+    const boxes = steps.map(([t, d]) => { const b = el("div", { class: "flowbox" }, el("b", {}, t), el("div", { class: "tag" }, d)); return b; });
+    boxes.forEach((b, i) => { stage.append(b); if (i < boxes.length - 1) stage.append(el("div", { class: "flow-arrow" }, "↓")); });
+    for (const b of boxes) { if (!alive()) return; b.classList.add("on"); await sleep(900); b.classList.remove("on"); }
+  },
+});
+startObserving();
+</script>
+</body>
+</html>

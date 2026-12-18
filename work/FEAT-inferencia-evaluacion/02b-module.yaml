@@ -1,0 +1,87 @@
+# Module Spec 2B — FEAT-inferencia-evaluacion
+# needId: NEC-mxt7unqk-lcncfx · Need v1 · Modalidad: automático + ahorro · Camino A · Rigor 1
+id: FEAT-inferencia-evaluacion
+needRef: specs/FEAT-inferencia-evaluacion/01-need-v1.yaml
+lifecycle: frozen_v1
+rigor: 1
+camino: A
+
+# ---------- A.1 Comportamiento observable ----------
+behaviors:
+  - {id: BEH-generate-opciones, text: "`llm.generate` admite --top-k K, --top-p P, --no-cache y --timing (imprime tokens/s); por defecto usa la caché."}
+  - {id: BEH-evaluate, text: "`uv run python -m llm.evaluate --run runs/tiny` imprime, por cada checkpoint (0, 200, 400, 600, 702): pérdida, perplejidad, aciertos top-1 y top-5 del examen, y el tiempo."}
+  - {id: BEH-api, text: "Desde Python: model(token_ids, cache=GenerationCache(...)); choose_next_token(..., top_k=, top_p=); perplexity(model, tokens, ...); build_cloze_exam(tokens, tokenizer, ...) y score_cloze_exam(model, exam)."}
+
+rules:
+  - {id: R-cache-igual, text: "Con y sin caché, el texto generado es idéntico (misma semilla y ajustes) y las puntuaciones coinciden (1e-5)."}
+  - {id: R-cache-ventana, text: "La caché se usa mientras el texto cabe en el contexto (128). Al pasarlo, cada palabra se calcula sin caché sobre los últimos 128 tokens, igual que hoy, para no cambiar el resultado."}
+  - {id: R-cache-que-guarda, text: "En cada bloque se guardan las claves (ya giradas por RoPE) y los valores de las palabras leídas; en cada vuelta solo se calcula la palabra nueva."}
+  - {id: R-orden-filtros, text: "Orden al elegir: puntuaciones ÷ temperatura → top-k → top-p → softmax → muestreo. Temperatura 0 = la más probable (los filtros no cambian nada)."}
+  - {id: R-topk, text: "top-k deja solo las k puntuaciones más altas; el resto pasa a −∞ (0 %)."}
+  - {id: R-topp, text: "top-p deja el grupo más pequeño de palabras, de mayor a menor, cuya suma llega a p; siempre al menos una."}
+  - {id: R-perplejidad, text: "Perplejidad = e^(pérdida media) sobre las primeras 512 ventanas de 128 tokens de validación, sin solaparse (65.536 predicciones)."}
+  - {id: R-examen, text: "Examen: 100 preguntas sacadas siempre igual (semilla fija) de validación: 32 tokens de contexto del mismo cuento y la palabra siguiente tapada, elegida entre palabras enteras (empiezan por espacio, solo letras, ≥ 3 letras). Acierto top-1 = es la más probable; top-5 = está entre las 5 más probables."}
+
+errors:
+  - {id: ERR-filtros, text: "top_k < 1 o top_p fuera de (0, 1] → ValueError claro."}
+  - {id: ERR-cache-llena, text: "Llamar al modelo con caché de forma que se pase del contexto → ValueError (generate lo evita pasando a sin caché)."}
+
+# ---------- A.3 Factibilidad (medido 2026-12-18 en esta CPU) ----------
+feasibility:
+  generar_sin_cache: "120 tokens en 2,19 s (55 tokens/s) con el modelo de runs/tiny"
+  perplejidad: "200 ventanas de 128 en 19,4 s con lotes de 1 → las 2.126 serían ~206 s por checkpoint; con 512 ventanas en lotes de 32, bastante menos de 60 s"
+  checkpoints: "runs/tiny tiene 0, 200, 400, 600 y 702"
+  perplejidad_actual: "22,9 (200 ventanas, paso 702) ≈ e^3,11"
+
+# ---------- A.4 Diseño ----------
+design:
+  ficheros:
+    - "src/llm/model/attention.py — KVCache (claves y valores de un bloque) y MultiHeadSelfAttention(..., cache) con máscara para la parte nueva"
+    - "src/llm/model/transformer.py — GenerationCache (una KVCache por bloque + longitud) y TransformerLM.forward(token_ids, cache=None)"
+    - "src/llm/model/generation.py — generate(..., top_k, top_p, use_cache) y choose_next_token(..., top_k, top_p)"
+    - "src/llm/evaluation.py — perplexity, build_cloze_exam, score_cloze_exam"
+    - "src/llm/evaluate.py — comando llm.evaluate; src/llm/generate.py — opciones nuevas"
+  decisiones:
+    - {id: D-cache-tras-rope, text: "Se guardan las claves ya giradas: girarlas otra vez en cada vuelta sería trabajo repetido."}
+    - {id: D-posiciones, text: "Con caché, las posiciones de las palabras nuevas empiezan donde acaba la caché (longitud, longitud+1…)."}
+    - {id: D-mascara-cache, text: "La palabra nueva en la posición p puede mirar las claves 0…p: máscara clave ≤ consulta."}
+    - {id: D-prefill, text: "El comienzo se procesa de una vez (llenando la caché) y después se avanza de una en una."}
+    - {id: D-filtros-a-mano, text: "top-k y top-p se escriben con sort/topk/cumsum y −∞ (sin funciones de muestreo hechas)."}
+    - {id: D-examen-determinista, text: "El examen se genera con una semilla fija a partir de val.npy: mismo examen para todos los checkpoints."}
+
+# ---------- A.5 Límites ----------
+nfr:
+  - {id: NFR-cache, text: "Con caché, generar 120 tokens es ≥ 3 veces más rápido que sin caché en esta CPU.", medida: "--timing"}
+  - {id: NFR-eval, text: "Evaluar un checkpoint (perplejidad + examen) ≤ 60 s.", medida: "llm.evaluate"}
+  - {id: NFR-tests, text: "uv run pytest ≤ 90 s.", medida: "pytest"}
+
+# ---------- A.6 Criterios y DONE ----------
+acceptance:
+  - {id: AC-cache-logits, text: "Procesar una frase de una vez = procesarla token a token con caché (puntuaciones iguales, 1e-5)."}
+  - {id: AC-cache-texto, text: "generate con y sin caché, con temperatura 0 y con muestreo (semilla), da los mismos tokens, también pasando de la ventana (modelo minúsculo con contexto 16 y 40 tokens nuevos)."}
+  - {id: AC-topk, text: "top-k = 1 equivale a temperatura 0; con top-k = 5, 200 elecciones caen siempre entre las 5 más probables."}
+  - {id: AC-topp, text: "Ejemplo a mano: porcentajes [0,5 · 0,3 · 0,15 · 0,05] con p = 0,7 deja solo las dos primeras; p muy pequeño equivale a temperatura 0."}
+  - {id: AC-perplejidad, text: "Un modelo que reparte igual entre V palabras tiene perplejidad V; y perplejidad = e^(pérdida)."}
+  - {id: AC-examen, text: "El examen es siempre el mismo (misma semilla) y cumple R-examen; un «modelo» que siempre acierta saca 100 % en top-1 y top-5."}
+  - {id: AC-errores, text: "ERR-filtros y ERR-cache-llena con mensaje claro."}
+  - {id: AC-sin-atajos, text: "El vigilante sigue en verde (src/llm/model y src/llm/training) y además vigila src/llm/evaluation.py."}
+  - {id: AC-medido, text: "A mano: --timing con y sin caché (NFR-cache) y llm.evaluate con los 5 checkpoints (perplejidad baja y aciertos suben con el entrenamiento; NFR-eval); salidas reales en el PR."}
+done:
+  - "Todos los AC automáticos en verde; AC-medido pegado en el PR."
+  - "Cada PR con página visual (En una frase, diccionario, bloques, cómo se conecta todo con fórmulas), recorrido de referencia y fichas."
+fuera_confirmado:
+  - "Caché más allá de la ventana (exigiría cambiar el texto o un contexto mayor) → fase 3 con modelos de más contexto"
+  - "Atender muchas peticiones a la vez, cuantizar, kernels → fases 5 y 7"
+
+# ---------- A.7 Red-team ----------
+redteam:
+  modo: rápido
+  hallazgos:
+    - {id: RT-1, text: "Con caché, las cuentas se hacen en otro orden y pueden diferir en la 6.ª-7.ª cifra; con muestreo, eso podría cambiar alguna elección muy ajustada. → AC-cache-texto lo comprueba; si aparece una diferencia, se documenta como riesgo en vez de ocultarla."}
+    - {id: RT-2, text: "Con contexto 128, la mejora de la caché se limita a la ventana. → explicado en la Need y en la página visual."}
+    - {id: RT-3, text: "Perplejidad con 512 ventanas, no con todo el set: puede diferir algo del total. → se dice en la salida; el orden entre checkpoints es lo que importa."}
+    - {id: RT-4, text: "El examen podría colar palabras imposibles de adivinar (nombres propios). → se aceptan: también miden; se muestran ejemplos para que se vea qué se pregunta."}
+
+gate:
+  estado: firmado  # Uriel «firmo» 2026-12-18
+  firmas: [intención, dominio, ingeniería]

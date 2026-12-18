@@ -4,7 +4,7 @@ id: INF-modelo-transformer
 version: 3
 estado: vigente
 titulo: Modelo Transformer (estilo Llama, escrito desde cero)
-sellada_en: {commit: "95670785", fecha: 2026-12-18}
+sellada_en: {commit: "6edd6861", fecha: 2026-12-18}
 que_es: >
   Las piezas con las que se construye el modelo de lenguaje: capas básicas (Linear, Embedding,
   RMSNorm, softmax, SwiGLU) y, en los siguientes PRs, RoPE, atención, bloque y modelo completo.
@@ -13,7 +13,7 @@ decisiones:
   - id: DEC1
     decision: Ninguna pieza usa las versiones hechas de PyTorch; solo tensores, nn.Parameter, nn.Module y autograd.
     porque: El objetivo es entender cada pieza (Need v1, Q-desde-cero = A). Un test lo vigila.
-    en: {archivo: tests/test_sin_atajos.py, linea: 14, simbolo: "FORBIDDEN_NAMES = {", huella: "17aa3d9f5d34d7"}
+    en: {archivo: tests/test_sin_atajos.py, linea: 15, simbolo: "FORBIDDEN_NAMES = {", huella: "17aa3d9f5d34d7"}
   - id: DEC2
     decision: Pesos iniciales con normal truncada; Linear std = sqrt(2/(entrada+salida)), Embedding std = 1, recortadas a ±3 std.
     porque: Valores de partida ni demasiado grandes ni demasiado pequeños, como en CS336; recortar evita valores extremos raros.
@@ -53,24 +53,24 @@ decisiones:
   - id: DEC11
     decision: Partir y juntar cabezas con einops (rearrange), RoPE solo en consultas y claves.
     porque: "Las formas quedan escritas en texto legible («b s (h d) -> b h s d»); los valores no necesitan posición."
-    en: {archivo: src/llm/model/attention.py, linea: 98, simbolo: "queries = rearrange(self.q_proj(inputs)", huella: "1866e4cbe3be2d"}
+    en: {archivo: src/llm/model/attention.py, linea: 119, simbolo: "queries = rearrange(self.q_proj(inputs)", huella: "1866e4cbe3be2d"}
   - id: DEC12
     decision: "Bloque pre-norm con atajos residuales: x + atención(RMSNorm(x)), y después + SwiGLU(RMSNorm(·))."
     porque: "El atajo deja pasar el vector original sin tocar y cada parte solo añade una corrección; así, apilando bloques, la información y los gradientes no se pierden. Normalizar antes (pre-norm) estabiliza el entrenamiento."
-    en: {archivo: src/llm/model/transformer.py, linea: 59, simbolo: "after_attention = inputs + self.attention(self.attention_norm(inputs))", huella: "10b45f5caf0bdb"}
+    en: {archivo: src/llm/model/transformer.py, linea: 70, simbolo: "after_attention = inputs + self.attention(self.attention_norm(inputs))", huella: "10b45f5caf0bdb"}
   - id: DEC13
     decision: Una sola tabla de RoPE compartida por todos los bloques.
     porque: Los ángulos son los mismos en todos; no hace falta repetirlos.
-    en: {archivo: src/llm/model/transformer.py, linea: 76, simbolo: "shared_rope = RotaryPositionalEmbedding", huella: "102156d98b569e"}
+    en: {archivo: src/llm/model/transformer.py, linea: 87, simbolo: "shared_rope = RotaryPositionalEmbedding", huella: "102156d98b569e"}
   - id: DEC14
     decision: El modelo comprueba al crearse que d_model se reparte entre las cabezas y, al usarse, que la frase cabe en el contexto.
     porque: Un error claro y temprano en vez de un fallo raro dentro de una multiplicación.
-    en: {archivo: src/llm/model/transformer.py, linea: 83, simbolo: "if sequence_length > self.context_length:", huella: "19e1d2b31e5e45"}
+    en: {archivo: src/llm/model/transformer.py, linea: 96, simbolo: "if sequence_length > self.context_length:", huella: "19e1d2b31e5e45"}
 estado_guardado:
   persistente: []
   se_pierde_al_reiniciar: []
 limites:
-  - {limite: "El modelo existe pero no sabe nada: pesos al azar, todas las palabras ≈ 0,01 % (aprender llega en TK-transformer-5 y 6).", en: {archivo: src/llm/model/transformer.py, linea: 63, simbolo: "class TransformerLM", huella: "13da2fc23cbd35"}}
+  - {limite: "Sin caché: cada llamada recalcula toda la secuencia. El parámetro cache ya existe, pero hasta TK-inferencia-2 solo dice «pendiente».", en: {archivo: src/llm/model/transformer.py, linea: 74, simbolo: "class TransformerLM", huella: "0208d5d16c80e8"}}
 codigo:
   - {archivo: src/llm/model/layers.py}
   - {archivo: src/llm/model/attention.py}

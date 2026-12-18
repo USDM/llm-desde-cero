@@ -19,7 +19,7 @@ Medido: con la misma semilla, el modelo sin entrenar escribe palabras al azar y 
 | # | Qué es | Ruta | Enlace |
 |---|---|---|---|
 | <a id="ref-1"></a>1 | Cargar el entrenamiento | `src/llm/generate.py:35` | [abrir](../../../src/llm/generate.py#L35) |
-| <a id="ref-2"></a>2 | La ventana | `src/llm/model/generation.py:44` | [abrir](../../../src/llm/model/generation.py#L44) |
-| <a id="ref-3"></a>3 | Temperatura y porcentajes | `src/llm/model/generation.py:21` | [abrir](../../../src/llm/model/generation.py#L21) |
-| <a id="ref-4"></a>4 | Lanzar el azar | `src/llm/model/generation.py:24` | [abrir](../../../src/llm/model/generation.py#L24) |
-| <a id="ref-5"></a>5 | Parar en el fin de cuento | `src/llm/model/generation.py:49` | [abrir](../../../src/llm/model/generation.py#L49) |
+| <a id="ref-2"></a>2 | La ventana | `src/llm/model/generation.py:62` | [abrir](../../../src/llm/model/generation.py#L62) |
+| <a id="ref-3"></a>3 | Temperatura y porcentajes | `src/llm/model/generation.py:34` | [abrir](../../../src/llm/model/generation.py#L34) |
+| <a id="ref-4"></a>4 | Lanzar el azar | `src/llm/model/generation.py:37` | [abrir](../../../src/llm/model/generation.py#L37) |
+| <a id="ref-5"></a>5 | Parar en el fin de cuento | `src/llm/model/generation.py:67` | [abrir](../../../src/llm/model/generation.py#L67) |

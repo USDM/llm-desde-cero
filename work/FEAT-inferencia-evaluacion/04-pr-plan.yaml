@@ -1,0 +1,11 @@
+# PR Plan — FEAT-inferencia-evaluacion
+id: FEAT-inferencia-evaluacion
+lifecycle: frozen_v1  # Uriel «firmo» 2026-12-18
+base: main
+tickets:
+  - {id: TK-inferencia-1, piece: P1-suite, title: "Las promesas de la fase 4 están escritas como tests", rama: feat/inferencia-1-suite, parada: ninguna, fichas: {crea: [], modifica: [], no_toca_piezas: true}}
+  - {id: TK-inferencia-2, piece: P2-cache, title: "El modelo escribe el mismo texto varias veces más rápido", rama: feat/inferencia-2-cache, parada: ninguna, fichas: {crea: [INF-kv-cache], modifica: [INF-modelo-transformer, CU-generar-texto], no_toca_piezas: false}}
+  - {id: TK-inferencia-3, piece: P3-filtros, title: "Elegir la palabra siguiente dejando fuera las improbables", rama: feat/inferencia-3-filtros, parada: ninguna, fichas: {crea: [], modifica: [CU-generar-texto], no_toca_piezas: false}}
+  - {id: TK-inferencia-4, piece: P4-evaluar, title: "Un número dice cuánto mejoró el modelo en cada checkpoint", rama: feat/inferencia-4-evaluar, parada: "completa — Uriel ejecuta llm.evaluate y prueba --top-k/--top-p/--timing", fichas: {crea: [CU-evaluar-modelo], modifica: [], no_toca_piezas: false}}
+revision_paso7: "No (rigor 1)."
+contrato_revision: ["Cada PR con página visual (formato validado), recorrido de referencia, fichas en verde y vigilante en verde."]

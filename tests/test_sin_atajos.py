@@ -10,6 +10,7 @@ import pytest
 
 SOURCE_ROOT = Path(__file__).parent.parent / "src" / "llm"
 CHECKED_FOLDERS = [SOURCE_ROOT / "model", SOURCE_ROOT / "training"]
+CHECKED_FILES = [SOURCE_ROOT / "evaluation.py"]  # fase 4
 
 FORBIDDEN_NAMES = {
     "nn.Linear", "nn.Embedding", "nn.RMSNorm", "nn.LayerNorm", "nn.MultiheadAttention",
@@ -49,7 +50,7 @@ def find_shortcuts(path: Path) -> list[str]:
     return sorted(problems, key=lambda problem: int(problem.split(":")[1].split()[0]))
 
 
-@pytest.mark.parametrize("path", [p for folder in CHECKED_FOLDERS for p in sorted(folder.glob("*.py"))], ids=lambda p: p.name)
+@pytest.mark.parametrize("path", [p for folder in CHECKED_FOLDERS for p in sorted(folder.glob("*.py"))] + CHECKED_FILES, ids=lambda p: p.name)
 def test_sin_piezas_hechas_de_pytorch(path):
     assert find_shortcuts(path) == []
 
