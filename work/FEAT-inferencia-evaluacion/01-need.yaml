@@ -2,12 +2,13 @@
 # needId árbitro: NEC-mxt7unqk-lcncfx (creado 2026-12-18)
 # Origen: fase 4 de la hoja de ruta (README), clases 10 y 12. Se adelanta a la fase 3 (GPU) por
 # decisión de Uriel: «¿podemos hacer la fase 4 en la CPU antes de alquilar una GPU?» → sí.
+# Uriel «sí, continúa» 2026-12-18 (Q-evaluacion = A y descripción dada por buena) → specs/FEAT-inferencia-evaluacion/01-need-v1.*
 # Granularidad: una FEAT por fase (Q-granularidad, decidido en FEAT-transformer).
 
 id: FEAT-inferencia-evaluacion
 needId: NEC-mxt7unqk-lcncfx
 title: Inferencia rápida y evaluación
-lifecycle: borrador
+lifecycle: frozen_v1
 usesAI: false
 
 problem: |
@@ -26,6 +27,7 @@ scope:
     - KV cache - guardar las claves y valores de las palabras ya leídas para no recalcularlas, dando exactamente el mismo texto que sin caché y midiendo cuánto acelera
     - Muestreo top-k y top-p (núcleo) además de la temperatura, desde la línea de comandos
     - Perplejidad sobre los cuentos de validación, y su evolución entre los checkpoints de un entrenamiento (paso 0, 200, 400, 702)
+    - Un examen pequeño hecho por nosotros - frases de cuentos de validación con la última palabra tapada; porcentaje de aciertos en primera opción y entre las 5 favoritas, por checkpoint
     - Página visual, recorrido y fichas como en las fases anteriores
   out:
     - Entrenar modelos nuevos o más grandes — fase 3 (GPU)
@@ -34,19 +36,23 @@ scope:
     - Optimizaciones de producción (batching de peticiones, cuantización, kernels) — fases 5 y 7
 
 expectedOutcome: |
-  Uriel genera un cuento de 300 palabras con y sin KV cache y ve que el texto es idéntico pero el
-  primero es varias veces más rápido; prueba top-k y top-p y ve qué palabras deja fuera cada uno;
-  y obtiene un número de perplejidad por checkpoint que baja a medida que el modelo entrenó más,
-  sabiendo explicar con sus palabras qué significa ese número.
+  Uriel genera texto hasta llenar el contexto del modelo (≈ 120 tokens nuevos) con y sin KV cache
+  y ve que el texto es idéntico pero el primero es varias veces más rápido; prueba top-k y top-p y ve qué palabras deja fuera cada uno;
+  obtiene una perplejidad y un porcentaje de aciertos del examen por checkpoint que mejoran a
+  medida que el modelo entrenó más, sabiendo explicar con sus palabras qué significa cada número.
 
 assumptions:
   - Se usa el modelo ya entrenado en runs/tiny (no hace falta entrenar) → si se borra, habría que volver a entrenar 15 min
   - Todo en CPU → las medidas de velocidad son de esta máquina; en GPU las proporciones cambian
   - Seguimos sin piezas hechas de PyTorch en el modelo (el vigilante sigue activo) → el KV cache se escribe a mano
+  - La caché solo acelera dentro de la ventana de 128 tokens; al pasarla, cada palabra se recalcula como hoy (para que el texto siga siendo idéntico) → con contextos más largos (fase 3) acelerará más
 
-decisions: []
-
-open_questions:
+decisions:
   - id: Q-evaluacion
     title: ¿Qué cuenta como «evaluar» además de la perplejidad?
-    blocks: true
+    answer: A — perplejidad + examen propio de completar la última palabra (top-1 y top-5) por checkpoint (Uriel, 2026-12-18, recomendada)
+  - id: C-300-palabras
+    title: Corrección del criterio de éxito antes del freeze
+    answer: "«300 palabras» → «hasta llenar el contexto (≈ 120 tokens nuevos)»: la caché no puede reutilizarse más allá de la ventana de 128 sin cambiar el texto (error de redacción de Claude, explicado a Uriel al congelar)"
+
+open_questions: []
