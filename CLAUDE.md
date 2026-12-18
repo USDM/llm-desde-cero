@@ -28,6 +28,9 @@
   por paso** con *qué es · por qué (el problema) · para qué · palabras nuevas · entrada → salida
   (con la forma dicha en palabras) · cómo (animación que arranca al llegar, con «repetir»)*;
   (3) todo junto. Mapa lateral fijo. Nunca suponer que Uriel conoce un término.
+  Con página visual, **ella es la explicación principal** y el recorrido queda como referencia
+  (salida de la fábrica + «qué mirar» + código explicado), sin repetir las seis preguntas por
+  estación (Uriel, 2026-12-18, opción A).
 - El código se comenta para quien aprende: qué hace cada bloque y por qué, con
   las formas de los tensores (`# (batch, seq, d_model)`).
 - Sin GPU local: tests y entrenamientos diminutos en CPU; entrenamientos reales
