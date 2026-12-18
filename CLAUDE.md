@@ -29,7 +29,9 @@
   (con la forma dicha en palabras) · cómo (animación que arranca al llegar, con «repetir»)*;
   (3) **cómo se conecta todo**: seguir **un mismo número** por toda la cadena de cálculos (de
   dónde sale cada valor y adónde va, con los números reales y flechas hacia delante / hacia
-  atrás) + una tabla «cálculo · usa · produce · lo usa después» (pedido por Uriel en el PR #22:
+  atrás); **cada eslabón** con su *fórmula · la fórmula con los números reales sustituidos ·
+  qué significa*, y las fórmulas comprobadas contra el código (p. ej. gradiente a mano = PyTorch)
+  + una tabla «cálculo · usa · produce · lo usa después» (pedido por Uriel en el PR #22:
   «no fui capaz de conectar todo»); (4) todo junto. Mapa lateral fijo. Nunca suponer que Uriel conoce un término.
   Con página visual, **ella es la explicación principal** y el recorrido queda como referencia
   (salida de la fábrica + «qué mirar» + código explicado), sin repetir las seis preguntas por

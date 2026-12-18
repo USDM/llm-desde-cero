@@ -40,3 +40,4 @@
 - Fábrica: un modelo pequeño memoriza «Once upon a time, there was a little cat.»: pérdida
   9,2269 → 0,0073 en 150 pasos; cada palabra correcta 0,01 % → ≈ 99 %. Gráfica de línea añadida a base_visual.js.
 - 2026-12-18: Uriel pidió una sección final que conecte todos los cálculos; añadida («Cómo se conecta todo»: un peso seguido por todo el ciclo + tabla de conexiones) y fijada como regla para todas las páginas.
+- 2026-12-18: Uriel pidió fórmulas en cada cajita de la cadena; añadidas (fórmula · con los números · qué significa), verificadas contra el código: suma de productos = puntuación, e^s/Σ = %, gradiente por regla de la cadena = PyTorch (−0,044760), AdamW paso a paso.

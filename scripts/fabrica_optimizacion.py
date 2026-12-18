@@ -63,7 +63,19 @@ def compute(text: str) -> dict:
     watched_row = token_ids[1]  # la fila de la palabra « upon» en la capa de salida
     watched_index = (watched_row, 0)
     with torch.no_grad():
-        first_number_before = final_vectors(model, inputs)[0, 0, 0].item()  # el número que multiplica a ese peso
+        vectors_before = final_vectors(model, inputs)[0]  # (posiciones, d_model)
+        first_number_before = vectors_before[0, 0].item()  # el número que multiplica a ese peso
+        all_probabilities_before = softmax(logits, dim=-1)[0]
+        formula_detail = {
+            "vector_pos0": [round(v, 6) for v in vectors_before[0].tolist()],
+            "fila_peso": [round(v, 6) for v in watched_parameter[watched_row].tolist()],
+            "suma_exp_pos0": round(torch.exp(logits[0, 0]).sum().item(), 4),
+            "exp_puntuacion": round(math.exp(logits[0, 0, watched_row].item()), 6),
+            "prob_upon_por_posicion": [round(all_probabilities_before[i, watched_row].item(), 8) for i in range(len(token_ids) - 1)],
+            "h0_por_posicion": [round(vectors_before[i, 0].item(), 6) for i in range(len(token_ids) - 1)],
+            "es_objetivo": [int(t == watched_row) for t in token_ids[1:]],
+            "perdidas_posicion": [round(-math.log(p), 6) for p in probabilities_before],
+        }
     chain_before = {"puntuacion": logits[0, 0, watched_row].item(), "prob": probabilities_before[0],
                     "menos_log": -math.log(probabilities_before[0]), "perdida": loss.item(), "numero_que_multiplica": first_number_before}
     gradient_value = watched_parameter.grad[watched_index].item()
@@ -97,6 +109,17 @@ def compute(text: str) -> dict:
     with torch.no_grad():
         logits_after_one_step = model(inputs)
     probabilities_after_one_step = correct_probabilities(model, inputs, targets)
+    with torch.no_grad():
+        vectors_after = final_vectors(model, inputs)[0]
+    formula_detail.update({
+        "vector_pos0_despues": [round(v, 6) for v in vectors_after[0].tolist()],
+        "fila_peso_despues": [round(v, 6) for v in watched_parameter[watched_row].tolist()],
+        "suma_exp_pos0_despues": round(torch.exp(logits_after_one_step[0, 0]).sum().item(), 4),
+        "exp_puntuacion_despues": round(math.exp(logits_after_one_step[0, 0, watched_row].item()), 6),
+        "perdidas_posicion_despues": [round(-math.log(p), 6) for p in probabilities_after_one_step],
+        "betas": list(optimizer.betas), "eps": optimizer.eps, "weight_decay": optimizer.weight_decay,
+        "lr_max": MAX_LR, "warmup": WARMUP,
+    })
     chain_after = {"puntuacion": logits_after_one_step[0, 0, watched_row].item(), "prob": probabilities_after_one_step[0],
                    "menos_log": -math.log(probabilities_after_one_step[0]), "perdida": loss_after_one_step}
 
@@ -125,7 +148,7 @@ def compute(text: str) -> dict:
         "adam": {k: round(v, 8) for k, v in adam_step.items()}, "perdida_tras_un_paso": round(loss_after_one_step, 4),
         "cadena": {"antes": {k: round(v, 8) for k, v in chain_before.items()}, "despues": {k: round(v, 8) for k, v in chain_after.items()},
                    "factor_recorte": round(min(1.0, 1.0 / (norm_before + 1e-6)), 6),
-                   "prob_todas_tras_un_paso": [round(p, 8) for p in probabilities_after_one_step]},
+                   "prob_todas_tras_un_paso": [round(p, 8) for p in probabilities_after_one_step], "detalle": formula_detail},
         "curva": curve, "perdida_final": round(final_loss, 4), "pasos": TRAINING_STEPS,
         "lr_real": [{"paso": s, "lr": round(cosine_learning_rate(s, **REAL_SCHEDULE), 7)} for s in range(0, 801, 10)],
         "lr_real_config": REAL_SCHEDULE,
