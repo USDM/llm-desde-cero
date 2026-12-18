@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Todos los cuentos de TinyStories, listos para entrenar</title>
+<style>
+__BASE_CSS__
+.code { font: 12.5px ui-monospace, Menlo, monospace; background: var(--surface-0); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; white-space: pre-wrap; overflow-x: auto; margin: 4px 0; }
+.hbar { display: grid; grid-template-columns: 210px 1fr 170px; gap: 10px; align-items: center; margin: 4px 0; font-size: 13.5px; }
+.hbar .track { background: var(--surface-0); border-radius: 4px; height: 18px; border: 1px solid var(--border); }
+.hbar .fill { height: 16px; border-radius: 0 4px 4px 0; background: var(--seq-strong); width: 0; transition: width .7s ease; }
+.hbar .val { font: 12px ui-monospace, Menlo, monospace; }
+.file { display: flex; height: 34px; border: 1.5px solid var(--border); border-radius: 6px; overflow: hidden; margin: 8px 0; }
+.file .ch { flex: 1; border-right: 1px solid var(--surface-1); background: var(--masked); transition: background .3s; display: flex; align-items: center; justify-content: center; font: 10px ui-monospace, Menlo, monospace; color: #fff; }
+.file .ch.w0 { background: #257de0; } .file .ch.w1 { background: #f47230; } .file .ch.w2 { background: #00a888; } .file .ch.w3 { background: #8a63d2; }
+.workers { display: flex; gap: 10px; flex-wrap: wrap; margin: 6px 0; }
+.workers .wk { border: 2px solid var(--border); border-radius: 8px; padding: 4px 10px; font-size: 13px; }
+.tok { display: inline-block; border: 1px solid var(--border); border-radius: 5px; padding: 1px 5px; margin: 2px; font: 12px ui-monospace, Menlo, monospace; background: var(--surface-1); white-space: pre; }
+.tok small { display: block; font-size: 10px; color: var(--text-secondary); text-align: center; }
+.cut { color: #f47230; font-weight: 700; }
+.chain { display: flex; flex-direction: column; max-width: 920px; }
+.node { display: grid; grid-template-columns: 44px 1fr 230px; gap: 12px; align-items: center; border: 1.5px solid var(--border); border-radius: 10px; padding: 10px 14px; background: var(--surface-0); opacity: .55; transition: all .45s; }
+.node.on, .node.done { opacity: 1; } .node.on { background: var(--surface-1); box-shadow: 0 0 0 2px var(--edge) inset; }
+.node .num { width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; background: var(--edge); }
+.node .value { font: 600 14px ui-monospace, Menlo, monospace; text-align: right; }
+.node .body { grid-column: 1 / -1; display: grid; grid-template-columns: 150px 1fr; gap: 6px 14px; margin-top: 8px; font-size: 14px; }
+.node .body .lab { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); padding-top: 3px; }
+.node .body .formula { font: 16px "Cambria Math", "STIX Two Math", Georgia, serif; background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; overflow-x: auto; }
+.node .body .nums { font: 12.5px ui-monospace, Menlo, monospace; line-height: 1.7; overflow-x: auto; }
+.link { margin-left: 28px; height: 26px; border-left: 3px solid var(--edge); font-size: 12px; color: var(--text-secondary); padding-left: 12px; display: flex; align-items: center; opacity: .4; transition: opacity .45s; }
+.link.on { opacity: 1; }
+.fwd { --edge: #257de0; } .bwd { --edge: #f47230; } .upd { --edge: #00a888; }
+i.v { font-style: italic; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div class="layout">
+<nav class="map" id="map"></nav>
+<main id="main"></main>
+</div>
+</div>
+<script>
+const D = __DATOS__;
+__BASE_JS__
+
+const nf = (n, d = 0) => n.toLocaleString("es-ES", { minimumFractionDigits: d, maximumFractionDigits: d });
+const gb = b => nf(b / 1e9, 2) + " GB", mb = b => nf(b / 1e6, 1) + " MB";
+const T = D.trozos, M = D.medido, E = D.equivalencia;
+const COLORS = ["#257de0", "#f47230", "#00a888", "#8a63d2"];
+
+/* =========================== PORTADA =========================== */
+main.append(el("h1", {}, "Todos los cuentos de TinyStories, listos para entrenar"),
+  el("p", { class: "lead", html: `PR 3 de la fase 3. Hasta ahora entrenábamos con el fichero pequeño (${mb(D.bytes_valid)}). Aquí preparamos el <b>completo</b>: ${gb(D.bytes)}, ${nf(D.cuentos)} cuentos. Lo hice en esta máquina y estos son los números <b>reales</b> (<span class="mono">scripts/fabrica_datos.py</span>).` }));
+main.append(el("div", { class: "oneliner" }, el("div", { class: "qt" }, "En una frase"), el("div", { html: `El fichero de ${gb(D.bytes)} se corta en <b>${T.length} trozos</b> que acaban justo después de un fin de cuento; <b>${M.procesos} procesos</b> leen cada uno su trozo <b>del disco</b> (cargarlo entero ocuparía ≥ ${nf(D.str_gb_unicode, 2)} GB de memoria), lo tokenizan y lo devuelven en orden; el resultado, idéntico al de hacerlo de una vez, son <b>${nf(D.tokens / 1e6, 1)} M tokens</b> (${nf(D.tokens / D.tokens_antes, 0)} veces más que antes) en ${M.segundos} s, y la validación es <b>la de siempre</b>, copiada byte a byte.` })));
+
+part("0. Qué queremos conseguir", "Objetivo");
+block({
+  kicker: "El objetivo", title: `De ${nf(D.tokens_antes / 1e6, 1)} M a ${nf(D.tokens / 1e6, 1)} M tokens para entrenar`, map: "El objetivo",
+  que: `<p>Convertir todos los cuentos en números una sola vez y guardarlos en <span class="mono">data/tinystories-full/</span>: <span class="mono">train.npy</span> (${gb(D.npy_bytes)}) y <span class="mono">val.npy</span> (la de siempre).</p>`,
+  porque: `<p>El modelo L necesita ${nf(366)} M tokens (20 por parámetro): con el fichero pequeño, tendría que releer cada cuento ${nf(366e6 / D.tokens_antes, 0)} veces y acabaría memorizándolos.</p>`,
+  paraque: `<p>Con el fichero completo, ni el modelo L llega a leerlo entero una vez (${nf(D.vueltas.L * 100, 0)} %): siempre ve cuentos nuevos.</p>`,
+  como: async (stage, alive) => {
+    const max = D.tokens;
+    const rows = [["fichero pequeño (antes)", D.tokens_antes], ["fichero completo", D.tokens]].map(([n, v]) => { const f = el("div", { class: "fill" }); stage.append(el("div", { class: "hbar" }, el("b", {}, n), el("div", { class: "track" }, f), el("span", { class: "val" }, `${nf(v)} tokens`))); return [f, v]; });
+    await sleep(200); if (!alive()) return; rows.forEach(([f, v]) => f.style.width = Math.max(0.5, v / max * 100) + "%");
+  },
+});
+
+/* =========================== DICCIONARIO =========================== */
+part("1. Las ideas que hacen falta (con dibujo)", "Diccionario");
+const dict = el("div", { class: "dict", id: "dict" }); main.append(dict);
+map.append(el("a", { href: "#dict" }, "Las 6 ideas"));
+function card(title, html, drawing) { const c = el("div", { class: "card" }, el("h4", {}, title), el("div", { html })); if (drawing) c.append(el("div", { class: "code" }, drawing)); dict.append(c); }
+card("ASCII y no ASCII", `<p>Las letras inglesas, números y signos básicos ocupan 1 byte cada uno (ASCII). Las comillas curvas, acentos o emojis ocupan 2–4. En el fichero hay ${nf(D.no_ascii)} bytes así.</p>`, `"a" → 1 byte    "“" → 3 bytes`);
+card("Texto en memoria (str de Python)", `<p>Python guarda un texto con 1 byte por letra si todo es ASCII; pero si aparece <b>un solo</b> carácter raro, usa 2 o 4 bytes para <b>todas</b> las letras.</p>`, `2,2 GB de bytes → ≥ 4,46 GB de texto`);
+card("Proceso", `<p>Un programa independiente con su propia memoria. Con ${M.procesos} procesos, ${M.procesos} núcleos trabajan a la vez.</p>`, `[proceso 0] [proceso 1] [proceso 2] [proceso 3]`);
+card("Trozo de cuentos enteros", `<p>Un rango de bytes del fichero que empieza y acaba en un límite de cuento. Como ningún cuento (ni palabra) queda partido, tokenizar los trozos por separado da lo mismo que tokenizar todo.</p>`, `…goodbye.⏎<|endoftext|> ✂ ⏎Once upon a time…`);
+card("uint16 y .npy", `<p>Cada token se guarda como un entero de 2 bytes (caben hasta 65.535; usamos 10.000). <span class="mono">.npy</span> es el formato de NumPy: se puede abrir sin cargarlo entero (memmap).</p>`, `${nf(D.tokens)} × 2 bytes = ${gb(D.npy_bytes)}`);
+card("Vuelta (época)", `<p>Leer todo el fichero de entrenamiento una vez. Releer muchas vueltas los mismos cuentos acaba en memorizar.</p>`, `L: ${nf(D.vueltas.L, 2)} vueltas`);
+main.append(el("div", { class: "flow-arrow" }, "↓"));
+
+/* =========================== BLOQUES =========================== */
+part("2. Paso a paso", "Los pasos");
+block({
+  kicker: "Paso 1", title: "Por qué no se puede cargar el fichero entero", map: "1 · La memoria",
+  que: `<p>La primera versión leía todo el fichero como texto. En esta máquina (15 GB de memoria) <b>se quedó sin memoria</b> a los 70 s con 9,9 GB usados.</p>`,
+  porque: `<p>${nf(D.no_ascii)} bytes no ASCII bastan para que Python guarde cada letra con 2 bytes: ${gb(D.bytes)} → ≥ ${nf(D.str_gb_unicode, 2)} GB, más las copias al repartirlo en trozos.</p>`,
+  paraque: `<p>Ahora el proceso principal solo calcula <b>dónde</b> cortar; cada trabajador lee del disco su trozo (${mb(T[0][1] - T[0][0])}). Pico medido: <b>${nf(M.memoria_gb, 1)} GB</b> (sobre todo, juntar los ${gb(D.npy_bytes)} de tokens al final).</p>`,
+  nuevas: `<p><b>ASCII</b>, <b>texto en memoria</b>.</p>`,
+  como: async (stage, alive) => {
+    const max = 15;
+    const rows = [["memoria de esta máquina", 15], ["primera versión (murió)", 9.9], ["texto entero, solo él", D.str_gb_unicode], ["versión final (pico)", M.memoria_gb]].map(([n, v]) => { const f = el("div", { class: "fill", style: { background: n.includes("murió") ? "#f47230" : "" } }); stage.append(el("div", { class: "hbar" }, el("b", {}, n), el("div", { class: "track" }, f), el("span", { class: "val" }, `${nf(v, 1)} GB`))); return [f, v]; });
+    await sleep(200); if (!alive()) return; rows.forEach(([f, v]) => f.style.width = v / max * 100 + "%");
+  },
+});
+block({
+  kicker: "Paso 2", title: `Cortar en ${T.length} trozos, siempre después de un fin de cuento`, map: "2 · Cortar",
+  que: `<p>Se apunta a ${mb(D.bytes / T.length)} y desde ahí se busca el siguiente <span class="mono">&lt;|endoftext|&gt;</span>, leyendo de 1 MB en 1 MB. Solo se guardan los números (inicio, fin), no el texto.</p>`,
+  porque: `<p>Si un corte partiera una palabra («gra|cias»), cada mitad se tokenizaría distinto y el resultado cambiaría.</p>`,
+  paraque: `<p>Trozos de cuentos enteros: tokenizarlos por separado = tokenizar todo de una vez. Así queda el corte real entre el trozo 0 y el 1 (✂):</p>`,
+  nuevas: `<p><b>Trozo de cuentos enteros</b>.</p>`,
+  como: async (stage, alive) => {
+    const text = D.corte, at = text.indexOf("<|endoftext|>") + "<|endoftext|>".length;
+    stage.append(el("div", { class: "code", html: (text.slice(0, at) + "<span class='cut'> ✂ </span>" + text.slice(at)).replace(/</g, "&lt;").replace(/&lt;span class='cut'>/g, "<span class='cut'>").replace(/&lt;\/span>/g, "</span>").replace(/\n/g, "⏎\n") }));
+    const file = el("div", { class: "file" }); stage.append(file);
+    const cells = T.map(() => { const c = el("div", { class: "ch" }); file.append(c); return c; });
+    for (let i = 0; i < cells.length; i++) { if (!alive()) return; cells[i].style.background = "#c9c9c4"; await sleep(40); }
+    stage.append(el("p", { class: "tag" }, `${T.length} trozos de ≈ ${mb(T[0][1] - T[0][0])}: del byte 0 al ${nf(D.bytes)}.`));
+  },
+});
+block({
+  kicker: "Paso 3", title: `${M.procesos} procesos a la vez, cada uno con su trozo`, map: "3 · En paralelo",
+  que: `<p>Cada proceso carga el tokenizador una vez, lee su trozo del disco, lo tokeniza y lo convierte ya en uint16. Cuando acaba, coge el siguiente trozo libre. <span class="mono">pool.map</span> devuelve los resultados <b>en el orden de los trozos</b>, aunque terminen desordenados.</p>`,
+  porque: `<p>Tokenizar es Python puro: un proceso usa un solo núcleo. Con ${M.procesos} núcleos, ${M.procesos} procesos.</p>`,
+  paraque: `<p>Todo el fichero en <b>${M.segundos} s</b> (el límite que pusimos era 15 min).</p>`,
+  nuevas: `<p><b>Proceso</b>, <b>uint16 y .npy</b>.</p>`,
+  como: async (stage, alive) => {
+    const workers = el("div", { class: "workers" }); stage.append(workers);
+    COLORS.forEach((c, i) => workers.append(el("span", { class: "wk", style: { borderColor: c, color: c } }, `proceso ${i}`)));
+    const file = el("div", { class: "file" }); stage.append(file);
+    const cells = T.map((_, i) => { const c = el("div", { class: "ch" }, String(i)); file.append(c); return c; });
+    for (let i = 0; i < cells.length; i += 4) { if (!alive()) return; for (let w = 0; w < 4 && i + w < cells.length; w++) cells[i + w].classList.add("w" + w); await sleep(260); }
+    stage.append(el("p", { class: "tag" }, "Cada color, un proceso. Simplificado: en la realidad, cada uno coge el siguiente trozo libre en cuanto acaba."));
+  },
+});
+block({
+  kicker: "Comprobación", title: "Por trozos y en paralelo = de una vez", map: "4 · Mismo resultado",
+  que: `<p>Con el fichero de validación (${nf(E.tokens)} tokens): tokenizado por trozos del disco con 4 procesos, y tokenizado entero en memoria. ¿Iguales token a token? <b>${E.identico ? "Sí ✓" : "No ✗"}</b>. Además, con el fichero pequeño, el comando nuevo da <b>exactamente</b> los mismos <span class="mono">train.npy</span> y <span class="mono">val.npy</span> que en la fase 2.</p>`,
+  porque: `<p>Repartir el trabajo no puede cambiar el resultado: si cambiara, los modelos de la fase 3 no serían comparables.</p>`,
+  paraque: `<p>Lo vigilan dos tests: 1 proceso = 4 procesos, y por trozos del disco = codificar todo.</p>`,
+  extra: () => el("div", { class: "q6 wide how" }, el("div", { class: "qt" }, "Los primeros tokens del fichero completo"),
+    el("div", {}, ...D.primeros.slice(0, 24).map(([t, i]) => el("span", { class: "tok" }, t.replace(/\n/g, "⏎"), el("small", {}, String(i)))))),
+});
+block({
+  kicker: "Paso 4", title: "La validación de siempre, copiada byte a byte", map: "5 · La validación",
+  que: `<p>Con <span class="mono">--validation-from data/tinystories-valid/val.npy</span>, <b>todo</b> el fichero va a entrenamiento y <span class="mono">val.npy</span> se copia tal cual: ${nf(D.tokens_val)} tokens. ¿Idéntica byte a byte? <b>${D.val_identica ? "Sí ✓" : "No ✗"}</b>.</p>`,
+  porque: `<p>Los modelos de la GPU se compararán con el de la CPU. Si cada uno se midiera con una validación distinta, no se podría.</p>`,
+  paraque: `<p>Ninguno de los dos la usó para aprender: el de la CPU entrenó con el 95 % del fichero pequeño, y esta es el 5 % restante; los de la GPU, con el fichero grande.</p>`,
+});
+block({
+  kicker: "Resultado", title: "Cuántas vueltas al fichero dará cada modelo", map: "6 · Vueltas", arrowAfter: false,
+  que: `<p>Tokens que verá cada tamaño de la ley de escala (20 por parámetro) ÷ ${nf(D.tokens / 1e6, 1)} M.</p>`,
+  porque: `<p>Menos de una vuelta = el modelo nunca relee un cuento: lo que aprende tiene que ser general.</p>`,
+  paraque: `<p>Incluso el modelo L se queda en ${nf(D.vueltas.L * 100, 0)} % del fichero.</p>`,
+  como: async (stage, alive) => {
+    const rows = Object.entries(D.vueltas).map(([n, v]) => { const f = el("div", { class: "fill" }); stage.append(el("div", { class: "hbar" }, el("b", {}, n), el("div", { class: "track" }, f), el("span", { class: "val" }, `${nf(v * 100, 1)} % de una vuelta`))); return [f, v]; });
+    await sleep(200); if (!alive()) return; rows.forEach(([f, v]) => f.style.width = v * 100 + "%");
+  },
+});
+
+/* =========================== CÓMO SE CONECTA TODO =========================== */
+part("3. Cómo se conecta todo", "Conectarlo todo");
+block({
+  kicker: "Conectarlo todo", title: "Del fichero de texto al lote que entra en la GPU", map: "Del disco al lote", arrowAfter: false,
+  que: `<p>Cada cajita: la <b>fórmula</b>, <b>con los números reales</b> y <b>qué significa</b>.</p>`,
+  como: async (stage, alive) => {
+    const steps = [
+      ["fwd", "Descargar", gb(D.bytes), `curl -C - (sigue donde iba si se corta)`, `${nf(D.bytes)} bytes, ${nf(D.cuentos)} cuentos (22 s aquí)`, `scripts/descargar_tinystories.sh --train`],
+      ["fwd", "Dónde cortar", `${T.length} trozos`, `objetivo = tamaño ⁄ (procesos × 8) ; corte = siguiente &lt;|endoftext|&gt;`, `${nf(D.bytes)} ⁄ 32 = ${nf(D.bytes / 32)} → trozo 0: bytes 0 → ${nf(T[0][1])}`, `Solo números (inicio, fin): el texto no se carga.`],
+      ["fwd", "Leer y tokenizar (cada proceso)", `≈ ${mb(T[0][1] - T[0][0])}`, `texto = bytes[inicio:fin].decode("utf-8") ; ids = encode(texto)`, `pretokens → fusiones (fase 1) → ids, en uint16 ya en el proceso`, `Lo mismo que el tokenizador de siempre.`],
+      ["bwd", "Juntar en orden", nf(D.tokens), `train = concatenar(ids<sub>0</sub>, ids<sub>1</sub>, …, ids<sub>${T.length - 1}</sub>)`, `${nf(D.tokens)} tokens · ${nf(D.bytes_por_token, 2)} bytes de texto por token`, `pool.map conserva el orden de los trozos.`],
+      ["bwd", "Guardar", gb(D.npy_bytes), `bytes = tokens × 2 (uint16)`, `${nf(D.tokens)} × 2 = ${nf(D.npy_bytes - 128)} + 128 de cabecera = ${nf(D.npy_bytes)}`, `data/tinystories-full/train.npy`],
+      ["upd", "Validación", nf(D.tokens_val), `val.npy = copia(val.npy de siempre)`, `${nf(D.tokens_val)} tokens, idéntica byte a byte: ${D.val_identica}`, `La misma vara de medir para todos.`],
+      ["upd", "Al entrenar: un lote", "32 × 256", `memmap → inicios al azar → trozos de contexto + 1`, `de ${nf(D.tokens)} posiciones posibles; el modelo L verá ${nf(366036480)} tokens = ${nf(D.vueltas.L * 100, 0)} % del fichero`, `get_batch de siempre (fase 2), y .to(device) (PR 2).`],
+    ];
+    const chain = el("div", { class: "chain" }); stage.append(chain); const nodes = [], links = [];
+    steps.forEach(([kind, title, value, formula, numbers, meaning], i) => {
+      if (i) { const l = el("div", { class: `link ${kind}` }, "↓"); chain.append(l); links.push(l); }
+      const node = el("div", { class: `node ${kind}` }, el("div", { class: "num" }, String(i + 1)), el("div", {}, el("b", {}, title)), el("div", { class: "value" }, value),
+        el("div", { class: "body" }, el("div", { class: "lab" }, "Fórmula"), el("div", { class: "formula", html: formula }), el("div", { class: "lab" }, "Con los números"), el("div", { class: "nums", html: numbers }), el("div", { class: "lab" }, "Qué significa"), el("div", { html: meaning })));
+      chain.append(node); nodes.push(node);
+    });
+    for (let i = 0; i < nodes.length; i++) { if (!alive()) return; if (i) { links[i - 1].classList.add("on"); nodes[i - 1].classList.replace("on", "done"); } nodes[i].classList.add("on"); await sleep(1400); }
+    nodes[nodes.length - 1].classList.replace("on", "done");
+  },
+});
+startObserving();
+</script>
+</body>
+</html>

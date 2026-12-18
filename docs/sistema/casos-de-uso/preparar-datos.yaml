@@ -1,7 +1,7 @@
 schema_version: 1
 tipo: caso_de_uso
 id: CU-preparar-datos
-version: 1
+version: 2
 estado: vigente
 titulo: Preparar los datos de entrenamiento
 sellada_en: {commit: "95670785", fecha: 2026-12-18}
@@ -10,8 +10,8 @@ que_hace: >
   validación por cuentos completos y guarda los dos trozos en disco como enteros de 2 bytes.
 decide:
   agente: el código codifica y parte; el resultado es determinista
-  persona: elige el fichero, el tokenizador y la fracción de validación
-entrada: python -m llm.data prepare --tokenizer DIR --input FICHERO --out DIR
+  persona: elige el fichero, el tokenizador, la fracción de validación (o la validación de siempre) y cuántos procesos
+entrada: python -m llm.data prepare --tokenizer DIR --input FICHERO --out DIR [--workers N] [--validation-from val.npy]
 reglas:
   - id: R1
     regla: La validación son los últimos cuentos (por defecto el 5 %); ningún cuento queda partido entre los dos trozos.
@@ -22,6 +22,12 @@ reglas:
   - id: R3
     regla: Los ficheros se leen sin cargarlos enteros en memoria (memmap).
     porque: Con los 2 GB de la fase 3 no cabrían; así el entrenamiento solo lee los trozos que usa.
+  - id: R4
+    regla: "Con --validation-from, TODO el fichero va a entrenamiento y val.npy se copia byte a byte de ese fichero."
+    porque: "Todos los modelos (el de la CPU y los de la GPU) se miden con la misma validación, que ninguno usó para aprender."
+  - id: R5
+    regla: "Con --workers N, el trabajo se reparte en trozos de cuentos enteros; el resultado es idéntico al de un solo proceso. Con un fichero grande, cada proceso lee su trozo del disco."
+    porque: "Así 2,2 GB se preparan en minutos sin cargar el fichero entero en memoria."
 antes: [Hay un tokenizador entrenado y un fichero de texto UTF-8]
 despues: [train.npy y val.npy en la carpeta de salida]
 contrato:
@@ -30,18 +36,23 @@ contrato:
     input: {tipo: fichero de texto, obligatorio: true}
     out: {tipo: carpeta, obligatorio: true}
   devuelve: "(tokens de entrenamiento, tokens de validación)"
-  rechazos: ["tokenizador o fichero inexistente → error con la ruta"]
+  rechazos: ["tokenizador, fichero o --validation-from inexistente → error con la ruta"]
 recorrido:
   pasos:
-    - {paso: 1, archivo: src/llm/data.py, linea: 14, simbolo: "def run_prepare", huella: "1b905d189ba929", que_hace: El comando llama a prepare_token_files y muestra cuántos tokens hay en cada trozo.}
-    - {paso: 2, archivo: src/llm/training/data.py, linea: 21, simbolo: "def split_into_stories", huella: "1b08020ad115fa", que_hace: Corta el texto después de cada marca de fin de cuento., regla: [R1]}
-    - {paso: 3, archivo: src/llm/training/data.py, linea: 51, simbolo: "validation_text = ", huella: "104f09e1df9952", que_hace: Los últimos cuentos van a validación., regla: [R1]}
-    - {paso: 4, archivo: src/llm/training/data.py, linea: 57, simbolo: "token_ids = np.array(tokenizer.encode(text), dtype=np.uint16)", huella: "00975314b9c75f", que_hace: Codifica y guarda en 2 bytes por token., regla: [R2]}
-    - {paso: 5, archivo: src/llm/training/data.py, linea: 68, simbolo: 'return np.load(path, mmap_mode="r")', huella: "1579b290a00db3", que_hace: Al entrenar se abre sin cargarlo entero., regla: [R3]}
+    - {paso: 1, archivo: src/llm/data.py, linea: 20, simbolo: "def run_prepare", que_hace: El comando llama a prepare_token_files y muestra cuántos tokens hay en cada trozo.}
+    - {paso: 2, archivo: src/llm/training/data.py, linea: 23, simbolo: "def split_into_stories", huella: "1b08020ad115fa", que_hace: Corta el texto después de cada marca de fin de cuento., regla: [R1]}
+    - {paso: 3, archivo: src/llm/training/data.py, linea: 70, simbolo: 'validation_ids = encode_in_parallel(tokenizer_dir, "".join(stories[-validation_stories:])', que_hace: Los últimos cuentos van a validación., regla: [R1]}
+    - {paso: 4, archivo: src/llm/training/data.py, linea: 101, simbolo: "return np.array(_worker_tokenizer.encode(chunk), dtype=np.uint16)", que_hace: "Cada proceso codifica su trozo y lo guarda ya en 2 bytes por token.", regla: [R2]}
+    - {paso: 5, archivo: src/llm/training/data.py, linea: 171, simbolo: 'return np.load(path, mmap_mode="r")', huella: "1579b290a00db3", que_hace: Al entrenar se abre sin cargarlo entero., regla: [R3]}
+    - {paso: 6, archivo: src/llm/training/data.py, linea: 63, simbolo: "shutil.copyfile(validation_from, output_dir / VALIDATION_FILENAME)", que_hace: "Con --validation-from, la validación de siempre se copia tal cual.", regla: [R4]}
+    - {paso: 7, archivo: src/llm/training/data.py, linea: 121, simbolo: "end = position - (len(buffer) - len(block)) + found + len(marker)", que_hace: "Cada trozo acaba justo después de un fin de cuento.", regla: [R5]}
+    - {paso: 8, archivo: src/llm/training/data.py, linea: 149, simbolo: "parts = pool.map(_encode_file_range, jobs, chunksize=1)", que_hace: "Los procesos trabajan a la vez; map devuelve los trozos en orden.", regla: [R5]}
 codigo:
-  - {archivo: src/llm/training/data.py, simbolo: "def prepare_token_files", huella: "14ca390887efb4", linea: 33}
+  - {archivo: src/llm/training/data.py, simbolo: "def prepare_token_files", linea: 35}
 vigilado_por:
   - comando: uv run pytest tests/test_t6_entrenamiento.py
+  - comando: uv run pytest tests/test_f3_gpu.py -k "preparar or validation"
 medido:
   tinystories_valid: "5.189.519 tokens de entrenamiento y 272.228 de validación en 4,5 s (7,9 s con el arranque), 402 MB de pico (2026-12-18)"
+  tinystories_completo: "2.227.753.162 bytes → 541.622.501 tokens de entrenamiento (+ los 272.228 de validación de siempre) en 141 s con 4 procesos, 2,3 GB de pico en el proceso principal (2026-12-18)"
 divergencias: []

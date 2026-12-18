@@ -15,3 +15,10 @@
 - Medido en CPU: bf16 a ≤ 0,0006 de fp32 en 10 pasos; esta CPU (EPYC Zen 4, avx512_bf16) hace bf16 ~7× más rápido hacia delante.
 - Fichas: INF-dispositivo nueva; CU-entrenar-modelo v2, INF-optimizacion v2, INF-checkpoint v2, CU-generar-texto v4, CU-evaluar-modelo v2.
 - Aviso: modelos de prueba sin parámetros → model_device devuelve CPU (si no, StopIteration).
+
+## 2026-12-18 — TK-3
+- #46 mergeado por Claude (autorizado), #40 cerrado.
+- prepare con --workers (trozos de cuentos enteros, spawn) y --validation-from (todo a entrenamiento; val copiada byte a byte).
+- Primera versión: OOM a los 70 s (9,9 GB) por cargar 2,2 GB como str (1,36 M bytes no ASCII → 2 bytes por letra). Arreglado: cada proceso lee su trozo del disco (story_end_offsets + _encode_file_range). Test reforzado: por trozos del disco = codificar todo, token a token.
+- Parada parcial hecha por Claude en esta máquina (autorizado): 2.227.753.162 bytes → 541.622.501 tokens en 141 s con 4 procesos, 2,3 GB de pico (NFR-prepare ✔). Con el fichero pequeño, idéntico a la fase 2.
+- 103 passed, 2 xfailed. CU-preparar-datos v2.

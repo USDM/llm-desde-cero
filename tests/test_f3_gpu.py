@@ -184,7 +184,6 @@ def repeated_corpus(tmp_path, times: int = 6):
     return path
 
 
-@pendiente_f3(3)
 def test_preparar_en_paralelo_da_exactamente_los_mismos_tokens(tmp_path):
     """AC-prepare: 1 trabajador = 4 trabajadores."""
     tokenizer_dir, corpus = small_tokenizer_dir(tmp_path), repeated_corpus(tmp_path)
@@ -194,7 +193,6 @@ def test_preparar_en_paralelo_da_exactamente_los_mismos_tokens(tmp_path):
         assert np.array_equal(load_tokens(tmp_path / "uno" / filename), load_tokens(tmp_path / "cuatro" / filename))
 
 
-@pendiente_f3(3)
 def test_validation_from_copia_la_validacion_y_entrena_con_todo(tmp_path):
     """BEH-datos-completos / R-validacion-comun: todo el fichero para entrenar; la validación de siempre, byte a byte."""
     tokenizer_dir, corpus = small_tokenizer_dir(tmp_path), repeated_corpus(tmp_path)
@@ -203,10 +201,11 @@ def test_validation_from_copia_la_validacion_y_entrena_con_todo(tmp_path):
     train_count, validation_count = prepare_token_files(tokenizer_dir, corpus, tmp_path / "datos", validation_from=source, workers=2)
     assert (tmp_path / "datos" / "val.npy").read_bytes() == source.read_bytes()
     assert validation_count == 50
-    assert train_count == len(Tokenizer.from_dir(tokenizer_dir).encode(corpus.read_text(encoding="utf-8")))
+    expected = Tokenizer.from_dir(tokenizer_dir).encode(corpus.read_text(encoding="utf-8"))
+    assert train_count == len(expected)
+    assert load_tokens(tmp_path / "datos" / "train.npy").tolist() == expected  # leer por trozos del disco = codificar todo
 
 
-@pendiente_f3(3)
 def test_validation_from_inexistente_da_un_error_claro(tmp_path):
     """ERR-validacion."""
     with pytest.raises(FileNotFoundError, match="no_existe"):
@@ -214,7 +213,6 @@ def test_validation_from_inexistente_da_un_error_claro(tmp_path):
                             validation_from=tmp_path / "no_existe.npy")
 
 
-@pendiente_comando_f3(3)
 def test_comando_prepare_con_workers_y_validation_from(tmp_path):
     """BEH-datos-completos desde la línea de comandos."""
     source = tmp_path / "val.npy"
