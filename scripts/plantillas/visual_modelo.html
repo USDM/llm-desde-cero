@@ -21,6 +21,19 @@ __BASE_CSS__
 .pred { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; margin: 8px 0; background: var(--surface-0); }
 .pred .bars .hbar { grid-template-columns: 170px 1fr 90px; }
 .ref { position: relative; }
+.chain { display: flex; flex-direction: column; max-width: 900px; }
+.node { display: grid; grid-template-columns: 44px 1fr 220px; gap: 12px; align-items: center; border: 1.5px solid var(--border); border-radius: 10px; padding: 10px 14px; background: var(--surface-0); opacity: .55; transition: all .45s; }
+.node.on, .node.done { opacity: 1; } .node.on { background: var(--surface-1); box-shadow: 0 0 0 2px var(--edge) inset; }
+.node .num { width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; background: var(--edge); }
+.node .value { font: 600 14px ui-monospace, Menlo, monospace; text-align: right; }
+.node .body { grid-column: 1 / -1; display: grid; grid-template-columns: 150px 1fr; gap: 6px 14px; margin-top: 8px; font-size: 14px; }
+.node .body .lab { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); padding-top: 3px; }
+.node .body .formula { font: 16px "Cambria Math", "STIX Two Math", Georgia, serif; background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; overflow-x: auto; }
+.node .body .nums { font: 12.5px ui-monospace, Menlo, monospace; line-height: 1.7; overflow-x: auto; }
+.link { margin-left: 28px; height: 26px; border-left: 3px solid var(--edge); font-size: 12px; color: var(--text-secondary); padding-left: 12px; display: flex; align-items: center; opacity: .4; transition: opacity .45s; }
+.link.on { opacity: 1; }
+.fwd { --edge: #257de0; } .bwd { --edge: #f47230; } .upd { --edge: #00a888; }
+i.v { font-style: italic; }
 </style>
 </head>
 <body>
@@ -37,6 +50,23 @@ __BASE_JS__
 const B = D.bloques, P = D.predicciones, CFG = D.config;
 const nf = n => n.toLocaleString("es-ES");
 const pp = p => (p * 100).toFixed(4) + " %";
+/* «Cómo se conecta todo»: una cadena de cajitas (fórmula · con los números · qué significa) que se encienden una a una. */
+function chainBlock(b, steps) {
+  return block({ ...b, como: async (stage, alive) => {
+    const chain = el("div", { class: "chain" }); stage.append(chain); const nodes = [], links = [];
+    steps.forEach(([kind, title, value, formula, numbers, meaning], i) => {
+      if (i) { const l = el("div", { class: `link ${kind}` }, "↓"); chain.append(l); links.push(l); }
+      const node = el("div", { class: `node ${kind}` }, el("div", { class: "num" }, String(i + 1)), el("div", {}, el("b", {}, title)), el("div", { class: "value" }, value),
+        el("div", { class: "body" }, el("div", { class: "lab" }, "Fórmula"), el("div", { class: "formula", html: formula }), el("div", { class: "lab" }, "Con los números"), el("div", { class: "nums", html: numbers }), el("div", { class: "lab" }, "Qué significa"), el("div", { html: meaning })));
+      chain.append(node); nodes.push(node);
+    });
+    for (let i = 0; i < nodes.length; i++) { if (!alive()) return; if (i) { links[i - 1].classList.add("on"); nodes[i - 1].classList.replace("on", "done"); } nodes[i].classList.add("on"); await sleep(1500); }
+    nodes[nodes.length - 1].classList.replace("on", "done");
+  } });
+}
+const vec = (a, d = 3) => "[" + a.map(v => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(d)).join(", ") + "]";
+const pn = (v, d = 3) => v < 0 ? `(−${Math.abs(v).toFixed(d)})` : v.toFixed(d);
+const sgn = (v, d = 3) => (v >= 0 ? "+ " : "− ") + Math.abs(v).toFixed(d);
 
 /* =========================== PORTADA =========================== */
 main.append(el("h1", {}, "El modelo completo: de números a la palabra siguiente"),
@@ -199,8 +229,42 @@ block({
   },
 });
 
+/* =========================== CÓMO SE CONECTA TODO =========================== */
+part("4. Cómo se conecta todo", "Conectarlo todo");
+const C = D.conexion, HL = C.posicion, BEST = P[LAST].top[0][0];
+chainBlock({
+  kicker: "Conectarlo todo", title: `La palabra «${W[LAST].trim()}», cuenta a cuenta, hasta la predicción`, map: "Una palabra, entera",
+  que: `<p>Seguimos el vector de «${W[LAST].trim()}» (posición ${HL}) por el bloque 1 con <b>todas</b> sus cuentas, luego por el bloque 2 (las mismas cuentas con otros pesos) y hasta el porcentaje de su palabra favorita. Cada cajita: la <b>fórmula</b>, la fórmula <b>con los números reales</b> (comprobados contra el código en la fábrica) y <b>qué significa</b>. Azul: va hacia delante por el bloque; naranja: la atención (mira a las anteriores); verde: sumar y predecir.</p>`,
+  porque: `<p>Cada paso de arriba se explicó por separado. Aquí se ve que la salida de cada uno es <b>exactamente</b> la entrada del siguiente.</p>`,
+}, [
+  ["fwd", "Embedding", "4 números", `<i class="v">x</i> = <i class="v">E</i>[id]`, `fila ${D.ids[LAST]} de la tabla → x = ${vec(C.x)}`, `El vector inicial de la palabra (Paso 1).`],
+  ["fwd", "RMSNorm (1.ª)", `÷ ${C.rms_1.toFixed(3)}`, `<i class="v">n</i> = <i class="v">x</i> ⁄ √(media(<i class="v">x</i>²) + ε) · <i class="v">g</i>`, `√((${C.x.map(v => pn(v) + "²").join(" + ")}) ⁄ 4 + 0,00001) = ${C.rms_1.toFixed(4)} → n = ${vec(C.n_1)}  (g = 1 sin entrenar)`, `Mismo vector, tamaño típico 1.`],
+  ["bwd", "Consulta (Q)", "q", `<i class="v">Q</i> = <i class="v">n</i> · <i class="v">W</i><sub>Q</sub>ᵀ ; cabeza 0 = números 0–1`, `Q₀ = ${C.n_1.map((v, i) => `${pn(v)}·${pn(C.W_Q_fila0[i])}`).join(" + ")} = ${C.q[0][0].toFixed(4)} · cabeza 0: q = ${vec(C.q[0])} · cabeza 1: ${vec(C.q[1])}`, `«Qué busca» la palabra. K y V salen igual, con W<sub>K</sub> y W<sub>V</sub>.`],
+  ["bwd", "RoPE", `${C.angulo} rad`, `ángulo = posición · θ<sup>0</sup> = ${HL} ; <i class="v">q</i>′ = (<i class="v">q</i>₀ cos α − <i class="v">q</i>₁ sen α, <i class="v">q</i>₀ sen α + <i class="v">q</i>₁ cos α)`, `cos 3 = ${pn(Math.cos(3), 4)}, sen 3 = ${Math.sin(3).toFixed(4)} → q′ = (${pn(C.q[0][0])}·${pn(Math.cos(3))} ${sgn(-C.q[0][1] * Math.sin(3))}, …) = ${vec(C.q_girada[0])}`, `La consulta, girada según la posición (las claves también).`],
+  ["bwd", "Puntuaciones", "4 números", `<i class="v">s</i><sub><i class="v">j</i></sub> = <i class="v">q</i>′ · <i class="v">k</i>′<sub><i class="v">j</i></sub> ⁄ √2 ,  <i class="v">j</i> = 0…${HL}`, C.k_girada_0.map((k, j) => `«${W[j].trim()}»: (${pn(C.q_girada[0][0])}·${pn(k[0])} ${sgn(C.q_girada[0][1] * k[1])}) ⁄ 1,414 = ${C.puntuaciones[0][j].toFixed(4)}`).join("<br>"), `Cuánto encaja lo que busca con lo que ofrece cada palabra anterior (y ella misma). Ninguna es posterior: no hace falta máscara.`],
+  ["bwd", "Porcentajes", "suman 100 %", `<i class="v">a</i><sub><i class="v">j</i></sub> = <i class="v">e</i><sup><i class="v">s<sub>j</sub></i></sup> ⁄ Σ<sub><i class="v">i</i></sub> <i class="v">e</i><sup><i class="v">s<sub>i</sub></i></sup>`, C.pesos[0].map((a, j) => `«${W[j].trim()}» ${(a * 100).toFixed(1)} %`).join(" · "), `Sin entrenar, reparte casi igual: aún no sabe a quién mirar.`],
+  ["bwd", "Mezcla de valores", "2 números", `<i class="v">m</i> = Σ<sub><i class="v">j</i></sub> <i class="v">a</i><sub><i class="v">j</i></sub> · <i class="v">v</i><sub><i class="v">j</i></sub>`, C.v_0.map((v, j) => `${C.pesos[0][j].toFixed(3)}·${vec(v, 2)}`).join(" + ") + ` = ${vec(C.mezcla[0])}`, `Lo que se lleva de las palabras a las que mira (cabeza 0).`],
+  ["bwd", "Juntar cabezas y proyección de salida", "corrección", `<i class="v">c</i> = [<i class="v">m</i><sup>(0)</sup>, <i class="v">m</i><sup>(1)</sup>] · <i class="v">W</i><sub>O</sub>ᵀ`, `[${vec(C.mezcla[0])}, ${vec(C.mezcla[1])}] = ${vec(C.juntas)} → c = ${vec(C.atencion)}`, `La corrección que propone la atención.`],
+  ["upd", "Sumar (atajo)", "x + c", `<i class="v">h</i> = <i class="v">x</i> + <i class="v">c</i>`, C.x.map((v, i) => `${v.toFixed(3)} ${sgn(C.atencion[i])} = ${C.tras_atencion[i].toFixed(3)}`).join(" · "), `Se suma, no se reemplaza: lo que traía la palabra sigue ahí.`],
+  ["fwd", "RMSNorm (2.ª)", `÷ ${C.rms_2.toFixed(3)}`, `<i class="v">n</i>₂ = <i class="v">h</i> ⁄ √(media(<i class="v">h</i>²) + ε) · <i class="v">g</i>₂`, `n₂ = ${vec(C.n_2)}`, `Otra vez tamaño típico 1, para SwiGLU.`],
+  ["fwd", "SwiGLU", "corrección", `<i class="v">f</i> = <i class="v">W</i>₂ ( SiLU(<i class="v">W</i>₁<i class="v">n</i>₂) ⊙ <i class="v">W</i>₃<i class="v">n</i>₂ ) ,  SiLU(<i class="v">z</i>) = <i class="v">z</i> ⁄ (1 + <i class="v">e</i><sup>−<i class="v">z</i></sup>)`, `W₁n₂ = ${vec(C.w1_n, 2)} → SiLU = ${vec(C.silu, 2)}<br>W₃n₂ = ${vec(C.w3_n, 2)}<br>producto = ${vec(C.producto, 2)} → W₂ → f = ${vec(C.swiglu)}`, `Procesa lo que la palabra sabe ahora (${CFG.d_ff} números por dentro, 4 a la salida).`],
+  ["upd", "Sumar (atajo) = sale del bloque 1", "h + f", `<i class="v">y</i> = <i class="v">h</i> + <i class="v">f</i>`, C.tras_atencion.map((v, i) => `${v.toFixed(3)} ${sgn(C.swiglu[i])} = ${C.sale_bloque_1[i].toFixed(3)}`).join(" · "), `Igual que el Paso 2, apartado f.`],
+  ["fwd", `Bloque 2 … y RMSNorm final`, `÷ ${C.rms_final.toFixed(3)}`, `las cajitas 2–12 otra vez, con los pesos del bloque 2 ; luego <i class="v">z</i> = <i class="v">y</i> ⁄ √(media(<i class="v">y</i>²) + ε)`, `sale del bloque 2: ${vec(C.antes_norma_final)} → z = ${vec(C.final)}`, `El vector final de «${W[LAST].trim()}».`],
+  ["upd", "Puntuación de una palabra", C.logit_mejor.toFixed(4), `puntuación(<i class="v">w</i>) = <i class="v">z</i> · <i class="v">U</i>[<i class="v">w</i>]  (fila <i class="v">w</i> de la capa de salida)`, `para «${BEST.trim()}» (la más alta): ${C.final.map((v, i) => `${pn(v)}·${pn(C.fila_mejor[i])}`).join(" + ")} = ${C.logit_mejor.toFixed(4)}`, `Se hace con las ${nf(CFG.vocab_size)} filas: ${nf(CFG.vocab_size)} puntuaciones.`],
+  ["upd", "Porcentaje", pp(C.prob_mejor), `<i class="v">p</i>(<i class="v">w</i>) = <i class="v">e</i><sup>puntuación(<i class="v">w</i>) − máx</sup> ⁄ Σ<sub><i class="v">u</i></sub> <i class="v">e</i><sup>puntuación(<i class="v">u</i>) − máx</sup>`, `e<sup>0</sup> ⁄ ${C.suma_exponenciales.toFixed(1)} = ${pp(C.prob_mejor)}  (≈ 1 ⁄ ${nf(CFG.vocab_size)} = 0,0100 %)`, `La apuesta por «${BEST.trim()}» como palabra siguiente. Sin entrenar, todas rondan 1 ⁄ ${nf(CFG.vocab_size)}; entrenar (PR #22 y #23) cambiará los pesos para subir la de la palabra correcta.`],
+]);
+main.append(el("div", { class: "flow-arrow" }, "↓"));
+const used = el("table", { class: "t" }, el("tr", {}, ...["cálculo", "usa", "produce", "lo usa después"].map(h => el("th", {}, h))));
+[["Embedding", "número de token", "x (4)", "RMSNorm"], ["RMSNorm", "x", "n (4)", "Q, K, V"], ["Q, K, V", "n · W_Q, W_K, W_V", "q, k, v por cabeza (2)", "RoPE (q, k), mezcla (v)"],
+ ["RoPE", "q, k, posición", "q′, k′", "puntuaciones"], ["puntuaciones + softmax", "q′ y las k′ anteriores", "porcentajes a", "mezcla"], ["mezcla + juntar + W_O", "a, v", "corrección c (4)", "atajo"],
+ ["atajo + RMSNorm + SwiGLU + atajo", "x + c", "y (4)", "bloque 2"], ["RMSNorm final", "salida del bloque 2", "z (4)", "capa de salida"],
+ ["capa de salida", "z · U", `${nf(CFG.vocab_size)} puntuaciones`, "softmax"], ["softmax", "puntuaciones", "porcentajes", "la pérdida (PR #22) y generar (PR #24)"]]
+  .forEach(r => used.append(el("tr", {}, ...r.map((c, i) => el("td", { class: i === 0 ? "mono" : "" }, c)))));
+main.append(el("section", { class: "block" }, el("div", { class: "kicker" }, "Resumen"), el("h3", {}, "Qué usa cada cálculo y quién usa lo que produce"), used));
+main.append(el("div", { class: "flow-arrow" }, "↓"));
+
 /* =========================== RESUMEN =========================== */
-part("4. Todo junto", "Resumen");
+part("5. Todo junto", "Resumen");
 block({
   kicker: "Resumen", title: "Las formas, de principio a fin (modelo real)", map: "Todo junto", arrowAfter: false,
   extra: () => {
