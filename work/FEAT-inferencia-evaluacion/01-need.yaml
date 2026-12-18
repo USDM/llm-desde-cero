@@ -1,0 +1,52 @@
+# Need — FEAT-inferencia-evaluacion
+# needId árbitro: NEC-mxt7unqk-lcncfx (creado 2026-12-18)
+# Origen: fase 4 de la hoja de ruta (README), clases 10 y 12. Se adelanta a la fase 3 (GPU) por
+# decisión de Uriel: «¿podemos hacer la fase 4 en la CPU antes de alquilar una GPU?» → sí.
+# Granularidad: una FEAT por fase (Q-granularidad, decidido en FEAT-transformer).
+
+id: FEAT-inferencia-evaluacion
+needId: NEC-mxt7unqk-lcncfx
+title: Inferencia rápida y evaluación
+lifecycle: borrador
+usesAI: false
+
+problem: |
+  El modelo ya escribe (fase 2), pero de forma lenta e ingenua: para cada palabra nueva vuelve a
+  calcular todo el texto anterior, elige solo con temperatura (a veces palabras absurdas de la
+  «cola» de 10.000), y su calidad solo se conoce por una pérdida y por leer cuentos a ojo. Uriel
+  quiere entender por qué generar es lento y cómo se acelera, cómo se controla mejor qué palabras
+  puede elegir, y cómo se mide con un número si un modelo es mejor que otro.
+
+user: |
+  Uriel, que aprende con una página visual por PR. Lo usan después la fase 3 (comparar modelos
+  entrenados en GPU con el mismo número y generar rápido con ellos). Si sale mal, responde Uriel.
+
+scope:
+  in:
+    - KV cache - guardar las claves y valores de las palabras ya leídas para no recalcularlas, dando exactamente el mismo texto que sin caché y midiendo cuánto acelera
+    - Muestreo top-k y top-p (núcleo) además de la temperatura, desde la línea de comandos
+    - Perplejidad sobre los cuentos de validación, y su evolución entre los checkpoints de un entrenamiento (paso 0, 200, 400, 702)
+    - Página visual, recorrido y fichas como en las fases anteriores
+  out:
+    - Entrenar modelos nuevos o más grandes — fase 3 (GPU)
+    - Benchmarks estándar de modelos grandes (MMLU, HellaSwag…) — no tienen sentido con un modelo de cuentos de 3,4 M parámetros
+    - Evaluar con otro modelo como juez (LLM-as-a-judge) — necesitaría una API externa
+    - Optimizaciones de producción (batching de peticiones, cuantización, kernels) — fases 5 y 7
+
+expectedOutcome: |
+  Uriel genera un cuento de 300 palabras con y sin KV cache y ve que el texto es idéntico pero el
+  primero es varias veces más rápido; prueba top-k y top-p y ve qué palabras deja fuera cada uno;
+  y obtiene un número de perplejidad por checkpoint que baja a medida que el modelo entrenó más,
+  sabiendo explicar con sus palabras qué significa ese número.
+
+assumptions:
+  - Se usa el modelo ya entrenado en runs/tiny (no hace falta entrenar) → si se borra, habría que volver a entrenar 15 min
+  - Todo en CPU → las medidas de velocidad son de esta máquina; en GPU las proporciones cambian
+  - Seguimos sin piezas hechas de PyTorch en el modelo (el vigilante sigue activo) → el KV cache se escribe a mano
+
+decisions: []
+
+open_questions:
+  - id: Q-evaluacion
+    title: ¿Qué cuenta como «evaluar» además de la perplejidad?
+    blocks: true
