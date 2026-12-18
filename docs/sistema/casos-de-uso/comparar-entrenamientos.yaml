@@ -4,6 +4,7 @@ id: CU-comparar-entrenamientos
 version: 1
 estado: vigente
 titulo: Comparar entrenamientos (barrido y ley de escala)
+sellada_en: {commit: "34fcab25", fecha: 2026-12-18}
 que_hace: >
   Pone varios entrenamientos en una tabla (tamaño, parámetros, tokens vistos, pérdida de
   validación final, minutos y velocidad) y dice cuál fue el mejor. Lo usan el barrido de
@@ -31,12 +32,12 @@ contrato:
   rechazos: ["carpeta sin run.json o metrics.jsonl → error con la ruta"]
 recorrido:
   pasos:
-    - {paso: 1, archivo: src/llm/compare.py, linea: 30, simbolo: 'final = next((r for r in reversed(validation) if r.get("final"))', que_hace: "La medida final de validación.", regla: [R2]}
-    - {paso: 2, archivo: src/llm/compare.py, linea: 40, simbolo: '"tokens_vistos": steps * settings["batch_size"] * config.context_length', que_hace: "Cuánto texto leyó.", regla: [R1]}
-    - {paso: 3, archivo: src/llm/compare.py, linea: 60, simbolo: 'return min(measured, key=lambda row: row["validacion"])', que_hace: "El mejor: menor pérdida de validación.", regla: [R3]}
+    - {paso: 1, archivo: src/llm/compare.py, linea: 30, simbolo: 'final = next((r for r in reversed(validation) if r.get("final"))', huella: "12c163d33d380f", que_hace: "La medida final de validación.", regla: [R2]}
+    - {paso: 2, archivo: src/llm/compare.py, linea: 40, simbolo: '"tokens_vistos": steps * settings["batch_size"] * config.context_length', huella: "1feed980d7dbed", que_hace: "Cuánto texto leyó.", regla: [R1]}
+    - {paso: 3, archivo: src/llm/compare.py, linea: 60, simbolo: 'return min(measured, key=lambda row: row["validacion"])', huella: "0e66618f960674", que_hace: "El mejor: menor pérdida de validación.", regla: [R3]}
 usa: [CU-entrenar-modelo, INF-modelo-transformer]
 codigo:
-  - {archivo: src/llm/compare.py, simbolo: "def summarize_run", linea: 19}
+  - {archivo: src/llm/compare.py, simbolo: "def summarize_run", huella: "0d1af4bc066f50", linea: 19}
 vigilado_por:
   - comando: uv run pytest tests/test_f3_gpu.py -k compare
 divergencias: []
