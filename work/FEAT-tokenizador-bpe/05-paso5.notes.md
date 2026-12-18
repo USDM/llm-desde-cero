@@ -26,3 +26,8 @@
 - train_bpe/learn_merges ganan `on_progress` (opcional) para el avance del comando.
 - Medido: comando train TinyStories 10k → 16,3 s, 99 MB. 26 passed (igual que tiktoken con GPT-2).
 - Parada completa: docs/partial_test/tokenizador-bpe.md.
+
+## 2026-12-17 — Cierre de construcción
+- #8 mergeado (API REST) a petición de Uriel; #5 cerrado.
+- Validar: Paso 7 no (plan); suite y fichas en verde en main; fábricas re-ejecutadas = recorridos.
+- Entregar: certificación en 11-certificacion.md, pendiente de firma.
