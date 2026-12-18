@@ -1,0 +1,43 @@
+schema_version: 1
+tipo: caso_de_uso
+id: CU-comparar-entrenamientos
+version: 1
+estado: vigente
+titulo: Comparar entrenamientos (barrido y ley de escala)
+sellada_en: {commit: "34fcab25", fecha: 2026-12-18}
+que_hace: >
+  Pone varios entrenamientos en una tabla (tamaño, parámetros, tokens vistos, pérdida de
+  validación final, minutos y velocidad) y dice cuál fue el mejor. Lo usan el barrido de
+  learning rate y lote y la ley de escala de la fase 3.
+decide:
+  agente: el código resume; los números salen de run.json y metrics.jsonl
+  persona: decide qué entrenamientos comparar y qué conclusión sacar
+entrada: python -m llm.compare --runs DIR… [--out tabla.json] [--best]
+reglas:
+  - id: R1
+    regla: "Tokens vistos = pasos × lote × contexto."
+    porque: "Es la cantidad de texto que de verdad leyó el modelo, aunque se parara antes por el tope de minutos."
+  - id: R2
+    regla: "La validación de una fila es la medida final (la que se hace al terminar); si no hay, la última."
+    porque: "Comparar siempre el estado final de cada entrenamiento."
+  - id: R3
+    regla: "--best imprime LR=… BATCH=… del de menor pérdida de validación."
+    porque: "El script del barrido lo lee para entrenar la ley de escala con lo mejor."
+antes: [Hay carpetas de entrenamientos con run.json y metrics.jsonl (CU-entrenar-modelo)]
+despues: [Tabla impresa, JSON y, con --best, la elección]
+contrato:
+  entradas:
+    runs: {tipo: carpetas de entrenamientos, obligatorio: true}
+  devuelve: "una fila por entrenamiento"
+  rechazos: ["carpeta sin run.json o metrics.jsonl → error con la ruta"]
+recorrido:
+  pasos:
+    - {paso: 1, archivo: src/llm/compare.py, linea: 30, simbolo: 'final = next((r for r in reversed(validation) if r.get("final"))', huella: "12c163d33d380f", que_hace: "La medida final de validación.", regla: [R2]}
+    - {paso: 2, archivo: src/llm/compare.py, linea: 40, simbolo: '"tokens_vistos": steps * settings["batch_size"] * config.context_length', huella: "1feed980d7dbed", que_hace: "Cuánto texto leyó.", regla: [R1]}
+    - {paso: 3, archivo: src/llm/compare.py, linea: 60, simbolo: 'return min(measured, key=lambda row: row["validacion"])', huella: "0e66618f960674", que_hace: "El mejor: menor pérdida de validación.", regla: [R3]}
+usa: [CU-entrenar-modelo, INF-modelo-transformer]
+codigo:
+  - {archivo: src/llm/compare.py, simbolo: "def summarize_run", huella: "0d1af4bc066f50", linea: 19}
+vigilado_por:
+  - comando: uv run pytest tests/test_f3_gpu.py -k compare
+divergencias: []

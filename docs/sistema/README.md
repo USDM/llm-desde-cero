@@ -19,3 +19,4 @@ cómo funciona por dentro. La primera pieza es el tokenizador, que convierte tex
 | Por qué generar ahora es más rápido (memoria de claves y valores) | [KV cache](infraestructura/kv-cache.md) |
 | Medir con números cuánto mejoró el modelo (perplejidad y examen) | [Evaluar el modelo](casos-de-uso/evaluar-modelo.md) |
 | Calcular en la CPU o en la GPU, en 32 o en 16 bits | [Dispositivo y precisión](infraestructura/dispositivo.md) |
+| Poner varios entrenamientos en una tabla y elegir el mejor | [Comparar entrenamientos](casos-de-uso/comparar-entrenamientos.md) |

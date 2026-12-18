@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 import torch
 
-from conftest import FIXTURES, pendiente_comando_f3, pendiente_f3, tiny_model_config
+from conftest import FIXTURES, tiny_model_config
 from llm.compare import summarize_run
 from llm.device import pick_device, pick_precision
 from llm.evaluation import perplexity
@@ -240,7 +240,6 @@ def fake_run(tmp_path, name: str, final_validation: float):
     return run_dir, config
 
 
-@pendiente_f3(4)
 def test_compare_resume_un_entrenamiento(tmp_path):
     """BEH-barrido: parámetros, tokens vistos, validación final y minutos de un entrenamiento."""
     run_dir, config = fake_run(tmp_path, "lr-0.003", 5.2)
@@ -253,7 +252,6 @@ def test_compare_resume_un_entrenamiento(tmp_path):
     assert row["lr"] == 0.003 and row["lote"] == 4
 
 
-@pendiente_comando_f3(4)
 def test_comando_compare_imprime_la_tabla_y_guarda_json(tmp_path):
     """BEH-barrido desde la línea de comandos."""
     first, _ = fake_run(tmp_path, "lr-0.001", 5.4)
