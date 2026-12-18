@@ -1,0 +1,34 @@
+schema_version: 1
+tipo: caso_de_uso
+id: CU-evaluar-modelo
+version: 1
+estado: vigente
+titulo: Evaluar el modelo
+que_hace: >
+  Para cada checkpoint de un entrenamiento, mide con cuentos de validación la perplejidad (entre
+  cuántas palabras duda el modelo, de media) y la nota de un examen de completar la palabra.
+decide:
+  agente: el código mide; los números son deterministas
+  persona: elige qué entrenamiento y qué checkpoints evaluar, y qué conclusiones sacar
+entrada: python -m llm.evaluate --run DIR
+reglas:
+  - id: R1
+    regla: "Perplejidad = e^(pérdida media) en las primeras 512 ventanas de 128 tokens de validación, sin solaparse."
+    porque: "Se lee como «entre cuántas palabras duda»; con las mismas ventanas, los checkpoints se pueden comparar."
+  - id: R2
+    regla: "El examen son 100 preguntas sacadas siempre igual (semilla fija) de validación: 32 tokens de contexto del mismo cuento y una palabra entera (≥ 3 letras) tapada."
+    porque: "Es un número que se entiende leyendo; el mismo examen para todos los checkpoints."
+  - id: R3
+    regla: "Acierto top-1 = la palabra tapada es la más probable; top-5 = está entre las 5 más probables."
+    porque: "Con un modelo pequeño, top-1 es muy exigente; top-5 muestra si «va por buen camino»."
+antes: [Hay un entrenamiento con checkpoints y datos preparados]
+despues: [Tabla impresa y evaluation.json en la carpeta del entrenamiento]
+contrato:
+  entradas:
+    run: {tipo: carpeta del entrenamiento, obligatorio: true}
+  devuelve: "por checkpoint: pérdida, perplejidad, top-1, top-5, segundos"
+  rechazos: ["carpeta inexistente → error con la ruta"]
+codigo: []
+vigilado_por:
+  - comando: uv run pytest tests/test_f4_inferencia.py -k "perplejidad or examen or evaluate"
+divergencias: []
