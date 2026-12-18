@@ -4,7 +4,7 @@ id: INF-kv-cache
 version: 1
 estado: vigente
 titulo: KV cache (memoria de claves y valores)
-sellada_en: {commit: "0618c9fa", fecha: 2026-12-18}
+sellada_en: {commit: "cdf74baa", fecha: 2026-12-18}
 que_es: >
   Una memoria, una por bloque, con las claves (ya giradas por RoPE) y los valores de las
   palabras ya leídas, para que al generar solo se calcule la palabra nueva.
@@ -36,7 +36,7 @@ estado_guardado:
     - {que: "claves y valores guardados (solo viven mientras se genera un texto)", en: {archivo: src/llm/model/transformer.py, linea: 36, simbolo: "self.layers = [KVCache(config.context_length) for _ in range(config.num_layers)]", huella: "10d8404212bb24"}}
 limites:
   - {limite: "Solo acelera dentro de la ventana de 128 tokens; después, cada vuelta recalcula como sin caché.", en: {archivo: src/llm/model/generation.py, linea: 128, simbolo: "cache = None  # se pasó de la ventana", huella: "14397276fee9df"}}
-  - {limite: "Con un modelo tan pequeño, el coste fijo de cada vuelta pesa mucho: en esta CPU compartida, entre 2,0× y 3,8× más rápido (62 veces menos posiciones procesadas).", en: {archivo: src/llm/model/generation.py, linea: 126, simbolo: "logits = model(torch.tensor([[next_token]], device=device), cache=cache)[0, -1].cpu()"}}
+  - {limite: "Con un modelo tan pequeño, el coste fijo de cada vuelta pesa mucho: en esta CPU compartida, entre 2,0× y 3,8× más rápido (62 veces menos posiciones procesadas).", en: {archivo: src/llm/model/generation.py, linea: 126, simbolo: "logits = model(torch.tensor([[next_token]], device=device), cache=cache)[0, -1].cpu()", huella: "1bd4b5038cfd87"}}
 codigo:
   - {archivo: src/llm/model/attention.py, simbolo: "class KVCache", huella: "064aca3ea88243", linea: 75}
   - {archivo: src/llm/model/transformer.py, simbolo: "class GenerationCache", huella: "127f7986c10fb8", linea: 32}

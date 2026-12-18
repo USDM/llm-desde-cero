@@ -4,7 +4,7 @@ id: INF-checkpoint
 version: 2
 estado: vigente
 titulo: Checkpoints (el progreso guardado)
-sellada_en: {commit: "95670785", fecha: 2026-12-18}
+sellada_en: {commit: "cdf74baa", fecha: 2026-12-18}
 que_es: Un fichero con todo lo necesario para retomar un entrenamiento exactamente donde se quedó.
 sirve_a: [CU-entrenar-modelo, CU-generar-texto]
 decisiones:
@@ -15,7 +15,7 @@ decisiones:
   - id: DEC2
     decision: "Se carga con weights_only=True y, por defecto, en la CPU (map_location)."
     porque: "Cargar un checkpoint no debe poder ejecutar código; y uno hecho en la GPU alquilada tiene que poder usarse en casa."
-    en: {archivo: src/llm/training/checkpoint.py, linea: 34, simbolo: "return torch.load(path, weights_only=True, map_location=device)"}
+    en: {archivo: src/llm/training/checkpoint.py, linea: 34, simbolo: "return torch.load(path, weights_only=True, map_location=device)", huella: "14c892bf796c34"}
 estado_guardado:
   persistente:
     - {que: "step_NNNNNN.pt en la carpeta del entrenamiento", en: {archivo: src/llm/training/checkpoint.py, linea: 25, simbolo: "torch.save(checkpoint, path)", huella: "06dd1af5b92f00"}}

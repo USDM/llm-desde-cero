@@ -4,7 +4,7 @@ id: INF-optimizacion
 version: 2
 estado: vigente
 titulo: Optimización (medir el error y corregir los pesos)
-sellada_en: {commit: "95670785", fecha: 2026-12-18}
+sellada_en: {commit: "cdf74baa", fecha: 2026-12-18}
 que_es: >
   Las piezas que hacen aprender al modelo: la pérdida (cuánto se equivoca), el optimizador
   AdamW (cómo mueve cada peso), el programa de learning rate (cuánto los mueve en cada paso)
@@ -30,7 +30,7 @@ decisiones:
   - id: DEC5
     decision: "Si la norma de todos los gradientes juntos supera 1,0, se escalan para que valga 1,0. Se calcula donde están los gradientes (también en la GPU), con un factor min(1, 1/norma) y una sola espera; las sumas en float64, como antes."
     porque: "Un lote raro puede producir un gradiente enorme que estropee lo aprendido en un solo paso. Sin esperas por tensor, la GPU no se para; mismo resultado exacto que en la fase 2."
-    en: {archivo: src/llm/training/optimizer.py, linea: 100, simbolo: "scale = torch.clamp(max_norm / (total_norm + 1e-6), max=1.0)"}
+    en: {archivo: src/llm/training/optimizer.py, linea: 100, simbolo: "scale = torch.clamp(max_norm / (total_norm + 1e-6), max=1.0)", huella: "0469a54f247a6b"}
 estado_guardado:
   persistente: []
   se_pierde_al_reiniciar:

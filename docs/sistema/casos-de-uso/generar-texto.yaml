@@ -4,7 +4,7 @@ id: CU-generar-texto
 version: 4
 estado: vigente
 titulo: Generar texto
-sellada_en: {commit: "45c196d6", fecha: 2026-12-18}
+sellada_en: {commit: "cdf74baa", fecha: 2026-12-18}
 que_hace: >
   A partir de un comienzo («Once upon a time»), el modelo elige la palabra siguiente, la añade
   y repite, hasta escribir la marca de fin de cuento o llegar al máximo de palabras.
@@ -54,7 +54,7 @@ contrato:
 recorrido:
   pasos:
     - {paso: 1, archivo: src/llm/generate.py, linea: 57, simbolo: "use_cache=not arguments.no_cache", huella: "0d96ce4e07b243", que_hace: El comando genera con caché salvo que se pida --no-cache., regla: [R5]}
-    - {paso: 2, archivo: src/llm/generate.py, linea: 39, simbolo: "def load_trained_model", que_hace: Lee run.json y carga el checkpoint pedido (por defecto el último; 0 = sin entrenar).}
+    - {paso: 2, archivo: src/llm/generate.py, linea: 39, simbolo: "def load_trained_model", huella: "18541d28689588", que_hace: Lee run.json y carga el checkpoint pedido (por defecto el último; 0 = sin entrenar).}
     - {paso: 3, archivo: src/llm/model/generation.py, linea: 86, simbolo: "context = sequence[-model.context_length:]", huella: "0046ae0dfaacb9", que_hace: El modelo solo ve los últimos tokens que caben., regla: [R2]}
     - {paso: 4, archivo: src/llm/model/generation.py, linea: 57, simbolo: "probabilities = softmax(scaled, dim=-1)", huella: "10925310e9948b", que_hace: "Puntuaciones ÷ temperatura (y filtros) → porcentajes.", regla: [R1]}
     - {paso: 5, archivo: src/llm/model/generation.py, linea: 60, simbolo: "chosen = int(torch.searchsorted(cumulative, random_point))", huella: "1b9733f260bd8a", que_hace: Gana la palabra en cuyo tramo cae el número al azar., regla: [R1, R4]}
@@ -63,11 +63,11 @@ recorrido:
     - {paso: 8, archivo: src/llm/model/generation.py, linea: 27, simbolo: 'kth_best = filtered.topk(top_k).values[-1]', huella: "1e61be1f81ec54", que_hace: "top-k: todo lo que quede por debajo de la k-ésima pasa a −∞.", regla: [R7]}
     - {paso: 9, archivo: src/llm/model/generation.py, linea: 34, simbolo: 'remove_sorted = sum_before >= top_p', huella: "105f1f37bf2c10", que_hace: "top-p: se quita cada palabra cuyas anteriores ya suman p.", regla: [R8]}
     - {paso: 10, archivo: src/llm/model/generation.py, linea: 24, simbolo: 'raise ValueError(f"top_p={top_p}', huella: "0a6ea885992e49", que_hace: "Valores sin sentido dan un error claro.", regla: [R9]}
-    - {paso: 11, archivo: src/llm/model/generation.py, linea: 87, simbolo: "logits = model(torch.tensor([context], device=device))[0, -1].cpu()", que_hace: "Los tokens van al dispositivo del modelo; las puntuaciones vuelven a la CPU.", regla: [R10]}
+    - {paso: 11, archivo: src/llm/model/generation.py, linea: 87, simbolo: "logits = model(torch.tensor([context], device=device))[0, -1].cpu()", huella: "1fef847537f434", que_hace: "Los tokens van al dispositivo del modelo; las puntuaciones vuelven a la CPU.", regla: [R10]}
 usa: [CU-entrenar-modelo, INF-checkpoint, INF-modelo-transformer, CU-tokenizar-texto, INF-kv-cache, INF-dispositivo]
 codigo:
   - {archivo: src/llm/model/generation.py, simbolo: "def generate(", huella: "09b7442b7336fb", linea: 65}
-  - {archivo: src/llm/generate.py, simbolo: "def run_generate", linea: 51}
+  - {archivo: src/llm/generate.py, simbolo: "def run_generate", huella: "01110964244187", linea: 51}
 vigilado_por:
   - comando: uv run pytest tests/test_t7_generacion.py
 medido:

@@ -4,7 +4,7 @@ id: CU-evaluar-modelo
 version: 2
 estado: vigente
 titulo: Evaluar el modelo
-sellada_en: {commit: "3ffe39b3", fecha: 2026-12-18}
+sellada_en: {commit: "cdf74baa", fecha: 2026-12-18}
 que_hace: >
   Para cada checkpoint de un entrenamiento, mide con cuentos de validación la perplejidad (entre
   cuántas palabras duda el modelo, de media) y la nota de un examen de completar la palabra.
@@ -42,14 +42,14 @@ recorrido:
     - {paso: 6, archivo: src/llm/evaluation.py, linea: 75, simbolo: "same_story = end_of_text_so_far[positions]", huella: "0e7e2a300f20a2", que_hace: "El contexto no cruza un fin de cuento.", regla: [R2]}
     - {paso: 7, archivo: src/llm/evaluation.py, linea: 79, simbolo: "chosen = np.sort(np.random.default_rng(seed)", huella: "145569574adcea", que_hace: "Semilla fija: siempre las mismas preguntas.", regla: [R2]}
     - {paso: 8, archivo: src/llm/evaluation.py, linea: 90, simbolo: "best_five = last_scores.topk(5, dim=-1).indices", huella: "0a786d50f62dd0", que_hace: "Las 5 favoritas tras el contexto; top-1 es la primera.", regla: [R3]}
-    - {paso: 9, archivo: src/llm/evaluate.py, linea: 51, simbolo: "(run_dir / RESULTS_FILENAME).write_text(", que_hace: "Guarda la tabla en evaluation.json."}
-    - {paso: 10, archivo: src/llm/evaluation.py, linea: 34, simbolo: "context_length = window or model.context_length", que_hace: "Ventanas del largo pedido (por defecto, el contexto del modelo).", regla: [R4]}
+    - {paso: 9, archivo: src/llm/evaluate.py, linea: 51, simbolo: "(run_dir / RESULTS_FILENAME).write_text(", huella: "044d9a94fe815e", que_hace: "Guarda la tabla en evaluation.json."}
+    - {paso: 10, archivo: src/llm/evaluation.py, linea: 34, simbolo: "context_length = window or model.context_length", huella: "0e77d9f642ae4f", que_hace: "Ventanas del largo pedido (por defecto, el contexto del modelo).", regla: [R4]}
 usa: [CU-entrenar-modelo, CU-preparar-datos, INF-checkpoint, INF-modelo-transformer, INF-optimizacion, INF-dispositivo]
 codigo:
-  - {archivo: src/llm/evaluation.py, simbolo: "def perplexity", linea: 25}
+  - {archivo: src/llm/evaluation.py, simbolo: "def perplexity", huella: "16a7601f632b05", linea: 25}
   - {archivo: src/llm/evaluation.py, simbolo: "def build_cloze_exam", huella: "0920e0560da8db", linea: 63}
-  - {archivo: src/llm/evaluation.py, simbolo: "def score_cloze_exam", linea: 84}
-  - {archivo: src/llm/evaluate.py, simbolo: "def run_evaluate", linea: 27}
+  - {archivo: src/llm/evaluation.py, simbolo: "def score_cloze_exam", huella: "1286f80232e7be", linea: 84}
+  - {archivo: src/llm/evaluate.py, simbolo: "def run_evaluate", huella: "17cd0b323b6962", linea: 27}
 vigilado_por:
   - comando: uv run pytest tests/test_f4_inferencia.py -k "perplejidad or examen or evaluate"
 medido:
