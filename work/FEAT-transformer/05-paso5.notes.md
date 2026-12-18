@@ -52,3 +52,11 @@
 - Gráfica de línea con segunda serie (validación) en base_visual.js. Hoja de parada parcial escrita.
 - 2026-12-18: Uriel pidió una frase que lo explique todo (como «tu frase, corregida»): recuadro «En una frase» al principio de las 4 páginas + pregunta frecuente «¿predice solo el final?» con la tabla de 8 predicciones a la vez. Regla en CLAUDE.md.
 - 2026-12-18: pregunta frecuente «¿qué se hace con la validación?» añadida. Uriel pidió el merge sin hacer la parada parcial (residual: anotado para la certificación).
+
+## 2026-12-18 — TK-7
+- Uriel: «ok haz merge y continuamos» → pregunta frecuente de la validación añadida, #23 mergeado, #16 cerrado.
+- generate + choose_next_token (muestreo a mano: acumulado + searchsorted), comando llm.generate.
+- 4 promesas en verde: 68 passed, 0 pendientes. El test de parar en <|endoftext|> pasa a usar semilla
+  (antes dependía del azar global, con ~0,04 % de probabilidad de fallar).
+- Antes/después real (semilla 0, T 0,8): paso 0 → palabras al azar; paso 702 → cuento coherente.
+- Ficha CU-generar-texto; 9 fichas, 72 anclas. Página visual con control de temperatura (verificado: 98,9 % a T=0,8 = código).

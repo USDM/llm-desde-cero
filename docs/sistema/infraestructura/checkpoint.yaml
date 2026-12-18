@@ -4,9 +4,9 @@ id: INF-checkpoint
 version: 1
 estado: vigente
 titulo: Checkpoints (el progreso guardado)
-sellada_en: {commit: "1fa68216", fecha: 2026-12-18}
+sellada_en: {commit: "95670785", fecha: 2026-12-18}
 que_es: Un fichero con todo lo necesario para retomar un entrenamiento exactamente donde se quedó.
-sirve_a: [CU-entrenar-modelo]
+sirve_a: [CU-entrenar-modelo, CU-generar-texto]
 decisiones:
   - id: DEC1
     decision: Guarda pesos, estado de AdamW, número de paso, configuración y estado del generador de lotes.

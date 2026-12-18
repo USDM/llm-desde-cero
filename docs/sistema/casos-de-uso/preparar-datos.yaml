@@ -4,7 +4,7 @@ id: CU-preparar-datos
 version: 1
 estado: vigente
 titulo: Preparar los datos de entrenamiento
-sellada_en: {commit: "1fa68216", fecha: 2026-12-18}
+sellada_en: {commit: "95670785", fecha: 2026-12-18}
 que_hace: >
   Convierte un fichero de cuentos en números con el tokenizador, lo parte en entrenamiento y
   validación por cuentos completos y guarda los dos trozos en disco como enteros de 2 bytes.

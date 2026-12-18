@@ -4,7 +4,7 @@ id: INF-optimizacion
 version: 1
 estado: vigente
 titulo: Optimización (medir el error y corregir los pesos)
-sellada_en: {commit: "1fa68216", fecha: 2026-12-18}
+sellada_en: {commit: "95670785", fecha: 2026-12-18}
 que_es: >
   Las piezas que hacen aprender al modelo: la pérdida (cuánto se equivoca), el optimizador
   AdamW (cómo mueve cada peso), el programa de learning rate (cuánto los mueve en cada paso)

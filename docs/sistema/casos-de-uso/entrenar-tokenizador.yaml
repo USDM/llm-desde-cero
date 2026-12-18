@@ -4,7 +4,7 @@ id: CU-entrenar-tokenizador
 version: 2
 estado: vigente
 titulo: Entrenar el tokenizador
-sellada_en: {commit: "14753928", fecha: 2026-12-17}
+sellada_en: {commit: "95670785", fecha: 2026-12-18}
 que_hace: >
   A partir de un fichero de texto, aprende qué pares de piezas fusionar (BPE a nivel de
   bytes) hasta llegar al tamaño de vocabulario pedido, y devuelve el vocabulario y la
