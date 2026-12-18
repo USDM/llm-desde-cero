@@ -1,7 +1,7 @@
 schema_version: 1
 tipo: caso_de_uso
 id: CU-generar-texto
-version: 2
+version: 3
 estado: vigente
 titulo: Generar texto
 sellada_en: {commit: "0618c9fa", fecha: 2026-12-18}
@@ -28,6 +28,18 @@ reglas:
   - id: R5
     regla: "El comando usa la caché por defecto (--no-cache para comparar); con y sin caché, el texto es idéntico."
     porque: Es más rápido y no cambia el resultado (ver INF-kv-cache).
+  - id: R6
+    regla: "Orden al elegir: puntuaciones ÷ temperatura → top-k → top-p → porcentajes → azar."
+    porque: "Los filtros deciden qué palabras pueden salir; la temperatura, cuánto se reparte entre ellas."
+  - id: R7
+    regla: "top-k deja solo las k puntuaciones más altas; el resto pasa a 0 %."
+    porque: Evita que salga una palabra absurda de la cola de 10.000.
+  - id: R8
+    regla: "top-p deja el grupo más pequeño de palabras, de mayor a menor, cuya suma llega a p (siempre al menos una)."
+    porque: "Se adapta: si el modelo está seguro quedan pocas palabras; si duda, muchas."
+  - id: R9
+    regla: "top_k < 1 o top_p fuera de (0, 1] son un error claro."
+    porque: No tienen sentido; mejor avisar que elegir algo raro.
 antes: [Hay un entrenamiento con checkpoints (CU-entrenar-modelo)]
 despues: [Texto impreso en la terminal]
 contrato:
