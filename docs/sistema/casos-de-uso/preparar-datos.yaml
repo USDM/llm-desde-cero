@@ -1,0 +1,36 @@
+schema_version: 1
+tipo: caso_de_uso
+id: CU-preparar-datos
+version: 1
+estado: vigente
+titulo: Preparar los datos de entrenamiento
+que_hace: >
+  Convierte un fichero de cuentos en números con el tokenizador, lo parte en entrenamiento y
+  validación por cuentos completos y guarda los dos trozos en disco como enteros de 2 bytes.
+decide:
+  agente: el código codifica y parte; el resultado es determinista
+  persona: elige el fichero, el tokenizador y la fracción de validación
+entrada: python -m llm.data prepare --tokenizer DIR --input FICHERO --out DIR
+reglas:
+  - id: R1
+    regla: La validación son los últimos cuentos (por defecto el 5 %); ningún cuento queda partido entre los dos trozos.
+    porque: Medir con cuentos que el modelo nunca ha visto dice si aprende el lenguaje o solo memoriza.
+  - id: R2
+    regla: Los tokens se guardan como enteros de 2 bytes (uint16).
+    porque: Con 10.000 piezas caben de sobra (hasta 65.535) y ocupan la mitad que con 4 bytes.
+  - id: R3
+    regla: Los ficheros se leen sin cargarlos enteros en memoria (memmap).
+    porque: Con los 2 GB de la fase 3 no cabrían; así el entrenamiento solo lee los trozos que usa.
+antes: [Hay un tokenizador entrenado y un fichero de texto UTF-8]
+despues: [train.npy y val.npy en la carpeta de salida]
+contrato:
+  entradas:
+    tokenizer: {tipo: carpeta con vocab.json y merges.txt, obligatorio: true}
+    input: {tipo: fichero de texto, obligatorio: true}
+    out: {tipo: carpeta, obligatorio: true}
+  devuelve: "(tokens de entrenamiento, tokens de validación)"
+  rechazos: ["tokenizador o fichero inexistente → error con la ruta"]
+codigo: []
+vigilado_por:
+  - comando: uv run pytest tests/test_t6_entrenamiento.py
+divergencias: []

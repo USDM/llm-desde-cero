@@ -1,0 +1,39 @@
+schema_version: 1
+tipo: caso_de_uso
+id: CU-entrenar-modelo
+version: 1
+estado: vigente
+titulo: Entrenar el modelo
+que_hace: >
+  Repite el ciclo de aprendizaje (lote al azar → pérdida → gradientes → recorte → AdamW) con
+  los cuentos de entrenamiento, mide de vez en cuando la pérdida con cuentos no vistos, guarda
+  el progreso y permite retomarlo.
+decide:
+  agente: el código entrena y guarda
+  persona: lanza el entrenamiento, elige cuánto tiempo y si retoma
+entrada: python -m llm.train --data DIR --out DIR [--max-minutes N] [--resume]
+reglas:
+  - id: R1
+    regla: Cada 10 pasos se muestra la pérdida, el learning rate y la velocidad; cada 100, la pérdida de validación.
+    porque: Ver bajar la pérdida de validación es la prueba de que aprende lenguaje y no solo memoriza.
+  - id: R2
+    regla: Se guarda el progreso al empezar (paso 0), cada 200 pasos y al terminar.
+    porque: El paso 0 permite comparar el antes y el después; los intermedios, no perder trabajo.
+  - id: R3
+    regla: Retomar da exactamente lo mismo que no haber parado.
+    porque: Un entrenamiento largo debe poder pararse sin cambiar el resultado.
+  - id: R4
+    regla: Si la pérdida se vuelve NaN o infinita, el entrenamiento para con un mensaje; el último progreso guardado sigue intacto.
+    porque: Seguir con números rotos solo estropearía más los pesos.
+antes: [Datos preparados (CU-preparar-datos)]
+despues: [Carpeta del entrenamiento con run.json, metrics.jsonl y checkpoints]
+contrato:
+  entradas:
+    data: {tipo: carpeta con train.npy y val.npy, obligatorio: true}
+    out: {tipo: carpeta del entrenamiento, obligatorio: true}
+  devuelve: checkpoints y métricas en disco
+  rechazos: ["datos inexistentes → error con la ruta, código ≠ 0"]
+codigo: []
+vigilado_por:
+  - comando: uv run pytest tests/test_t6_entrenamiento.py
+divergencias: []
