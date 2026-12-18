@@ -117,3 +117,63 @@ function startObserving() {
   }), { threshold: 0.35 });
   document.querySelectorAll(".block").forEach(node => observer.observe(node));
 }
+
+/* Gráfica de una línea (una sola serie: el título la nombra, sin leyenda). Línea de 2px,
+   rejilla discreta, cruceta + tooltip al pasar el ratón, y se dibuja de izquierda a derecha. */
+function lineChart(points, o = {}) {
+  const NS = "http://www.w3.org/2000/svg";
+  const width = o.width ?? 640, height = o.height ?? 260, pad = { l: 56, r: 16, t: 14, b: 38 };
+  const xs = points.map(p => p.x), ys = points.map(p => p.y);
+  const xMin = o.xMin ?? Math.min(...xs), xMax = o.xMax ?? Math.max(...xs);
+  const yMin = o.yMin ?? Math.min(0, ...ys), yMax = o.yMax ?? Math.max(...ys) * 1.05;
+  const X = x => pad.l + (x - xMin) / (xMax - xMin) * (width - pad.l - pad.r);
+  const Y = y => height - pad.b - (y - yMin) / (yMax - yMin) * (height - pad.t - pad.b);
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("width", width); svg.setAttribute("height", height); svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  svg.style.maxWidth = "100%"; svg.style.height = "auto";
+  const add = (tag, attrs, parent = svg) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); parent.append(n); return n; };
+  const yFormat = o.yFormat ?? (v => v.toFixed(2)), xFormat = o.xFormat ?? (v => String(Math.round(v)));
+  for (let i = 0; i <= 4; i++) {
+    const value = yMin + (yMax - yMin) * i / 4, y = Y(value);
+    add("line", { x1: pad.l, x2: width - pad.r, y1: y, y2: y, stroke: css("--border"), "stroke-width": 1 });
+    const label = add("text", { x: pad.l - 8, y: y + 4, "text-anchor": "end", fill: css("--text-secondary") }); label.textContent = yFormat(value);
+  }
+  for (let i = 0; i <= 5; i++) {
+    const value = xMin + (xMax - xMin) * i / 5;
+    const label = add("text", { x: X(value), y: height - pad.b + 16, "text-anchor": "middle", fill: css("--text-secondary") }); label.textContent = xFormat(value);
+  }
+  if (o.xLabel) { const t = add("text", { x: (pad.l + width - pad.r) / 2, y: height - 4, "text-anchor": "middle", fill: css("--text-secondary") }); t.textContent = o.xLabel; }
+  if (o.yLabel) { const t = add("text", { x: 12, y: pad.t + 2, fill: css("--text-secondary") }); t.textContent = o.yLabel; }
+  for (const mark of o.marks ?? []) {   // líneas verticales de referencia con su etiqueta
+    add("line", { x1: X(mark.x), x2: X(mark.x), y1: pad.t, y2: height - pad.b, stroke: css("--text-secondary"), "stroke-dasharray": "3 4" });
+    const t = add("text", { x: X(mark.x) + 4, y: pad.t + 12, fill: css("--text-secondary") }); t.textContent = mark.label;
+  }
+  const path = add("path", { d: points.map((p, i) => `${i ? "L" : "M"}${X(p.x)},${Y(p.y)}`).join(" "), fill: "none",
+    stroke: o.color ?? css("--seq-strong"), "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" });
+  const crossLine = add("line", { y1: pad.t, y2: height - pad.b, stroke: css("--text-secondary"), opacity: 0 });
+  const dot = add("circle", { r: 4, fill: o.color ?? css("--seq-strong"), stroke: css("--surface-1"), "stroke-width": 2, opacity: 0 });
+  const tipBox = add("rect", { rx: 4, fill: css("--surface-1"), stroke: css("--border"), opacity: 0 });
+  const tip = add("text", { opacity: 0 });
+  const hit = add("rect", { x: pad.l, y: pad.t, width: width - pad.l - pad.r, height: height - pad.t - pad.b, fill: "transparent" });
+  hit.addEventListener("mousemove", event => {
+    const box = svg.getBoundingClientRect(), mouseX = (event.clientX - box.left) * width / box.width;
+    let nearest = points[0];
+    for (const p of points) if (Math.abs(X(p.x) - mouseX) < Math.abs(X(nearest.x) - mouseX)) nearest = p;
+    crossLine.setAttribute("x1", X(nearest.x)); crossLine.setAttribute("x2", X(nearest.x)); crossLine.setAttribute("opacity", 1);
+    dot.setAttribute("cx", X(nearest.x)); dot.setAttribute("cy", Y(nearest.y)); dot.setAttribute("opacity", 1);
+    tip.textContent = (o.tooltip ?? (p => `${xFormat(p.x)} → ${yFormat(p.y)}`))(nearest);
+    const tx = Math.min(X(nearest.x) + 10, width - 170), ty = Math.max(Y(nearest.y) - 12, pad.t + 12);
+    tip.setAttribute("x", tx + 6); tip.setAttribute("y", ty); tip.setAttribute("opacity", 1);
+    const bb = tip.getBBox ? tip.getBBox() : { width: 120, height: 14 };
+    tipBox.setAttribute("x", tx); tipBox.setAttribute("y", ty - bb.height + 2); tipBox.setAttribute("width", bb.width + 12); tipBox.setAttribute("height", bb.height + 6); tipBox.setAttribute("opacity", 1);
+  });
+  hit.addEventListener("mouseleave", () => [crossLine, dot, tip, tipBox].forEach(n => n.setAttribute("opacity", 0)));
+  return {
+    svg,
+    async draw(ms, alive) {
+      const length = path.getTotalLength ? path.getTotalLength() : 1000;
+      path.style.strokeDasharray = length; path.style.strokeDashoffset = length;
+      await animate(ms, e => path.style.strokeDashoffset = length * (1 - e), alive);
+    },
+  };
+}

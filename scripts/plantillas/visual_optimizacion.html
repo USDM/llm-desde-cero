@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cómo aprende el modelo, de principio a fin</title>
+<style>
+__BASE_CSS__
+.hbar { display: grid; grid-template-columns: 230px 1fr 120px; gap: 10px; align-items: center; margin: 5px 0; font-size: 14px; }
+.hbar .track { background: var(--surface-0); border-radius: 4px; height: 18px; border: 1px solid var(--border); }
+.hbar .fill { height: 16px; border-radius: 0 4px 4px 0; background: var(--seq-strong); width: 0; transition: width 1.2s ease; }
+.hbar .val { font: 13px ui-monospace, Menlo, monospace; }
+.cycle { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.cycle .box { border: 1.5px solid var(--border); border-radius: 8px; padding: 6px 10px; background: var(--surface-0); transition: all .35s; }
+.cycle .box.on { border-color: var(--text-primary); box-shadow: 0 0 0 2px var(--text-primary) inset; background: var(--surface-1); }
+.big { font: 600 28px ui-monospace, Menlo, monospace; }
+.kv { display: grid; grid-template-columns: 230px auto; gap: 4px 12px; font-size: 14px; }
+.kv .k { color: var(--text-secondary); text-align: right; }
+.kv .v { font-family: ui-monospace, Menlo, monospace; }
+.chain { display: flex; flex-direction: column; gap: 0; max-width: 860px; }
+.node { display: grid; grid-template-columns: 44px 1fr 220px; gap: 12px; align-items: center; border: 1.5px solid var(--border); border-radius: 10px;
+  padding: 10px 14px; background: var(--surface-0); opacity: .35; transition: all .45s; }
+.node.on { opacity: 1; background: var(--surface-1); box-shadow: 0 0 0 2px var(--edge) inset; }
+.node.done { opacity: 1; }
+.node .num { width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; background: var(--edge); }
+.node .what b { font-size: 15px; } .node .what .from { font-size: 13px; color: var(--text-secondary); }
+.node .value { font: 600 18px ui-monospace, Menlo, monospace; text-align: right; }
+.link { margin-left: 28px; height: 26px; border-left: 3px solid var(--edge); position: relative; font-size: 12px; color: var(--text-secondary); padding-left: 12px; display: flex; align-items: center; opacity: .35; transition: opacity .45s; }
+.link.on { opacity: 1; }
+.fwd { --edge: #257de0; } .bwd { --edge: #f47230; } .upd { --edge: #00a888; }
+.legend-chain { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; margin: 8px 0 14px; }
+.legend-chain span::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; background: var(--edge); }
+.node { grid-template-columns: 44px 1fr 200px; }
+.node .body { grid-column: 1 / -1; display: grid; grid-template-columns: 150px 1fr; gap: 6px 14px; margin-top: 8px; font-size: 14px; }
+.node .body .lab { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); padding-top: 3px; }
+.node .body .formula { font: 16px "Cambria Math", "STIX Two Math", Georgia, serif; background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; overflow-x: auto; }
+.node .body .nums { font: 12.5px ui-monospace, Menlo, monospace; line-height: 1.7; overflow-x: auto; }
+.node .body .nums b { color: var(--text-primary); }
+.node .body .terms { display: flex; flex-wrap: wrap; gap: 2px 10px; }
+.node.on, .node.done { opacity: 1; }
+.node { opacity: .55; }
+.ok { color: #0aac23; font-weight: 700; }
+i.v { font-style: italic; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div class="layout">
+<nav class="map" id="map"></nav>
+<main id="main"></main>
+</div>
+</div>
+<script>
+const D = __DATOS__;
+__BASE_JS__
+
+const PAIRS = D.palabras.slice(0, -1).map((w, i) => [w.trim(), D.palabras[i + 1].trim()]);
+const G = D.gradiente, A = D.adam;
+const nf = n => n.toLocaleString("es-ES");
+const pp = (p, d = 4) => (p * 100).toFixed(d) + " %";
+function probBars(stage, values, max = 1, digits = 4) {
+  const fills = PAIRS.map(([seen, correct], i) => {
+    const f = el("div", { class: "fill" });
+    const v = el("span", { class: "val" }, pp(values[i], digits));
+    stage.append(el("div", { class: "hbar" }, el("span", {}, `tras «${seen}» → «${correct}»`), el("div", { class: "track" }, f), v));
+    return [f, v];
+  });
+  return { fills, set(vals, d = digits) { fills.forEach(([f, v], i) => { f.style.width = Math.max(.5, vals[i] / max * 100) + "%"; v.textContent = pp(vals[i], d); }); } };
+}
+
+/* =========================== PORTADA =========================== */
+main.append(el("h1", {}, "Cómo aprende el modelo, de principio a fin"),
+  el("p", { class: "lead", html: `Una sola página, de arriba abajo. Hasta ahora el modelo tenía sus ${nf(D.parametros)} números al azar y no sabía nada. Aquí lo vemos <b>aprender</b>: mide cuánto se equivoca, calcula hacia dónde mover cada número y lo mueve. Repitiéndolo, acaba sabiéndose de memoria la frase «${D.frase}».<br>Números <b>reales</b> del código (<span class="mono">src/llm/training/</span>), con un modelo pequeño (vectores de ${D.config.d_model} números, ${D.config.num_layers} bloques).` }));
+
+part("0. Qué queremos conseguir", "Objetivo");
+block({
+  kicker: "El objetivo", title: "Que la palabra correcta reciba cada vez más porcentaje", map: "El objetivo",
+  que: `<p><b>Aprender</b> es ajustar los números del modelo (sus <b>parámetros</b>) para que, en cada posición, la palabra que de verdad viene después reciba <b>más porcentaje</b>.</p>`,
+  porque: `<p>Con los números al azar, el modelo reparte por igual: la palabra correcta recibe ≈ 0,01 %, como las otras 9.999. No sirve para nada.</p>`,
+  paraque: `<p>Llegar a un modelo que apueste fuerte por la palabra correcta. Aquí, con una sola frase, lo veremos pasar de 0,01 % a ≈ 99 % en cada posición.</p>`,
+  comoTexto: `<p>Antes (barras casi invisibles) y después de aprender. Fíjate en que «a» aparece dos veces con siguientes distintas («time» y «little») y el modelo acierta las dos: no mira solo la palabra, también <b>las anteriores</b> (la atención).</p>`,
+  como: async (stage, alive) => {
+    const bars = probBars(stage, D.prob_antes); bars.set(D.prob_antes);
+    await sleep(1500); if (!alive()) return; bars.set(D.prob_despues, 2);
+  },
+});
+
+/* =========================== DICCIONARIO =========================== */
+part("1. Las ideas que hacen falta (con dibujo)", "Diccionario");
+const dict = el("div", { class: "dict", id: "dict" }); main.append(dict);
+map.append(el("a", { href: "#dict" }, "Las 10 ideas"));
+function card(title, html, visual) { const c = el("div", { class: "card" }, el("h4", {}, title), el("div", { html })); if (visual) c.append(visual); dict.append(c); return c; }
+
+card("Parámetro", `<p>Cada número que el modelo <b>aprende</b>: los pesos de todas sus tablas y matrices. Este modelo pequeño tiene <b>${nf(D.parametros)}</b>. Empiezan al azar.</p>`);
+const lossCard = card("Pérdida (el error)", `<p>Un <b>único número</b> que dice cuánto se equivoca el modelo. Para cada posición se mira el porcentaje que dio a la palabra correcta y se calcula <b>−log</b> de ese porcentaje; la pérdida es la media. <b>0</b> = acierta con el 100 %. Cuanto menos porcentaje da a la correcta, más alta.</p>`);
+{
+  const pts = []; for (let i = 1; i <= 200; i++) { const p = i / 200; pts.push({ x: p * 100, y: -Math.log(p) }); }
+  const c = lineChart(pts, { width: 300, height: 190, yMax: 6, xLabel: "% dado a la palabra correcta", yLabel: "pérdida", xFormat: v => Math.round(v) + "%", tooltip: p => `${p.x.toFixed(1)} % → pérdida ${p.y.toFixed(2)}` });
+  lossCard.append(c.svg, el("div", { class: "tag mono" }, "100 % → 0 · 50 % → 0,69 · 1 % → 4,61 · 0,01 % → 9,21"));
+}
+const gradCard = card("Gradiente", `<p>Para <b>cada</b> parámetro, un número que responde: «si subo un poquito este peso, ¿la pérdida <b>sube</b> o <b>baja</b>, y cuánto?». Negativo = subirlo <b>baja</b> el error (conviene subirlo). Es la <b>pendiente</b> de la cuesta en la que estamos.</p>`);
+{
+  const pts = []; for (let i = 0; i <= 100; i++) { const w = -2 + i * .04; pts.push({ x: w, y: (w - .8) ** 2 + .3 }); }
+  const c = lineChart(pts, { width: 300, height: 170, xLabel: "valor de un peso", yLabel: "pérdida", xFormat: v => v.toFixed(1), marks: [{ x: -.6, label: "aquí: pendiente negativa → subir el peso" }] });
+  gradCard.append(c.svg);
+}
+card("Retropropagación (backward)", `<p>La forma de calcular <b>todos</b> los gradientes de una vez, desde la pérdida hacia atrás por todas las piezas del modelo. La hace PyTorch automáticamente con <span class="mono">loss.backward()</span>: nosotros solo escribimos el camino hacia delante.</p>`);
+card("Learning rate (tamaño del paso)", `<p>Cuánto se mueve cada peso en cada paso. <b>Demasiado pequeño</b>: aprende lentísimo. <b>Demasiado grande</b>: se pasa de largo y el error rebota o se dispara. Lo habitual: empezar suave (<b>calentamiento</b>), subir y bajar poco a poco al final (<b>coseno</b>).</p>`);
+card("Paso (de entrenamiento)", `<p>Una vuelta completa del ciclo: predecir → medir el error → calcular gradientes → mover los pesos. Aquí daremos ${D.pasos} pasos; en el PR 6, unos 800.</p>`,
+  el("div", { class: "cycle" }, ...["predecir", "error", "gradientes", "recortar", "mover pesos", "↺"].map(t => el("span", { class: "box" }, t))));
+card("Norma", `<p>El «tamaño total» de muchos números juntos: raíz de la suma de sus cuadrados. La <b>norma de los gradientes</b> dice cuán grande sería el paso en conjunto.</p>`);
+card("Recorte de gradiente", `<p>Si la norma de los gradientes supera un límite (1,0), se <b>encogen todos</b> en la misma proporción. Así un ejemplo raro no puede dar un paso desproporcionado y estropear lo aprendido.</p>`);
+card("AdamW", `<p>La <b>receta</b> para mover cada peso. En vez de usar solo el gradiente de ahora, recuerda dos medias de los anteriores: <b>hacia dónde</b> suele empujar (da inercia, como una bola que rueda) y <b>cuánto</b> suele moverse (da prudencia a los pesos inquietos). La <b>W</b> es el <b>weight decay</b>: encoger un poco todos los pesos en cada paso para que no crezcan sin control.</p>`);
+card("Memorizar no es aprender", `<p>Aquí entrenamos con <b>una sola frase</b>, así que el modelo se la aprende de memoria. Es una <b>prueba</b> de que todas las piezas funcionan juntas. Aprender lenguaje de verdad exige miles de cuentos y comprobar con cuentos que el modelo <b>no ha visto</b> (PR 6).</p>`);
+main.append(el("div", { class: "flow-arrow" }, "↓"));
+
+/* =========================== EL CICLO =========================== */
+part("2. Un paso de aprendizaje, por dentro", "Un paso");
+
+block({
+  kicker: "Paso 1", title: "Predecir: ¿cuánto porcentaje da a la palabra correcta?", map: "1 · Predecir",
+  que: `<p>Se pasa la frase por el modelo (PR #21) y, en cada posición, se mira <b>qué porcentaje dio a la palabra que de verdad viene después</b>.</p>`,
+  porque: `<p>Para corregir al modelo primero hay que saber <b>cómo de mal</b> lo está haciendo.</p>`,
+  paraque: `<p>Tener un porcentaje por posición: ${PAIRS.length} predicciones con una sola frase de ${D.palabras.length} trozos.</p>`,
+  nuevas: `<p>Ninguna: es el modelo del PR #21.</p>`,
+  input: () => el("div", { class: "row" }, el("span", { class: "chip" }, `«${D.frase}»`)), inputDesc: `${D.palabras.length} tokens`,
+  output: () => { const s = el("div"); probBars(s, D.prob_antes, .0003).set(D.prob_antes); return s; }, outputDesc: "% dado a la palabra correcta (escala ampliada: todo ronda 0,01 %)",
+});
+
+block({
+  kicker: "Paso 2", title: "Medir el error: la pérdida", map: "2 · La pérdida",
+  que: `<p>Se calcula <b>−log</b> del porcentaje de cada posición y se hace la <b>media</b>: un solo número, la <b>pérdida</b> (función <span class="mono">cross_entropy</span>).</p>`,
+  porque: `<p>Para mejorar hace falta <b>un solo número</b> que bajar. −log castiga mucho dar poco porcentaje a la correcta y no castiga nada darle el 100 %.</p>`,
+  paraque: `<p>Tener la «nota» del modelo: ahora <b>${D.perdida_inicial}</b>, casi igual que adivinar al azar (ln 10.000 = ${D.ln_vocab}). El objetivo es bajarla.</p>`,
+  nuevas: `<p><b>Pérdida</b> (ver el diccionario).</p>`,
+  comoTexto: `<p>Posición a posición: porcentaje → −log → media.</p>`,
+  como: async (stage, alive) => {
+    const t = el("table", { class: "t" }, el("tr", {}, el("th", {}, "posición"), el("th", {}, "% a la correcta"), el("th", {}, "−log(%)")));
+    stage.append(t);
+    let sum = 0;
+    for (let i = 0; i < PAIRS.length; i++) {
+      if (!alive()) return; const p = D.prob_antes[i], l = -Math.log(p); sum += l;
+      t.append(el("tr", {}, el("td", {}, `tras «${PAIRS[i][0]}» → «${PAIRS[i][1]}»`), el("td", { class: "mono" }, pp(p)), el("td", { class: "mono" }, l.toFixed(4))));
+      await sleep(260);
+    }
+    stage.append(el("div", { class: "row" }, el("span", { class: "tag" }, `media de las ${PAIRS.length} =`), el("span", { class: "big" }, (sum / PAIRS.length).toFixed(4))));
+  },
+});
+
+block({
+  kicker: "Paso 3", title: "Gradientes: hacia dónde mover cada número", map: "3 · Gradientes",
+  que: `<p><span class="mono">loss.backward()</span> calcula un <b>gradiente</b> para cada uno de los ${nf(D.parametros)} parámetros: si subirlo un poco haría subir o bajar la pérdida, y cuánto.</p>`,
+  porque: `<p>Hay demasiados números para probar a mano cuáles mover. El gradiente lo dice para <b>todos a la vez</b>.</p>`,
+  paraque: `<p>Saber <b>en qué dirección</b> mover cada peso para que el error baje.</p>`,
+  nuevas: `<p><b>Gradiente</b>, <b>retropropagación</b> (ver el diccionario).</p>`,
+  comoTexto: `<p>Comprobación con un peso real: el de la fila de «${G.palabra.trim()}» (la palabra correcta tras «Once») en la capa de salida. Lo empujamos a mano +${G.empujon} y medimos.</p>`,
+  como: async (stage, alive) => {
+    const kv = el("div", { class: "kv" });
+    const rows = [["gradiente de ese peso", fmt(G.valor, 6)], ["predicción: gradiente × empujón", `${fmt(G.valor, 6)} × ${G.empujon} = ${G.cambio_previsto.toFixed(8)}`],
+      ["cambio real de la pérdida al empujarlo", G.cambio_real.toFixed(8)], ["conclusión", "coinciden: el gradiente acierta. Negativo → subir este peso baja el error."]];
+    stage.append(kv);
+    for (const [k, v] of rows) { if (!alive()) return; kv.append(el("div", { class: "k" }, k), el("div", { class: "v" }, v)); await sleep(900); }
+    stage.append(el("div", { class: "q6", style: { marginTop: "12px" } },
+      el("div", { class: "row" }, el("span", { class: "tag" }, `gradientes de la fila de «${G.palabra.trim()}» (la correcta):`), vector(G.fila_correcta, { s: true, max: .2 })),
+      el("div", { class: "row" }, el("span", { class: "tag" }, `gradientes de la fila de «${G.otra_palabra}» (no tiene nada que ver):`), vector(G.fila_otra, { s: true, max: .2 })),
+      el("p", { class: "tag" }, "La fila de la palabra correcta recibe gradientes grandes (hay mucho que corregir); la de «dog», casi cero.")));
+  },
+});
+
+block({
+  kicker: "Paso 4", title: "Recortar: que ningún paso sea desproporcionado", map: "4 · Recortar",
+  que: `<p>Se calcula la <b>norma</b> de todos los gradientes juntos. Si pasa de 1,0, se encogen todos en la misma proporción (<span class="mono">clip_gradient_norm</span>).</p>`,
+  porque: `<p>Un ejemplo raro puede producir gradientes enormes; un paso enorme puede deshacer lo aprendido.</p>`,
+  paraque: `<p>Un entrenamiento estable. Aquí la norma era <b>${D.recorte.norma_antes}</b> → recortada a <b>${D.recorte.norma_despues}</b>.</p>`,
+  nuevas: `<p><b>Norma</b>, <b>recorte de gradiente</b> (ver el diccionario).</p>`,
+  como: async (stage, alive) => {
+    const max = D.recorte.norma_antes * 1.1;
+    const f = el("div", { class: "fill" }), v = el("span", { class: "val" }, D.recorte.norma_antes.toFixed(4));
+    stage.append(el("div", { class: "hbar" }, el("span", {}, "norma de los gradientes"), el("div", { class: "track", style: { backgroundImage: `linear-gradient(to right, transparent calc(${100 / max}% - 1px), ${css("--neg")} calc(${100 / max}% - 1px), ${css("--neg")} ${100 / max}%, transparent ${100 / max}%)` } }, f), v),
+      el("p", { class: "tag" }, "La línea roja es el límite (1,0)."));
+    await sleep(150); f.style.width = D.recorte.norma_antes / max * 100 + "%"; await sleep(1600); if (!alive()) return;
+    f.style.width = D.recorte.norma_despues / max * 100 + "%"; v.textContent = D.recorte.norma_despues.toFixed(4);
+  },
+});
+
+block({
+  kicker: "Paso 5", title: "AdamW mueve los pesos", map: "5 · AdamW",
+  que: `<p>Con los gradientes ya recortados, <b>AdamW</b> mueve los ${nf(D.parametros)} parámetros a la vez. Para cada uno: actualiza sus dos medias (hacia dónde, cuánto) y da un paso del tamaño del <b>learning rate</b>.</p>`,
+  porque: `<p>Usar el gradiente tal cual da pasos torpes: muy grandes para pesos inquietos, muy pequeños para los demás. Adam los equilibra.</p>`,
+  paraque: `<p>Que el error baje. Tras <b>este único paso</b>, la pérdida pasa de <b>${D.perdida_inicial}</b> a <b>${D.perdida_tras_un_paso}</b>.</p>`,
+  nuevas: `<p><b>AdamW</b>, <b>learning rate</b> (ver el diccionario).</p>`,
+  comoTexto: `<p>El mismo peso de antes, por dentro de AdamW:</p>`,
+  como: async (stage, alive) => {
+    const kv = el("div", { class: "kv" });
+    const rows = [["peso antes", fmt(A.peso_antes, 6)], ["gradiente (recortado)", fmt(A.gradiente, 8)], ["learning rate de este paso", A.learning_rate.toFixed(4)],
+      ["media «hacia dónde»", fmt(A.media_gradiente, 8)], ["media «cuánto» (al cuadrado)", A.media_cuadrado.toFixed(10)],
+      ["peso después", `${fmt(A.peso_despues, 6)}  (se movió ${fmt(A.peso_despues - A.peso_antes, 6)}: hacia arriba, como pedía el gradiente)`]];
+    stage.append(kv);
+    for (const [k, v] of rows) { if (!alive()) return; kv.append(el("div", { class: "k" }, k), el("div", { class: "v" }, v)); await sleep(800); }
+    stage.append(el("p", { class: "tag" }, "En el primer paso, Adam mueve cada peso casi exactamente el learning rate (0,001) en la dirección contraria al gradiente; después, sus medias le dan inercia y prudencia."));
+  },
+});
+
+/* =========================== REPETIR =========================== */
+part("3. Repetirlo muchas veces", "Repetir");
+block({
+  kicker: "Paso 6", title: `Repetir ${D.pasos} pasos: la pérdida baja`, map: "6 · Repetir",
+  que: `<p>El mismo ciclo (predecir → error → gradientes → recortar → AdamW) <b>${D.pasos} veces</b> con la misma frase.</p>`,
+  porque: `<p>Cada paso solo mejora un poquito; hacen falta muchos.</p>`,
+  paraque: `<p>Ver la curva de aprendizaje: la pérdida baja de <b>${D.perdida_inicial}</b> a <b>${D.perdida_final}</b>, y cada palabra correcta sube de ≈ 0,01 % a ≈ 99 %.</p>`,
+  comoTexto: `<p>Pasa el ratón por la curva para ver cada paso. Al principio baja despacio (calentamiento: pasos pequeños), luego en picado, y al final se estabiliza.</p>`,
+  como: async (stage, alive) => {
+    const chart = lineChart(D.curva.map(p => ({ x: p.paso, y: p.perdida })), { yMin: 0, yMax: 10, xLabel: "paso", yLabel: "pérdida", tooltip: p => `paso ${p.x} → pérdida ${p.y.toFixed(4)}` });
+    stage.append(el("div", { class: "headtitle" }, "Pérdida en cada paso"), chart.svg);
+    await chart.draw(3000, alive); if (!alive()) return;
+    stage.append(el("div", { class: "headtitle", style: { marginTop: "14px" } }, "% dado a la palabra correcta: antes → después"));
+    const bars = probBars(stage, D.prob_antes); bars.set(D.prob_antes); await sleep(600); if (!alive()) return; bars.set(D.prob_despues, 2);
+  },
+});
+block({
+  kicker: "Paso 7", title: "El programa de learning rate que usaremos de verdad", map: "7 · Learning rate", arrowAfter: false,
+  que: `<p>La función <span class="mono">cosine_learning_rate</span> decide el tamaño del paso en cada momento: sube en línea recta durante el <b>calentamiento</b> (${D.lr_real_config.warmup_steps} pasos) hasta ${D.lr_real_config.max_learning_rate}, y baja en forma de <b>coseno</b> hasta ${D.lr_real_config.min_learning_rate} al llegar al paso ${D.lr_real_config.total_steps}.</p>`,
+  porque: `<p>Al principio los pesos al azar dan gradientes poco fiables: mejor pasos pequeños. Al final conviene afinar: pasos pequeños otra vez.</p>`,
+  paraque: `<p>Es el programa con el que entrenaremos con TinyStories en el PR 6.</p>`,
+  como: async (stage, alive) => {
+    const chart = lineChart(D.lr_real.map(p => ({ x: p.paso, y: p.lr })), { yMin: 0, xLabel: "paso", yLabel: "learning rate", yFormat: v => v.toFixed(4),
+      marks: [{ x: D.lr_real_config.warmup_steps, label: "fin del calentamiento" }], tooltip: p => `paso ${p.x} → ${p.y.toFixed(6)}` });
+    stage.append(chart.svg); await chart.draw(2500, alive);
+  },
+});
+
+/* =========================== CÓMO SE CONECTA TODO =========================== */
+part("4. Cómo se conecta todo", "Conectarlo todo");
+const C = D.cadena;
+block({
+  kicker: "Conectarlo todo", title: "Un mismo número, de principio a fin del ciclo", map: "Un número, todo el ciclo",
+  que: `<p>Seguimos <b>un solo peso</b> (el de la fila de «${G.palabra.trim()}», columna 0, en la capa de salida) y vemos <b>de dónde sale cada número y adónde va</b>: cómo el peso produce una puntuación, la puntuación un porcentaje, el porcentaje la pérdida… y cómo la pérdida vuelve hacia atrás hasta cambiar ese mismo peso.</p><p>Cada cajita tiene tres partes: la <b>fórmula</b>, la misma fórmula <b>con los números reales</b>, y <b>qué significa</b> en llano.</p>`,
+  porque: `<p>Cada cálculo por separado se entiende, pero no es fácil ver que son <b>una sola cadena</b>: cada uno usa el resultado del anterior.</p>`,
+  paraque: `<p>Ver el ciclo completo con números reales, y por qué al final <b>la pérdida baja</b>.</p>`,
+  comoTexto: `<div class="legend-chain"><span class="fwd">hacia delante: calcular la predicción y el error</span><span class="bwd">hacia atrás: el error dice cómo corregir</span><span class="upd">corregir y volver a medir</span></div>`,
+  como: async (stage, alive) => {
+    const w0 = A.peso_antes, h = C.antes.numero_que_multiplica, X = C.detalle;
+    const n4 = v => fmt(v, 4), up = `«${PAIRS[0][1]}»`, once = `«${PAIRS[0][0]}»`;
+    const products = X.vector_pos0.map((v, j) => `<span>${j === 0 ? "<b>" : ""}(${n4(v)})×(${n4(X.fila_peso[j])})${j === 0 ? "</b>" : ""}</span>`).join(" + ");
+    const products2 = X.vector_pos0_despues.map((v, j) => `<span>(${n4(v)})×(${n4(X.fila_peso_despues[j])})</span>`).join(" + ");
+    const gradTerms = X.prob_upon_por_posicion.map((p, i) => ({ i, p, y: X.es_objetivo[i], h0: X.h0_por_posicion[i], t: (p - X.es_objetivo[i]) * X.h0_por_posicion[i] / PAIRS.length }));
+    const restSum = gradTerms.filter(t => !t.y).reduce((a, t) => a + t.t, 0), mainTerm = gradTerms.find(t => t.y);
+    const [b1, b2] = X.betas, g = A.gradiente, lr = A.learning_rate;
+    const m = (1 - b1) * g, v = (1 - b2) * g * g, mh = m / (1 - b1), vh = v / (1 - b2);
+    // [tipo, título, valor, fórmula, con los números, qué significa]
+    const steps = [
+      ["fwd", "El peso", fmt(w0, 6),
+        `<i class="v">w</i> = <i class="v">W</i><sub>salida</sub>[${up}, 0]`,
+        `<i class="v">w</i> = <b>${fmt(w0, 6)}</b>`,
+        `Un número de la tabla de la capa de salida (${nf(D.config.vocab_size)} filas × ${D.config.d_model} columnas): fila de ${up}, columna 0. Empezó al azar.`],
+      ["fwd", `Puntuación de ${up} tras ${once}`, n4(C.antes.puntuacion),
+        `<i class="v">s</i> = Σ<sub><i class="v">j</i>=0…${D.config.d_model - 1}</sub> <i class="v">h</i><sub><i class="v">j</i></sub> · <i class="v">W</i><sub>salida</sub>[${up}, <i class="v">j</i>]`,
+        `<div class="terms">${products}</div>= <b>${n4(C.antes.puntuacion)}</b>   (el 1.er término es nuestro peso: ${n4(h)} × ${fmt(w0, 6)})`,
+        `<i class="v">h</i> es el vector de ${once} al salir de los bloques (${D.config.d_model} números). Se multiplica número a número por la fila de ${up} y se suma: es el «parecido» entre los dos. Nuestro peso solo toca el primer término.`],
+      ["fwd", `Porcentaje de ${up}`, pp(C.antes.prob),
+        `<i class="v">p</i> = <i class="v">e</i><sup><i class="v">s</i></sup> ⁄ Σ<sub><i class="v">k</i>=1…${nf(D.config.vocab_size)}</sub> <i class="v">e</i><sup><i class="v">s</i><sub><i class="v">k</i></sub></sup>`,
+        `<i class="v">e</i><sup>${n4(C.antes.puntuacion)}</sup> = ${X.exp_puntuacion.toFixed(4)}<br>Σ de las ${nf(D.config.vocab_size)} <i class="v">e</i><sup><i class="v">s</i></sup> de esa posición = ${X.suma_exp_pos0.toFixed(2)}<br><i class="v">p</i> = ${X.exp_puntuacion.toFixed(4)} ⁄ ${X.suma_exp_pos0.toFixed(2)} = <b>${C.antes.prob.toFixed(8)}</b> = ${pp(C.antes.prob)}`,
+        `softmax: como todas las puntuaciones rondan 0 y <i class="v">e</i><sup>0</sup> = 1, la suma ronda ${nf(D.config.vocab_size)} y cada palabra se lleva ≈ 1/${nf(D.config.vocab_size)}.`],
+      ["fwd", "Su error", C.antes.menos_log.toFixed(4),
+        `ℓ<sub>0</sub> = −ln <i class="v">p</i>`,
+        `ℓ<sub>0</sub> = −ln(${C.antes.prob.toFixed(8)}) = <b>${C.antes.menos_log.toFixed(4)}</b>`,
+        `El error de la posición 0. Si el modelo hubiera dado el 100 % (<i class="v">p</i> = 1), sería −ln 1 = 0.`],
+      ["fwd", "La pérdida", C.antes.perdida.toFixed(4),
+        `<i class="v">L</i> = (1⁄${PAIRS.length}) · Σ<sub><i class="v">i</i>=0…${PAIRS.length - 1}</sub> ℓ<sub><i class="v">i</i></sub>`,
+        `(${X.perdidas_posicion.map((l, i) => i === 0 ? `<b>${l.toFixed(4)}</b>` : l.toFixed(4)).join(" + ")}) ⁄ ${PAIRS.length} = <b>${C.antes.perdida.toFixed(4)}</b>`,
+        `La media de los ${PAIRS.length} errores (uno por posición). El nuestro, en negrita, es uno de ellos.`],
+      ["bwd", "Gradiente del peso", fmt(G.valor, 6),
+        `∂<i class="v">L</i>⁄∂<i class="v">w</i> = Σ<sub><i class="v">i</i></sub> ∂<i class="v">L</i>⁄∂ℓ<sub><i class="v">i</i></sub> · ∂ℓ<sub><i class="v">i</i></sub>⁄∂<i class="v">s</i><sub><i class="v">i</i></sub> · ∂<i class="v">s</i><sub><i class="v">i</i></sub>⁄∂<i class="v">w</i> = (1⁄${PAIRS.length}) · Σ<sub><i class="v">i</i></sub> (<i class="v">p</i><sub><i class="v">i</i></sub> − <i class="v">y</i><sub><i class="v">i</i></sub>) · <i class="v">h</i><sub><i class="v">i</i>,0</sub>`,
+        `posición 0 (${up} <b>era</b> la correcta, <i class="v">y</i> = 1): (${mainTerm.p.toFixed(6)} − 1) × ${n4(mainTerm.h0)} ⁄ ${PAIRS.length} = <b>${mainTerm.t.toFixed(6)}</b><br>posiciones 1…${PAIRS.length - 1} (${up} no era la correcta, <i class="v">y</i> = 0): ${gradTerms.filter(t => !t.y).map(t => `${t.p.toFixed(6)}×${n4(t.h0)}`).join(" + ")} todo ⁄ ${PAIRS.length} = ${restSum.toFixed(6)}<br>total = ${mainTerm.t.toFixed(6)} + (${restSum.toFixed(6)}) = <b>${(mainTerm.t + restSum).toFixed(6)}</b>   PyTorch calculó ${fmt(G.valor, 6)} <span class="ok">✓</span>`,
+        `La <b>regla de la cadena</b>: el peso afecta a la pérdida a través de una cadena (peso → puntuación → % → error → pérdida), y el efecto total es la <b>multiplicación</b> de los efectos de cada eslabón: ∂<i class="v">L</i>⁄∂ℓ = 1⁄${PAIRS.length} (por la media) · ∂ℓ⁄∂<i class="v">s</i> = <i class="v">p</i> − <i class="v">y</i> (lo que sale al derivar −ln softmax) · ∂<i class="v">s</i>⁄∂<i class="v">w</i> = <i class="v">h</i><sub>0</sub> (el número que multiplica al peso). Casi todo viene de la posición 0: allí ${up} merecía el 100 % y recibió el 0,01 %, así que <i class="v">p</i> − 1 ≈ −1.`],
+      ["bwd", "Gradiente recortado", fmt(g, 6),
+        `‖<i class="v">g</i>‖ = √(Σ <i class="v">g</i><sub><i class="v">k</i></sub><sup>2</sup>) ;  <i class="v">g</i>′ = <i class="v">g</i> · 1⁄(‖<i class="v">g</i>‖ + 10<sup>−6</sup>)  si ‖<i class="v">g</i>‖ &gt; 1`,
+        `‖<i class="v">g</i>‖ = √(suma de los ${nf(D.parametros)} gradientes al cuadrado) = ${D.recorte.norma_antes.toFixed(4)} &gt; 1<br>factor = 1 ⁄ ${D.recorte.norma_antes.toFixed(4)} = ${C.factor_recorte}<br><i class="v">g</i>′ = ${fmt(G.valor, 6)} × ${C.factor_recorte} = <b>${fmt(g, 6)}</b>`,
+        `Todos los gradientes se multiplican por el mismo factor: la dirección del paso se conserva y solo se reduce su tamaño.`],
+      ["upd", "AdamW mueve el peso", fmt(A.peso_despues, 6),
+        `η = η<sub>máx</sub> · <i class="v">t</i>⁄calentamiento ;  <i class="v">m</i> = β<sub>1</sub><i class="v">m</i> + (1−β<sub>1</sub>)<i class="v">g</i>′ ;  <i class="v">v</i> = β<sub>2</sub><i class="v">v</i> + (1−β<sub>2</sub>)<i class="v">g</i>′<sup>2</sup> ;  <i class="v">m̂</i> = <i class="v">m</i>⁄(1−β<sub>1</sub><sup><i class="v">t</i></sup>) ;  <i class="v">v̂</i> = <i class="v">v</i>⁄(1−β<sub>2</sub><sup><i class="v">t</i></sup>) ;  <i class="v">w</i> ← <i class="v">w</i>(1 − ηλ) − η · <i class="v">m̂</i>⁄(√<i class="v">v̂</i> + ε)`,
+        `paso <i class="v">t</i> = 1 · η = ${X.lr_max} × 1⁄${X.warmup} = ${lr} · β<sub>1</sub> = ${b1} · β<sub>2</sub> = ${b2} · λ = ${X.weight_decay} · ε = 10<sup>−8</sup><br><i class="v">m</i> = ${b1}×0 + ${(1 - b1).toFixed(2)}×(${g.toFixed(6)}) = ${m.toFixed(7)}<br><i class="v">v</i> = ${b2}×0 + ${(1 - b2).toFixed(2)}×(${g.toFixed(6)})<sup>2</sup> = ${v.toExponential(4)}<br><i class="v">m̂</i> = ${m.toFixed(7)} ⁄ ${(1 - b1).toFixed(2)} = ${mh.toFixed(6)} · <i class="v">v̂</i> = ${v.toExponential(4)} ⁄ ${(1 - b2).toFixed(2)} = ${vh.toExponential(4)} → √<i class="v">v̂</i> = ${Math.sqrt(vh).toFixed(6)}<br><i class="v">w</i> = ${fmt(w0, 6)} × (1 − ${lr}×${X.weight_decay}) − ${lr} × (${mh.toFixed(6)}) ⁄ ${Math.sqrt(vh).toFixed(6)} = ${fmt(w0, 6)} + ${lr} = <b>${fmt(A.peso_despues, 6)}</b>`,
+        `<i class="v">m</i> es la media «hacia dónde» y <i class="v">v</i> la media «cuánto» (al cuadrado). En el primer paso <i class="v">m̂</i> = <i class="v">g</i>′ y √<i class="v">v̂</i> = |<i class="v">g</i>′|, así que el cociente vale −1: el peso se mueve <b>exactamente η</b> en contra del gradiente. En pasos siguientes, la historia acumulada hace que no sea así de exacto.`],
+      ["upd", `Nueva puntuación de ${up}`, n4(C.despues.puntuacion),
+        `<i class="v">s</i>′ = Σ<sub><i class="v">j</i></sub> <i class="v">h</i>′<sub><i class="v">j</i></sub> · <i class="v">W</i>′<sub>salida</sub>[${up}, <i class="v">j</i>]`,
+        `<div class="terms">${products2}</div>= <b>${n4(C.despues.puntuacion)}</b>   (antes ${n4(C.antes.puntuacion)}: subió ${(C.despues.puntuacion - C.antes.puntuacion).toFixed(4)})<br>de esa subida, nuestro peso aporta Δ<i class="v">w</i> · <i class="v">h</i><sub>0</sub> = 0,001 × ${n4(h)} = ${(0.001 * h).toFixed(5)}`,
+        `La misma fórmula con los números nuevos. Cambian el vector <i class="v">h</i>′ <b>y</b> la fila <i class="v">W</i>′, porque en el mismo paso se movieron los ${nf(D.parametros)} pesos, cada uno con su propio gradiente.`],
+      ["upd", "Nuevo porcentaje", pp(C.despues.prob),
+        `<i class="v">p</i>′ = <i class="v">e</i><sup><i class="v">s</i>′</sup> ⁄ Σ<sub><i class="v">k</i></sub> <i class="v">e</i><sup><i class="v">s</i>′<sub><i class="v">k</i></sub></sup>`,
+        `${X.exp_puntuacion_despues.toFixed(4)} ⁄ ${X.suma_exp_pos0_despues.toFixed(2)} = <b>${C.despues.prob.toFixed(8)}</b> = ${pp(C.despues.prob)}   (antes ${pp(C.antes.prob)})`,
+        `Sube porque la puntuación de ${up} subió y la suma de todas no subió tanto.`],
+      ["upd", "Nueva pérdida", C.despues.perdida.toFixed(4),
+        `<i class="v">L</i>′ = (1⁄${PAIRS.length}) · Σ<sub><i class="v">i</i></sub> ℓ′<sub><i class="v">i</i></sub>`,
+        `(${X.perdidas_posicion_despues.map(l => l.toFixed(4)).join(" + ")}) ⁄ ${PAIRS.length} = <b>${C.despues.perdida.toFixed(4)}</b>   (antes ${C.antes.perdida.toFixed(4)})`,
+        `<b>Bajó.</b> Cada uno de los ${PAIRS.length} errores bajó un poco, porque cada peso se movió en la dirección que su gradiente indicaba.`],
+    ];
+    const chain = el("div", { class: "chain" }); stage.append(chain);
+    const nodes = [], links = [];
+    steps.forEach(([kind, title, value, formula, numbers, meaning], i) => {
+      if (i) { const l = el("div", { class: `link ${kind}` }, kind === "bwd" && steps[i - 1][0] === "fwd" ? "↩ la pérdida vuelve hacia atrás (loss.backward)" : "↓"); chain.append(l); links.push(l); }
+      const body = el("div", { class: "body" },
+        el("div", { class: "lab" }, "Fórmula"), el("div", { class: "formula", html: formula }),
+        el("div", { class: "lab" }, "Con los números"), el("div", { class: "nums", html: numbers }),
+        el("div", { class: "lab" }, "Qué significa"), el("div", { html: meaning }));
+      const n = el("div", { class: `node ${kind}` }, el("div", { class: "num" }, String(i + 1)), el("div", { class: "what" }, el("b", {}, title)), el("div", { class: "value" }, value), body);
+      chain.append(n); nodes.push(n);
+    });
+    chain.append(el("div", { class: "link upd" }, `↺ y vuelta a empezar desde el paso 1, ${D.pasos} veces: así se dibuja la curva de la pérdida`));
+    for (let i = 0; i < nodes.length; i++) {
+      if (!alive()) return;
+      if (i) { links[i - 1].classList.add("on"); nodes[i - 1].classList.replace("on", "done"); }
+      nodes[i].classList.add("on"); await sleep(i === 5 || i === 7 ? 3200 : 2000);
+    }
+    nodes[nodes.length - 1].classList.replace("on", "done"); chain.lastChild.classList.add("on");
+    stage.append(el("p", { class: "tag" }, `Todas las fórmulas se comprobaron contra el código: la suma de productos da la puntuación que calcula el modelo, y el gradiente calculado a mano con la regla de la cadena da el mismo número que PyTorch.`));
+  },
+});
+block({
+  kicker: "Conectarlo todo", title: "Qué usa cada cálculo y adónde va su resultado", map: "Tabla de conexiones", arrowAfter: false,
+  extra: () => {
+    const rows = [
+      ["Predecir", "los parámetros + la frase", "un % por palabra posible en cada posición", "la pérdida"],
+      ["Pérdida (cross_entropy)", "el % de la palabra correcta en cada posición", "un número: cuánto se equivoca", "los gradientes (backward) y la curva"],
+      ["Gradientes (backward)", "la pérdida + todo lo calculado al predecir", "un número por parámetro: hacia dónde moverlo", "el recorte"],
+      ["Recorte", "todos los gradientes", "los mismos gradientes, encogidos si su norma pasa de 1", "AdamW"],
+      ["Learning rate (coseno)", "el número de paso", "el tamaño del paso", "AdamW"],
+      ["AdamW", "gradientes recortados + learning rate + su historial", "los parámetros nuevos", "la siguiente predicción (vuelta a empezar)"],
+    ];
+    const t = el("table", { class: "t" }, el("tr", {}, el("th", {}, "cálculo"), el("th", {}, "usa"), el("th", {}, "produce"), el("th", {}, "lo usa después")));
+    rows.forEach(r => t.append(el("tr", {}, ...r.map((c, i) => el("td", { style: i === 0 ? { fontWeight: 600 } : {} }, c)))));
+    return el("div", { class: "q6 wide how" }, t, el("p", {}, "Leída de arriba abajo, cada fila usa lo que produjo la anterior, y la última alimenta otra vez a la primera: es un círculo."));
+  },
+});
+
+/* =========================== PREGUNTAS FRECUENTES =========================== */
+block({
+  kicker: "Pregunta frecuente", title: "¿Cómo sabe la pérdida cuál es la palabra correcta, y cuánto castigar?", map: "¿Cómo sabe cuál es la correcta?", arrowAfter: false,
+  que: `<p><b>La pérdida sí sabe cuál es la correcta; el modelo no.</b> La respuesta correcta en cada posición es simplemente <b>la palabra siguiente del propio texto</b>: nadie la etiqueta a mano (aprendizaje <b>autosupervisado</b>). En el código, las respuestas son la misma lista desplazada una posición: <span class="mono">inputs = tokens[:-1]</span>, <span class="mono">targets = tokens[1:]</span>.</p><p>Es un examen: el modelo es el <b>alumno</b> (responde sin ver la solución, porque la máscara le impide mirar las palabras siguientes) y la pérdida es el <b>profesor</b>, que tiene la hoja de respuestas.</p>`,
+  porque: `<p>La fórmula solo mira el % dado a la correcta: ℓ = −ln <i>p</i>. No hace falta mirar las otras 9.999: como todo suma 100 %, subir el de la correcta obliga a bajar el de las demás.</p>`,
+  paraque: `<p>¿Por qué −ln y no, por ejemplo, 1 − <i>p</i>?</p><p>1) <b>Sigue empujando cuando va muy mal</b>: de 0,01 % a 1 %, «1 − <i>p</i>» apenas cambia (0,9999 → 0,99); −ln baja de 9,2 a 4,6.<br>2) Su gradiente es <b><i>p</i> − <i>y</i></b>: fuerte cuando falla, se apaga solo cuando acierta.<br>3) La probabilidad de toda la frase es la <b>multiplicación</b> de las de cada palabra, y el logaritmo convierte multiplicaciones en sumas: bajar la pérdida = subir la probabilidad del texto entero (<i>máxima verosimilitud</i>).</p>`,
+  extra: () => {
+    const t = el("table", { class: "t" }, el("tr", {}, el("th", {}, "% dado a la correcta"), el("th", {}, "castigo −ln"), el("th", {}, "castigo 1 − p (para comparar)")));
+    [[1, "100 %"], [.5, "50 %"], [.1, "10 %"], [.01, "1 %"], [.0001, "0,01 % (al azar)"]].forEach(([p, label]) => t.append(el("tr", {}, el("td", {}, label), el("td", { class: "mono" }, (-Math.log(p)).toFixed(2)), el("td", { class: "mono" }, (1 - p).toFixed(4)))));
+    return el("div", { class: "q6 wide how" }, el("div", { class: "qt" }, "El tamaño del castigo"), t);
+  },
+});
+
+/* =========================== RESUMEN =========================== */
+part("5. Todo junto", "Resumen");
+block({
+  kicker: "Resumen", title: "El ciclo de aprendizaje", map: "Todo junto", arrowAfter: false,
+  extra: () => {
+    const rows = [["1 · Predecir", "model(frase)", "un % por palabra posible, en cada posición"], ["2 · Error", "cross_entropy", "un número: la pérdida"],
+      ["3 · Gradientes", "loss.backward() (PyTorch)", "un gradiente por parámetro"], ["4 · Recortar", "clip_gradient_norm", "gradientes con norma ≤ 1"],
+      ["5 · Mover", "AdamW.step", "parámetros un poco mejores"], ["6 · Limpiar", "AdamW.zero_grad", "gradientes borrados para el paso siguiente"], ["↺", "cosine_learning_rate", "tamaño del paso en cada vuelta"]];
+    const t = el("table", { class: "t" }, el("tr", {}, el("th", {}, "paso"), el("th", {}, "función"), el("th", {}, "qué sale")));
+    rows.forEach(r => t.append(el("tr", {}, ...r.map((c, i) => el("td", { class: i === 1 ? "mono" : "" }, c)))));
+    return el("div", { class: "q6 wide how" }, t, el("p", {}, "Siguiente PR: hacer esto con miles de cuentos de TinyStories, guardar el progreso y medir con cuentos que el modelo no ha visto."));
+  },
+});
+startObserving();
+</script>
+</body>
+</html>
