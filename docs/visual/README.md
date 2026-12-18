@@ -9,6 +9,7 @@ ejecuta el modelo; no hay números escritos a mano).
 | Atención y RoPE (PR #20) · **una página con scroll por bloques** | [atencion.html](atencion.html) | `uv run python scripts/visual_atencion.py ["tu frase"]` |
 | Modelo completo (PR #21) | [modelo.html](modelo.html) | `uv run python scripts/visual_modelo.py ["tu frase"]` |
 | Cómo aprende el modelo (PR #22) | [optimizacion.html](optimizacion.html) | `uv run python scripts/visual_optimizacion.py ["tu frase"]` |
+| Entrenar con TinyStories (PR #23) | [entrenamiento.html](entrenamiento.html) | `uv run python scripts/visual_entrenamiento.py [runs/tiny]` |
 | Atención y RoPE (PR #20) · en diapositivas | [atencion-diapositivas.html](atencion-diapositivas.html) | (el mismo comando genera las dos) |
 
 Para verla: abre el `.html` en el navegador (doble clic), o sírvela con

@@ -22,7 +22,8 @@
   texto; (2) **el código** función por función, con el fragmento y la explicación en llano
   debajo, y enlace a la línea.
 - **Página visual por PR** (formato validado por Uriel en el PR #20, `docs/visual/atencion.html`):
-  una sola página con scroll, generada por `scripts/visual_<pieza>.py` con los números reales
+  una sola página con scroll, que **empieza con un recuadro «En una frase»** (todo el proceso
+  en un solo párrafo, como Uriel lo diría bien dicho), generada por `scripts/visual_<pieza>.py` con los números reales
   (plantilla en `scripts/plantillas/`). Estructura fija: (0) qué queremos conseguir;
   (1) **diccionario**: cada idea nueva definida con un dibujo antes de usarla; (2) un **bloque
   por paso** con *qué es · por qué (el problema) · para qué · palabras nuevas · entrada → salida

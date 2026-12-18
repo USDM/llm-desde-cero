@@ -93,6 +93,8 @@ table.t td, table.t th { border-bottom: 1px solid var(--border); padding: 5px 10
 .piece { position: absolute; display: flex; gap: 2px; transition: transform 1.2s cubic-bezier(.4,.1,.2,1); }
 .bar { height: 22px; border-radius: 4px; background: var(--seq-strong); transition: width .8s ease; }
 input[type=range] { width: 200px; }
+.oneliner { border: 2px solid var(--text-primary); border-radius: 12px; padding: 14px 18px; margin: 16px 0 6px; background: var(--surface-1); font-size: 16.5px; line-height: 1.6; max-width: 900px; }
+.oneliner .qt { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 4px; }
 
 .stack { display: flex; flex-direction: column; align-items: stretch; gap: 4px; max-width: 520px; }
 .stack .box { border: 1.5px solid var(--border); border-radius: 8px; padding: 6px 12px; background: var(--surface-0); transition: all .35s; display: flex; justify-content: space-between; gap: 10px; }
@@ -272,6 +274,19 @@ function lineChart(points, o = {}) {
   }
   const path = add("path", { d: points.map((p, i) => `${i ? "L" : "M"}${X(p.x)},${Y(p.y)}`).join(" "), fill: "none",
     stroke: o.color ?? css("--seq-strong"), "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" });
+  // Segunda serie opcional (p. ej. validación): línea con puntos, leyenda y etiqueta directa al final.
+  if (o.second) {
+    const color2 = o.second.color ?? css("--k");
+    add("path", { d: o.second.points.map((p, i) => `${i ? "L" : "M"}${X(p.x)},${Y(p.y)}`).join(" "), fill: "none", stroke: color2, "stroke-width": 2, "stroke-dasharray": "6 4" });
+    o.second.points.forEach(p => add("circle", { cx: X(p.x), cy: Y(p.y), r: 4, fill: color2, stroke: css("--surface-1"), "stroke-width": 2 }));
+    const lastPoint = o.second.points[o.second.points.length - 1];
+    const label2 = add("text", { x: Math.min(X(lastPoint.x) + 6, width - pad.r - 80), y: Y(lastPoint.y) + 16, fill: css("--text-primary") }); label2.textContent = o.second.label;
+    const legend = add("g", {});
+    [[o.label ?? "serie 1", o.color ?? css("--seq-strong"), ""], [o.second.label, color2, "6 4"]].forEach(([text, color, dash], i) => {
+      add("line", { x1: width - pad.r - 170, x2: width - pad.r - 146, y1: pad.t + 10 + i * 18, y2: pad.t + 10 + i * 18, stroke: color, "stroke-width": 2, "stroke-dasharray": dash }, legend);
+      const t = add("text", { x: width - pad.r - 140, y: pad.t + 14 + i * 18, fill: css("--text-primary") }, legend); t.textContent = text;
+    });
+  }
   const crossLine = add("line", { y1: pad.t, y2: height - pad.b, stroke: css("--text-secondary"), opacity: 0 });
   const dot = add("circle", { r: 4, fill: o.color ?? css("--seq-strong"), stroke: css("--surface-1"), "stroke-width": 2, opacity: 0 });
   const tipBox = add("rect", { rx: 4, fill: css("--surface-1"), stroke: css("--border"), opacity: 0 });
@@ -309,6 +324,7 @@ const pp = p => (p * 100).toFixed(4) + " %";
 main.append(el("h1", {}, "El modelo completo: de números a la palabra siguiente"),
   el("p", { class: "lead", html: `Una sola página, de arriba abajo. En los PRs anteriores construimos las piezas por separado; aquí <b>las conectamos</b> y seguimos a la frase «${D.frase}» por <b>todo</b> el modelo, hasta que sale una predicción de la palabra siguiente.<br>Números <b>reales</b> del código (<span class="mono">src/llm/model/transformer.py</span>), en miniatura: vectores de ${CFG.d_model} números, ${CFG.num_heads} cabezas, ${CFG.num_layers} bloques. Sin entrenar. Las animaciones arrancan al llegar a cada bloque.` }));
 
+main.append(el("div", { class: "oneliner" }, el("div", { class: "qt" }, "En una frase"), el("div", { html: `Los números de la frase se convierten en <b>vectores</b> (Embedding); cada vector pasa por <b>4 bloques</b> en los que la <b>atención</b> le añade información de las palabras anteriores y <b>SwiGLU</b> la procesa, <b>sumando</b> cada vez una corrección en lugar de reemplazarlo; al final, la <b>capa de salida</b> da a cada palabra posible una <b>puntuación</b> en cada posición, que <b>softmax</b> convierte en el <b>porcentaje</b> de que sea la siguiente.` })));
 part("0. Qué queremos conseguir", "Objetivo");
 block({
   kicker: "El objetivo", title: "Que entren números y salga, en cada posición, una apuesta por la palabra siguiente", map: "El objetivo",

@@ -1,0 +1,52 @@
+schema_version: 1
+tipo: caso_de_uso
+id: CU-entrenar-modelo
+version: 1
+estado: vigente
+titulo: Entrenar el modelo
+sellada_en: {commit: "1fa68216", fecha: 2026-12-18}
+que_hace: >
+  Repite el ciclo de aprendizaje (lote al azar → pérdida → gradientes → recorte → AdamW) con
+  los cuentos de entrenamiento, mide de vez en cuando la pérdida con cuentos no vistos, guarda
+  el progreso y permite retomarlo.
+decide:
+  agente: el código entrena y guarda
+  persona: lanza el entrenamiento, elige cuánto tiempo y si retoma
+entrada: python -m llm.train --data DIR --out DIR [--max-minutes N] [--resume]
+reglas:
+  - id: R1
+    regla: Cada 10 pasos se muestra la pérdida, el learning rate y la velocidad; cada 100, la pérdida de validación.
+    porque: Ver bajar la pérdida de validación es la prueba de que aprende lenguaje y no solo memoriza.
+  - id: R2
+    regla: Se guarda el progreso al empezar (paso 0), cada 200 pasos y al terminar.
+    porque: El paso 0 permite comparar el antes y el después; los intermedios, no perder trabajo.
+  - id: R3
+    regla: Retomar da exactamente lo mismo que no haber parado.
+    porque: Un entrenamiento largo debe poder pararse sin cambiar el resultado.
+  - id: R4
+    regla: Si la pérdida se vuelve NaN o infinita, el entrenamiento para con un mensaje; el último progreso guardado sigue intacto.
+    porque: Seguir con números rotos solo estropearía más los pesos.
+antes: [Datos preparados (CU-preparar-datos)]
+despues: [Carpeta del entrenamiento con run.json, metrics.jsonl y checkpoints]
+contrato:
+  entradas:
+    data: {tipo: carpeta con train.npy y val.npy, obligatorio: true}
+    out: {tipo: carpeta del entrenamiento, obligatorio: true}
+  devuelve: checkpoints y métricas en disco
+  rechazos: ["datos inexistentes → error con la ruta, código ≠ 0"]
+recorrido:
+  pasos:
+    - {paso: 1, archivo: src/llm/train.py, linea: 86, simbolo: "save_checkpoint(checkpoint_path(run_dir, 0)", huella: "1698c258d16d80", que_hace: Guarda el modelo sin entrenar (paso 0) para comparar después., regla: [R2]}
+    - {paso: 2, archivo: src/llm/training/loop.py, linea: 28, simbolo: "def train_one_step", huella: "071c1c8f4b0e09", que_hace: "Un paso: learning rate, lote al azar, pérdida, gradientes, recorte y AdamW."}
+    - {paso: 3, archivo: src/llm/train.py, linea: 102, simbolo: "if not math.isfinite(loss):", huella: "0ceecd8d5e2d57", que_hace: Si la pérdida se rompe, para con un mensaje., regla: [R4]}
+    - {paso: 4, archivo: src/llm/train.py, linea: 108, simbolo: 'record["val_loss"] = round(estimate_validation_loss', huella: "0c23ac31ee5a82", que_hace: Cada 100 pasos mide con cuentos no vistos., regla: [R1]}
+    - {paso: 5, archivo: src/llm/train.py, linea: 113, simbolo: "if step % arguments.checkpoint_every == 0:", huella: "0b24b2ce833b79", que_hace: Guarda el progreso cada 200 pasos., regla: [R2]}
+    - {paso: 6, archivo: src/llm/train.py, linea: 82, simbolo: "start_step = load_checkpoint(latest_checkpoint(run_dir)", huella: "07dac1526a38f8", que_hace: Con --resume sigue desde el último checkpoint., regla: [R3]}
+usa: [INF-checkpoint, INF-optimizacion, INF-modelo-transformer]
+codigo:
+  - {archivo: src/llm/train.py, simbolo: "def run_training", huella: "0e90f118fdefe7", linea: 61}
+vigilado_por:
+  - comando: uv run pytest tests/test_t6_entrenamiento.py
+medido:
+  cpu_15_min: "702 pasos (32 × 128 tokens), validación 9,2185 → 3,1132, 1,2 GB de pico, 15 min 13 s en 4 núcleos (2026-12-18)"
+divergencias: []
