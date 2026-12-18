@@ -1,6 +1,6 @@
 # Feature Breakdown — FEAT-inferencia-evaluacion · automático + ahorro
 id: FEAT-inferencia-evaluacion
-lifecycle: borrador
+lifecycle: frozen_v1  # Uriel «firmo» 2026-12-18
 pieces:
   - {id: P1-suite, title: Suite de pruebas, done: "Todos los AC automáticos en xfail estricto; vigilante ampliado a evaluation.py.", fichas: {crea: [], modifica: [], no_toca_piezas: true}}
   - {id: P2-cache, title: KV cache, done: "AC-cache-logits, AC-cache-texto y ERR-cache-llena en verde; NFR-cache medido.", fichas: {crea: [INF-kv-cache], modifica: [INF-modelo-transformer, CU-generar-texto], no_toca_piezas: false}}

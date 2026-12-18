@@ -1,6 +1,6 @@
 # PR Plan — FEAT-inferencia-evaluacion
 id: FEAT-inferencia-evaluacion
-lifecycle: borrador
+lifecycle: frozen_v1  # Uriel «firmo» 2026-12-18
 base: main
 tickets:
   - {id: TK-inferencia-1, piece: P1-suite, title: "Las promesas de la fase 4 están escritas como tests", rama: feat/inferencia-1-suite, parada: ninguna, fichas: {crea: [], modifica: [], no_toca_piezas: true}}
