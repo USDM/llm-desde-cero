@@ -17,6 +17,19 @@ __BASE_CSS__
 .kv { display: grid; grid-template-columns: 230px auto; gap: 4px 12px; font-size: 14px; }
 .kv .k { color: var(--text-secondary); text-align: right; }
 .kv .v { font-family: ui-monospace, Menlo, monospace; }
+.chain { display: flex; flex-direction: column; gap: 0; max-width: 860px; }
+.node { display: grid; grid-template-columns: 44px 1fr 220px; gap: 12px; align-items: center; border: 1.5px solid var(--border); border-radius: 10px;
+  padding: 10px 14px; background: var(--surface-0); opacity: .35; transition: all .45s; }
+.node.on { opacity: 1; background: var(--surface-1); box-shadow: 0 0 0 2px var(--edge) inset; }
+.node.done { opacity: 1; }
+.node .num { width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; background: var(--edge); }
+.node .what b { font-size: 15px; } .node .what .from { font-size: 13px; color: var(--text-secondary); }
+.node .value { font: 600 18px ui-monospace, Menlo, monospace; text-align: right; }
+.link { margin-left: 28px; height: 26px; border-left: 3px solid var(--edge); position: relative; font-size: 12px; color: var(--text-secondary); padding-left: 12px; display: flex; align-items: center; opacity: .35; transition: opacity .45s; }
+.link.on { opacity: 1; }
+.fwd { --edge: #257de0; } .bwd { --edge: #f47230; } .upd { --edge: #00a888; }
+.legend-chain { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; margin: 8px 0 14px; }
+.legend-chain span::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; background: var(--edge); }
 </style>
 </head>
 <body>
@@ -205,8 +218,66 @@ block({
   },
 });
 
+/* =========================== CÓMO SE CONECTA TODO =========================== */
+part("4. Cómo se conecta todo", "Conectarlo todo");
+const C = D.cadena;
+block({
+  kicker: "Conectarlo todo", title: "Un mismo número, de principio a fin del ciclo", map: "Un número, todo el ciclo",
+  que: `<p>Seguimos <b>un solo peso</b> (el de la fila de «${G.palabra.trim()}», columna 0, en la capa de salida) y vemos <b>de dónde sale cada número y adónde va</b>: cómo el peso produce una puntuación, la puntuación un porcentaje, el porcentaje la pérdida… y cómo la pérdida vuelve hacia atrás hasta cambiar ese mismo peso.</p>`,
+  porque: `<p>Cada cálculo por separado se entiende, pero no es fácil ver que son <b>una sola cadena</b>: cada uno usa el resultado del anterior.</p>`,
+  paraque: `<p>Ver el ciclo completo con números reales, y por qué al final <b>la pérdida baja</b>.</p>`,
+  comoTexto: `<div class="legend-chain"><span class="fwd">hacia delante: calcular la predicción y el error</span><span class="bwd">hacia atrás: el error dice cómo corregir</span><span class="upd">corregir y volver a medir</span></div>`,
+  como: async (stage, alive) => {
+    const w0 = A.peso_antes, h = C.antes.numero_que_multiplica;
+    const steps = [
+      ["fwd", "El peso", `un número de la capa de salida: multiplica al 1.er número del vector de «${PAIRS[0][0]}» (que vale ${fmt(h, 4)})`, fmt(w0, 6)],
+      ["fwd", "Puntuación de «" + PAIRS[0][1] + "» tras «" + PAIRS[0][0] + "»", `vector · fila de «${PAIRS[0][1]}» = ${fmt(h, 3)}×${fmt(w0, 4)} + … (127 productos más)`, fmt(C.antes.puntuacion, 4)],
+      ["fwd", "Porcentaje de «" + PAIRS[0][1] + "»", "softmax de las 10.000 puntuaciones de esa posición", pp(C.antes.prob)],
+      ["fwd", "Su error: −log(%)", `−log(${C.antes.prob.toFixed(8)})`, C.antes.menos_log.toFixed(4)],
+      ["fwd", "La pérdida", `media de los ${PAIRS.length} errores (este es uno de ellos)`, C.antes.perdida.toFixed(4)],
+      ["bwd", "Gradiente del peso", "backward: si el peso sube → la puntuación sube → el % sube → el −log baja → la pérdida baja. Por eso es negativo", fmt(G.valor, 6)],
+      ["bwd", "Gradiente recortado", `norma de todos los gradientes ${D.recorte.norma_antes} > 1 → todos × ${C.factor_recorte}: ${fmt(G.valor, 5)} × ${C.factor_recorte}`, fmt(A.gradiente, 6)],
+      ["upd", "AdamW mueve el peso", `paso ≈ learning rate (${A.learning_rate}) en contra del gradiente: ${fmt(w0, 6)} + 0,001`, fmt(A.peso_despues, 6)],
+      ["upd", "Nueva puntuación de «" + PAIRS[0][1] + "»", "con el peso nuevo (y los otros " + nf(D.parametros - 1) + " pesos, que también se movieron)", fmt(C.despues.puntuacion, 4)],
+      ["upd", "Nuevo porcentaje", "softmax otra vez", pp(C.despues.prob)],
+      ["upd", "Nueva pérdida", `media de los ${PAIRS.length} errores nuevos: <b>bajó</b> (${C.antes.perdida.toFixed(4)} → ${C.despues.perdida.toFixed(4)})`, C.despues.perdida.toFixed(4)],
+    ];
+    const chain = el("div", { class: "chain" }); stage.append(chain);
+    const nodes = [], links = [];
+    steps.forEach(([kind, title, from, value], i) => {
+      if (i) { const l = el("div", { class: `link ${kind}` }, kind === "bwd" && steps[i - 1][0] === "fwd" ? "↩ la pérdida vuelve hacia atrás (loss.backward)" : "↓"); chain.append(l); links.push(l); }
+      const n = el("div", { class: `node ${kind}` }, el("div", { class: "num" }, String(i + 1)), el("div", { class: "what" }, el("b", {}, title), el("div", { class: "from", html: from })), el("div", { class: "value" }, value));
+      chain.append(n); nodes.push(n);
+    });
+    chain.append(el("div", { class: "link upd" }, `↺ y vuelta a empezar desde el paso 1, ${D.pasos} veces: así se dibuja la curva de la pérdida`));
+    for (let i = 0; i < nodes.length; i++) {
+      if (!alive()) return;
+      if (i) { links[i - 1].classList.add("on"); nodes[i - 1].classList.replace("on", "done"); }
+      nodes[i].classList.add("on"); await sleep(i === 5 ? 2200 : 1500);
+    }
+    nodes[nodes.length - 1].classList.replace("on", "done"); chain.lastChild.classList.add("on");
+    stage.append(el("p", { class: "tag" }, `Nota honesta: la puntuación subió ${(C.despues.puntuacion - C.antes.puntuacion).toFixed(4)}; el peso que seguimos aporta solo 0,001 × ${h.toFixed(3)} = ${(0.001 * h).toFixed(4)} de esa subida. El resto viene de los otros ${nf(D.parametros - 1)} pesos, que se movieron todos a la vez en el mismo paso, cada uno según su propio gradiente.`));
+  },
+});
+block({
+  kicker: "Conectarlo todo", title: "Qué usa cada cálculo y adónde va su resultado", map: "Tabla de conexiones", arrowAfter: false,
+  extra: () => {
+    const rows = [
+      ["Predecir", "los parámetros + la frase", "un % por palabra posible en cada posición", "la pérdida"],
+      ["Pérdida (cross_entropy)", "el % de la palabra correcta en cada posición", "un número: cuánto se equivoca", "los gradientes (backward) y la curva"],
+      ["Gradientes (backward)", "la pérdida + todo lo calculado al predecir", "un número por parámetro: hacia dónde moverlo", "el recorte"],
+      ["Recorte", "todos los gradientes", "los mismos gradientes, encogidos si su norma pasa de 1", "AdamW"],
+      ["Learning rate (coseno)", "el número de paso", "el tamaño del paso", "AdamW"],
+      ["AdamW", "gradientes recortados + learning rate + su historial", "los parámetros nuevos", "la siguiente predicción (vuelta a empezar)"],
+    ];
+    const t = el("table", { class: "t" }, el("tr", {}, el("th", {}, "cálculo"), el("th", {}, "usa"), el("th", {}, "produce"), el("th", {}, "lo usa después")));
+    rows.forEach(r => t.append(el("tr", {}, ...r.map((c, i) => el("td", { style: i === 0 ? { fontWeight: 600 } : {} }, c)))));
+    return el("div", { class: "q6 wide how" }, t, el("p", {}, "Leída de arriba abajo, cada fila usa lo que produjo la anterior, y la última alimenta otra vez a la primera: es un círculo."));
+  },
+});
+
 /* =========================== RESUMEN =========================== */
-part("4. Todo junto", "Resumen");
+part("5. Todo junto", "Resumen");
 block({
   kicker: "Resumen", title: "El ciclo de aprendizaje", map: "Todo junto", arrowAfter: false,
   extra: () => {

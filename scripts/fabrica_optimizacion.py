@@ -33,6 +33,14 @@ def correct_probabilities(model, inputs, targets) -> list[float]:
     return [probabilities[position, target].item() for position, target in enumerate(targets[0].tolist())]
 
 
+def final_vectors(model, inputs) -> torch.Tensor:
+    """Los vectores que entran a la capa de salida (tras los bloques y la RMSNorm final)."""
+    hidden = model.token_embeddings(inputs)
+    for block in model.layers:
+        hidden = block(hidden)
+    return model.final_norm(hidden)
+
+
 def compute(text: str) -> dict:
     torch.manual_seed(0)
     tokenizer = Tokenizer.from_dir(TOKENIZER_DIR)
@@ -54,6 +62,10 @@ def compute(text: str) -> dict:
     watched_parameter = model.output_layer.weight
     watched_row = token_ids[1]  # la fila de la palabra « upon» en la capa de salida
     watched_index = (watched_row, 0)
+    with torch.no_grad():
+        first_number_before = final_vectors(model, inputs)[0, 0, 0].item()  # el número que multiplica a ese peso
+    chain_before = {"puntuacion": logits[0, 0, watched_row].item(), "prob": probabilities_before[0],
+                    "menos_log": -math.log(probabilities_before[0]), "perdida": loss.item(), "numero_que_multiplica": first_number_before}
     gradient_value = watched_parameter.grad[watched_index].item()
     with torch.no_grad():
         watched_parameter[watched_index] += NUDGE
@@ -82,6 +94,11 @@ def compute(text: str) -> dict:
     }
     optimizer.zero_grad()
     loss_after_one_step = cross_entropy(model(inputs), targets).item()
+    with torch.no_grad():
+        logits_after_one_step = model(inputs)
+    probabilities_after_one_step = correct_probabilities(model, inputs, targets)
+    chain_after = {"puntuacion": logits_after_one_step[0, 0, watched_row].item(), "prob": probabilities_after_one_step[0],
+                   "menos_log": -math.log(probabilities_after_one_step[0]), "perdida": loss_after_one_step}
 
     # 6-7. Repetir: memorizar la frase.
     curve = [{"paso": 0, "perdida": round(loss.item(), 4), "lr": 0.0}, {"paso": 1, "perdida": round(loss_after_one_step, 4), "lr": round(optimizer.learning_rate, 6)}]
@@ -106,6 +123,9 @@ def compute(text: str) -> dict:
                       "cambio_previsto": round(gradient_value * NUDGE, 8), **gradient_rows, "otra_palabra": "dog"},
         "recorte": {"norma_antes": round(norm_before, 4), "norma_despues": round(norm_after, 4)},
         "adam": {k: round(v, 8) for k, v in adam_step.items()}, "perdida_tras_un_paso": round(loss_after_one_step, 4),
+        "cadena": {"antes": {k: round(v, 8) for k, v in chain_before.items()}, "despues": {k: round(v, 8) for k, v in chain_after.items()},
+                   "factor_recorte": round(min(1.0, 1.0 / (norm_before + 1e-6)), 6),
+                   "prob_todas_tras_un_paso": [round(p, 8) for p in probabilities_after_one_step]},
         "curva": curve, "perdida_final": round(final_loss, 4), "pasos": TRAINING_STEPS,
         "lr_real": [{"paso": s, "lr": round(cosine_learning_rate(s, **REAL_SCHEDULE), 7)} for s in range(0, 801, 10)],
         "lr_real_config": REAL_SCHEDULE,
