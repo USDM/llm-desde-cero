@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evaluar el modelo: perplejidad y examen, de principio a fin</title>
+<style>
+__BASE_CSS__
+.hbar { display: grid; grid-template-columns: 150px 1fr 70px; gap: 10px; align-items: center; margin: 3px 0; font-size: 13.5px; }
+.hbar .track { background: var(--surface-0); border-radius: 4px; height: 18px; border: 1px solid var(--border); position: relative; }
+.hbar .fill { height: 16px; border-radius: 0 4px 4px 0; background: var(--seq-strong); width: 0; transition: width .7s ease, background .4s; }
+.hbar .fill.old { background: #f47230; }
+.hbar .val { font: 12px ui-monospace, Menlo, monospace; }
+.story { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--surface-0); font-size: 14.5px; line-height: 1.55; white-space: pre-wrap; margin: 6px 0; }
+.big { font: 700 44px ui-monospace, Menlo, monospace; text-align: center; margin: 10px 0 2px; }
+.dots { display: flex; flex-wrap: wrap; gap: 3px; max-width: 640px; margin: 8px 0; }
+.dots span { width: 9px; height: 9px; border-radius: 50%; background: var(--seq-strong); opacity: 0; transition: opacity .2s; }
+.dots span.on { opacity: 1; }
+.question { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--surface-0); margin: 8px 0; opacity: .35; transition: opacity .4s; }
+.question.on { opacity: 1; }
+.question .ctx { font-size: 14px; line-height: 1.5; }
+.question .gap { display: inline-block; min-width: 60px; border-bottom: 2px solid var(--text-secondary); text-align: center; font-weight: 700; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; align-items: center; font-size: 13px; }
+.chip { border: 1px solid var(--border); border-radius: 999px; padding: 2px 9px; font: 12.5px ui-monospace, Menlo, monospace; background: var(--surface-1); }
+.chip.hit { background: #00b894; color: #fff; border-color: #00b894; }
+.verdict { font-weight: 700; margin-left: 6px; }
+.verdict.top-1, .verdict.top-5 { color: #00a888; } .verdict.fallo { color: #f47230; }
+.chain { display: flex; flex-direction: column; max-width: 900px; }
+.node { display: grid; grid-template-columns: 44px 1fr 200px; gap: 12px; align-items: center; border: 1.5px solid var(--border); border-radius: 10px; padding: 10px 14px; background: var(--surface-0); opacity: .55; transition: all .45s; }
+.node.on, .node.done { opacity: 1; } .node.on { background: var(--surface-1); box-shadow: 0 0 0 2px var(--edge) inset; }
+.node .num { width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; background: var(--edge); }
+.node .value { font: 600 16px ui-monospace, Menlo, monospace; text-align: right; }
+.node .body { grid-column: 1 / -1; display: grid; grid-template-columns: 150px 1fr; gap: 6px 14px; margin-top: 8px; font-size: 14px; }
+.node .body .lab { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); padding-top: 3px; }
+.node .body .formula { font: 16px "Cambria Math", "STIX Two Math", Georgia, serif; background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; overflow-x: auto; }
+.node .body .nums { font: 12.5px ui-monospace, Menlo, monospace; line-height: 1.7; overflow-x: auto; }
+.link { margin-left: 28px; height: 26px; border-left: 3px solid var(--edge); font-size: 12px; color: var(--text-secondary); padding-left: 12px; display: flex; align-items: center; opacity: .4; transition: opacity .45s; }
+.link.on { opacity: 1; }
+.fwd { --edge: #257de0; } .bwd { --edge: #f47230; } .upd { --edge: #00a888; }
+i.v { font-style: italic; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div class="layout">
+<nav class="map" id="map"></nav>
+<main id="main"></main>
+</div>
+</div>
+<script>
+const D = Object.assign(__DATOS__, { palabras: ["x"] });
+__BASE_JS__
+
+const VW = D.ventanas, POS = D.posiciones, Q = D.preguntas, T = D.tabla ? D.tabla.results : [];
+const LAST_ROW = T[T.length - 1], FIRST_ROW = T[0];
+const nf = (n, d = 0) => n.toLocaleString("es-ES", { minimumFractionDigits: d, maximumFractionDigits: d });
+const pc = (p, d = 0) => nf(p * 100, d) + " %";
+const meanZero = POS.reduce((a, p) => a + p.menos_log, 0) / POS.length;
+
+/* =========================== PORTADA =========================== */
+main.append(el("h1", {}, "Evaluar el modelo: un número que dice cuánto mejoró"),
+  el("p", { class: "lead", html: `Una sola página, de arriba abajo. Hasta ahora, para saber si el modelo había aprendido, leíamos sus cuentos «a ojo». Aquí construimos dos <b>medidas con números</b>: la <b>perplejidad</b> y un <b>examen de completar la palabra</b>, y las pasamos a cada checkpoint guardado. Números <b>reales</b> del código (<span class="mono">src/llm/evaluation.py</span> y el comando <span class="mono">python -m llm.evaluate</span>) con el modelo entrenado de <span class="mono">runs/tiny</span>.` }));
+main.append(el("div", { class: "oneliner" }, el("div", { class: "qt" }, "En una frase"), el("div", { html: `Se toman textos que el modelo <b>nunca vio al entrenar</b> (validación) y se mide de dos formas: la <b>perplejidad</b> (= e<sup>pérdida media</sup>, «entre cuántas palabras duda, en promedio»: de ${nf(FIRST_ROW.perplexity, 1)} recién nacido a ${nf(LAST_ROW.perplexity, 1)} al final) y un <b>examen</b> de ${D.n_preguntas} preguntas donde se tapa una palabra entera y se mira si la acierta a la primera (<b>top-1</b>) o entre sus 5 favoritas (<b>top-5</b>); siempre las <b>mismas</b> ventanas y las <b>mismas</b> preguntas, para que los checkpoints se puedan comparar.` })));
+
+part("0. Qué queremos conseguir", "Objetivo");
+block({
+  kicker: "El objetivo", title: "Una tabla: cuánto mejoró el modelo en cada checkpoint", map: "El objetivo",
+  que: `<p>El comando <span class="mono">uv run python -m llm.evaluate --run runs/tiny</span> pasa por los ${T.length} checkpoints guardados y escribe esta tabla (y la guarda en <span class="mono">evaluation.json</span>).</p>`,
+  porque: `<p>Leer cuentos «a ojo» no sirve para comparar: dos cuentos del mismo modelo pueden salir muy distintos por el azar. Hace falta un <b>número</b> que no dependa de la suerte.</p>`,
+  paraque: `<p>Saber si entrenar más ayuda, comparar dos modelos (en la fase 3, el grande de la GPU contra este) y detectar si algo se rompe.</p>`,
+  extra: () => { const t = el("table", { class: "t" }, el("tr", {}, ...["paso", "pérdida", "perplejidad", "top-1", "top-5", "segundos"].map(h => el("th", {}, h))));
+    T.forEach(r => t.append(el("tr", {}, el("td", { class: "mono" }, String(r.step)), el("td", { class: "mono" }, nf(r.loss, 4)), el("td", { class: "mono", style: { fontWeight: 700 } }, nf(r.perplexity, 1)), el("td", { class: "mono" }, pc(r.top1)), el("td", { class: "mono" }, pc(r.top5)), el("td", { class: "mono" }, nf(r.seconds, 1)))));
+    return el("div", { class: "q6 wide how" }, el("div", { class: "qt" }, "La tabla real"), t, el("p", { class: "tag" }, "Perplejidad: cuanto más baja, mejor. top-1 y top-5: cuanto más alto, mejor. Cada checkpoint tarda menos de 60 s en la CPU.")); },
+});
+
+/* =========================== DICCIONARIO =========================== */
+part("1. Las ideas que hacen falta (con dibujo)", "Diccionario");
+const dict = el("div", { class: "dict", id: "dict" }); main.append(dict);
+map.append(el("a", { href: "#dict" }, "Las 8 ideas"));
+function card(title, html) { const c = el("div", { class: "card" }, el("h4", {}, title), el("div", { html })); dict.append(c); return c; }
+card("Checkpoint", `<p>Una «foto» de los pesos del modelo guardada durante el entrenamiento (PR #25). Aquí hay ${T.length}: pasos ${T.map(r => r.step).join(", ")}. El paso 0 es el modelo <b>recién nacido</b>, con pesos al azar.</p>`);
+card("Validación", `<p>El 5 % de los cuentos que <b>nunca</b> se usó para entrenar (PR #23). Medir con ellos es como poner un examen con preguntas que el alumno no ha visto: si acierta, es porque aprendió, no porque memorizó.</p>`);
+card("Ventana", `<p>Un trozo de ${D.contexto} tokens seguidos de la validación (lo máximo que el modelo puede leer de una vez). Las ventanas van una detrás de otra, <b>sin solaparse</b>: 0–${D.contexto}, ${D.contexto}–${2 * D.contexto}… Usamos las primeras ${D.ventanas_total}.</p>`);
+card("Pérdida (recordatorio)", `<p>En cada posición, el modelo da un porcentaje <i>p</i> a la palabra que de verdad venía. La pérdida es <b>−ln p</b>: 0 si <i>p</i> = 100 %, y crece cuanto menos porcentaje le dio. Es la misma <span class="mono">cross_entropy</span> del entrenamiento (PR #22).</p>`);
+card("Perplejidad", `<p><b>e<sup>pérdida media</sup></b>. Convierte la pérdida en algo que se imagina: «el modelo duda como si eligiera al azar entre <b>N</b> palabras». Un modelo perfecto tendría 1; uno que no sabe nada, ≈ ${nf(D.vocab)} (todo el vocabulario).</p>`);
+card("Examen de completar", `<p>Se toman ${D.n_preguntas} trozos de ${32} tokens de un cuento y se <b>tapa</b> la palabra que venía después: «…They saw a ___». El modelo dice sus favoritas y se mira si acertó. Solo se tapan <b>palabras enteras</b> de 3 letras o más («big», no «,» ni «a»).</p>`);
+card("top-1 y top-5", `<p><b>top-1</b>: la favorita del modelo es la correcta. <b>top-5</b>: la correcta está entre sus 5 favoritas. El resultado es la fracción de preguntas acertadas (28 de 100 → 28 %).</p>`);
+card("Mismas preguntas siempre", `<p>Las ventanas son siempre las primeras y las preguntas se eligen con una semilla fija (${2026}). Así, si un checkpoint saca mejor nota, es porque es mejor, no porque le tocaron preguntas más fáciles.</p>`);
+main.append(el("div", { class: "flow-arrow" }, "↓"));
+
+/* =========================== LOS PASOS =========================== */
+part("2. La perplejidad, paso a paso", "Perplejidad");
+const maxLoss = Math.max(...VW.map(w => w.perdida_0));
+block({
+  kicker: "Paso 1", title: "Cortar la validación en ventanas y medir la pérdida de cada una", map: "1 · Ventanas",
+  que: `<p>Las primeras ${VW.length} ventanas (de ${D.ventanas_total}), con la pérdida del modelo recién nacido (paso 0, naranja) y del entrenado (paso ${D.paso}, azul).</p>`,
+  porque: `<p>El modelo no puede leer todo de golpe: lee como mucho ${D.contexto} tokens. Además, cortar siempre por los mismos sitios hace que cada checkpoint haga <b>exactamente</b> las mismas predicciones.</p>`,
+  paraque: `<p>Ver que el recién nacido falla igual en todas (≈ 9,2) y el entrenado mucho menos (entre ${nf(Math.min(...VW.map(w => w.perdida_ultimo)), 2)} y ${nf(Math.max(...VW.map(w => w.perdida_ultimo)), 2)}).</p>`,
+  nuevas: `<p><b>Ventana</b>, <b>validación</b> (ver el diccionario).</p>`,
+  inputDesc: `los tokens de validación: una fila larguísima de números`, input: () => el("div", { class: "story" }, VW[0].texto + "…"),
+  outputDesc: `una pérdida por ventana (un número)`, output: () => el("div", { class: "mono" }, VW.map(w => nf(w.perdida_ultimo, 3)).join(" · ") + " · …"),
+  como: async (stage, alive) => {
+    const rows = VW.map(w => { const a = el("div", { class: "fill old" }), b = el("div", { class: "fill" }), va = el("span", { class: "val" }, ""), vb = el("span", { class: "val" }, "");
+      stage.append(el("div", { class: "story", style: { fontSize: "13px" } }, `ventana ${w.ventana} (tokens ${w.inicio}–${w.inicio + D.contexto}): «${w.texto.trim()}…»`),
+        el("div", { class: "hbar" }, el("span", {}, "paso 0"), el("div", { class: "track" }, a), va), el("div", { class: "hbar" }, el("span", {}, `paso ${D.paso}`), el("div", { class: "track" }, b), vb));
+      return { w, a, b, va, vb }; });
+    for (const r of rows) { if (!alive()) return; await sleep(350); r.a.style.width = r.w.perdida_0 / maxLoss * 100 + "%"; r.va.textContent = nf(r.w.perdida_0, 3);
+      r.b.style.width = r.w.perdida_ultimo / maxLoss * 100 + "%"; r.vb.textContent = nf(r.w.perdida_ultimo, 3); }
+  },
+});
+block({
+  kicker: "Paso 2", title: "Dentro de una ventana: la pérdida de cada posición", map: "2 · Posición a posición",
+  que: `<p>La ventana 0 tiene ${D.contexto} posiciones. En cada una, el modelo ya entrenado da un porcentaje <i>p</i> a la palabra correcta, y se calcula −ln <i>p</i>. La media de las ${POS.length} es la pérdida de la ventana: <b>${nf(meanZero, 3)}</b>.</p>`,
+  porque: `<p>«Once upon a time» es facilísimo (99 % → pérdida casi 0); el nombre del niño o el inicio del cuento son difíciles. La media junta los fáciles y los difíciles en un número.</p>`,
+  paraque: `<p>Es exactamente lo que hace <span class="mono">cross_entropy</span>: la misma cuenta que usábamos para entrenar, pero ahora en textos que nunca vio.</p>`,
+  nuevas: `<p><b>Pérdida</b> (recordatorio, ver el diccionario).</p>`,
+  como: async (stage, alive) => {
+    const t = el("table", { class: "t" }, el("tr", {}, ...["tras", "la correcta era", "p (lo que le dio)", "−ln p"].map(h => el("th", {}, h)))); stage.append(t);
+    for (const p of POS.slice(0, 12)) { if (!alive()) return; await sleep(260);
+      t.append(el("tr", {}, el("td", { class: "mono" }, `«${p.tras}»`), el("td", { class: "mono" }, `«${p.correcta}»`), el("td", { class: "mono" }, pc(p.p, 1)), el("td", { class: "mono", style: { fontWeight: 700, color: p.menos_log > 1 ? "#f47230" : "" } }, nf(p.menos_log, 3)))); }
+    stage.append(el("p", { class: "tag" }, `… y así hasta la posición ${POS.length}. Media de las ${POS.length}: ${nf(meanZero, 3)} = la pérdida de la ventana 0 en el paso anterior.`));
+  },
+});
+block({
+  kicker: "Paso 3", title: "La media de todas las ventanas, y e elevado a ella", map: "3 · e^pérdida",
+  que: `<p>Se promedian las pérdidas de las ${D.ventanas_total} ventanas (${nf(D.ventanas_total * D.contexto)} predicciones): <b>${nf(D.perdida, 4)}</b>. Y la perplejidad es e<sup>${nf(D.perdida, 4)}</sup> = <b>${nf(D.perplejidad, 1)}</b>.</p>`,
+  porque: `<p>Una pérdida de 3,16 no se imagina. «Duda como si eligiera entre ≈ ${nf(D.perplejidad, 0)} palabras» sí.</p>`,
+  paraque: `<p>El recién nacido duda entre ${nf(FIRST_ROW.perplexity, 1)} (≈ todo el vocabulario de ${nf(D.vocab)}: no sabe nada). El entrenado, entre ${nf(LAST_ROW.perplexity, 1)}. Cada puntito de abajo es una palabra «candidata».</p>`,
+  nuevas: `<p><b>Perplejidad</b> (ver el diccionario).</p>`,
+  como: async (stage, alive) => {
+    const big = el("div", { class: "big" }, "…"), sub = el("p", { class: "tag", style: { textAlign: "center" } }, ""), dots = el("div", { class: "dots" });
+    stage.append(big, sub, dots);
+    for (let i = 0; i < 400; i++) dots.append(el("span"));
+    const spans = [...dots.children];
+    big.textContent = nf(FIRST_ROW.perplexity, 1); sub.textContent = `paso 0: e^${nf(FIRST_ROW.loss, 4)} — (solo caben 400 puntos; serían ${nf(FIRST_ROW.perplexity, 1)})`;
+    for (let i = 0; i < spans.length; i += 20) { if (!alive()) return; spans.slice(i, i + 20).forEach(s => s.classList.add("on")); await sleep(25); }
+    await sleep(900);
+    for (const r of T.slice(1)) { if (!alive()) return;
+      big.textContent = nf(r.perplexity, 1); sub.textContent = `paso ${r.step}: e^${nf(r.loss, 4)} = ${nf(r.perplexity, 1)} palabras candidatas`;
+      spans.forEach((s, i) => s.classList.toggle("on", i < Math.round(r.perplexity))); await sleep(1300); }
+  },
+});
+
+part("3. El examen, paso a paso", "Examen");
+block({
+  kicker: "Paso 4", title: `Construir el examen: ${D.n_preguntas} palabras tapadas`, map: "4 · Las preguntas",
+  que: `<p>De la validación se eligen ${D.n_preguntas} posiciones (con la semilla 2026) donde hay una <b>palabra entera</b>, con 32 tokens del <b>mismo cuento</b> delante. Esos 32 tokens son la pregunta; la palabra, la respuesta.</p>`,
+  porque: `<p>La perplejidad mide <b>todo</b>, también comas y «a». El examen mira algo más humano: ¿sabe qué palabra con significado viene después?</p>`,
+  paraque: `<p>Sin fin de cuento dentro del contexto: si no, le preguntaríamos por un cuento mirando el final de otro.</p>`,
+  nuevas: `<p><b>Examen de completar</b>, <b>mismas preguntas siempre</b>.</p>`,
+  como: async (stage, alive) => {
+    for (const q of Q.slice(0, 4)) { if (!alive()) return;
+      const box = el("div", { class: "question" }, el("div", { class: "ctx", html: `…${q.contexto.slice(-110).replace(/</g, "&lt;")} <span class="gap">?</span>` }));
+      stage.append(box); await sleep(120); box.classList.add("on"); await sleep(700);
+      box.querySelector(".gap").textContent = q.respuesta.trim(); await sleep(500); }
+  },
+});
+function questionBox(q, label) {
+  const chips = el("div", { class: "chips" }, el("span", { class: "tag" }, label === "antes" ? "paso 0:" : `paso ${D.paso}:`));
+  q[label].forEach(([w, p]) => chips.append(el("span", { class: "chip" + (w === q.respuesta ? " hit" : "") }, `${w.trim() || w} ${label === "despues" ? pc(p) : ""}`)));
+  chips.append(el("span", { class: "verdict " + q["acierto_" + label] }, q["acierto_" + label] === "fallo" ? "✗ fallo" : `✓ ${q["acierto_" + label]}`));
+  return chips;
+}
+block({
+  kicker: "Paso 5", title: "Preguntar al modelo: sus 5 favoritas", map: "5 · Sus 5 favoritas",
+  que: `<p>Se le pasan los 32 tokens y se miran las puntuaciones de la <b>última</b> posición (la apuesta para la palabra tapada). Las 5 más altas son sus favoritas. En verde, la correcta si está entre ellas.</p>`,
+  porque: `<p>Solo nos importa qué diría <b>después</b> del contexto, así que basta con la última fila de puntuaciones.</p>`,
+  paraque: `<p>Fíjate en los fallos: «big» en vez de «puddle», «said» en vez de «faster»… son <b>razonables</b>. El modelo ya sabe qué <b>tipo</b> de palabra va, aunque no siempre cuál.</p>`,
+  nuevas: `<p><b>top-1 y top-5</b> (ver el diccionario).</p>`,
+  como: async (stage, alive) => {
+    for (const q of Q) { if (!alive()) return;
+      const box = el("div", { class: "question" }, el("div", { class: "ctx", html: `…${q.contexto.slice(-90).replace(/</g, "&lt;")} <span class="gap">${q.respuesta.trim()}</span>` }), questionBox(q, "antes"));
+      stage.append(box); await sleep(100); box.classList.add("on"); await sleep(600); if (!alive()) return; box.append(questionBox(q, "despues")); await sleep(500); }
+  },
+});
+block({
+  kicker: "Paso 6", title: "Contar aciertos: la nota del examen", map: "6 · La nota",
+  que: `<p>Se repite con las ${D.n_preguntas} preguntas (todas a la vez, en un solo lote) y se cuenta. De las ${Q.length} de arriba: top-1 en ${Q.filter(q => q.acierto_despues === "top-1").length}, top-5 en ${Q.filter(q => q.acierto_despues !== "fallo").length}. De las ${D.n_preguntas}: <b>top-1 ${pc(LAST_ROW.top1)}</b>, <b>top-5 ${pc(LAST_ROW.top5)}</b>.</p>`,
+  porque: `<p>Una fracción entre 0 y 1 se compara fácil entre checkpoints.</p>`,
+  paraque: `<p>Con 100 preguntas, cada pregunta vale 1 %: diferencias de 1–3 puntos son <b>ruido</b> (por eso el top-5 baja de ${pc(T[2] ? T[2].top5 : 0)} a ${pc(T[3] ? T[3].top5 : 0)} entre los pasos 400 y 600 sin que el modelo empeore: la perplejidad sí bajó).</p>`,
+  como: async (stage, alive) => {
+    const grid = el("div", { class: "dots", style: { maxWidth: "260px" } }); stage.append(grid);
+    const right1 = Math.round(LAST_ROW.top1 * D.n_preguntas), right5 = Math.round(LAST_ROW.top5 * D.n_preguntas);
+    for (let i = 0; i < D.n_preguntas; i++) grid.append(el("span", { style: { width: "20px", height: "20px", borderRadius: "4px", background: "var(--masked)" } }));
+    const cells = [...grid.children]; cells.forEach(c => c.classList.add("on"));
+    const label = el("p", { class: "tag" }, ""); stage.append(label);
+    for (let i = 0; i < right5; i++) { if (!alive()) return; cells[i].style.background = i < right1 ? "#00b894" : "#9fe3d4"; await sleep(30); }
+    label.innerHTML = `Verde fuerte: top-1 (${right1}). Verde claro: solo en top-5 (${right5 - right1}). Gris: fallo (${D.n_preguntas - right5}). (Ordenadas para contarlas, no en el orden del examen.)`;
+  },
+});
+
+part("4. Checkpoint a checkpoint", "Checkpoints");
+block({
+  kicker: "Checkpoints", title: "Las dos medidas a lo largo del entrenamiento", map: "La curva",
+  que: `<p>Arriba, la perplejidad desde el paso 200 (la del paso 0, ${nf(FIRST_ROW.perplexity, 1)}, se sale del dibujo). Abajo, el examen: top-1 (línea) y top-5 (discontinua).</p>`,
+  porque: `<p>Las dos cuentan la misma historia: la mayor mejora es al principio (hasta el paso 200) y luego cada vez se gana menos.</p>`,
+  paraque: `<p>Si una curva subiera de repente, sabríamos que algo se rompió. Y en la fase 3 pondremos aquí el modelo grande para compararlo.</p>`,
+  como: async (stage, alive) => {
+    const later = T.filter(r => r.step > 0);
+    const c1 = lineChart(later.map(r => ({ x: r.step, y: r.perplexity })), { yMin: 0, xLabel: "paso", yLabel: "perplejidad", yFormat: v => v.toFixed(0), tooltip: p => `paso ${p.x}: perplejidad ${nf(p.y, 1)}` });
+    stage.append(c1.svg); await c1.draw(1500, alive); if (!alive()) return;
+    const c2 = lineChart(T.map(r => ({ x: r.step, y: r.top1 * 100 })), { yMin: 0, yMax: 60, xLabel: "paso", yLabel: "% de aciertos", yFormat: v => v.toFixed(0) + " %", label: "top-1",
+      second: { label: "top-5", color: "#f47230", points: T.map(r => ({ x: r.step, y: r.top5 * 100 })) },
+      tooltip: p => { const r = T.find(t => t.step === p.x); return `paso ${p.x}: top-1 ${pc(r.top1)} · top-5 ${pc(r.top5)}`; } });
+    stage.append(c2.svg); await c2.draw(1500, alive);
+  },
+});
+
+/* =========================== CÓMO SE CONECTA TODO =========================== */
+part("5. Cómo se conecta todo", "Conectarlo todo");
+function chainBlock(title, mapLabel, intro, steps, arrowAfter = true) {
+  block({ kicker: "Conectarlo todo", title, map: mapLabel, arrowAfter, que: intro,
+    como: async (stage, alive) => {
+      const chain = el("div", { class: "chain" }); stage.append(chain); const nodes = [], links = [];
+      steps.forEach(([kind, t, value, formula, numbers, meaning], i) => {
+        if (i) { const l = el("div", { class: `link ${kind}` }, "↓"); chain.append(l); links.push(l); }
+        const node = el("div", { class: `node ${kind}` }, el("div", { class: "num" }, String(i + 1)), el("div", {}, el("b", {}, t)), el("div", { class: "value" }, value),
+          el("div", { class: "body" }, el("div", { class: "lab" }, "Fórmula"), el("div", { class: "formula", html: formula }), el("div", { class: "lab" }, "Con los números"), el("div", { class: "nums", html: numbers }), el("div", { class: "lab" }, "Qué significa"), el("div", { html: meaning })));
+        chain.append(node); nodes.push(node);
+      });
+      for (let i = 0; i < nodes.length; i++) { if (!alive()) return; if (i) { links[i - 1].classList.add("on"); nodes[i - 1].classList.replace("on", "done"); } nodes[i].classList.add("on"); await sleep(1600); }
+      nodes[nodes.length - 1].classList.replace("on", "done");
+    } });
+}
+const P1 = POS[1], q0 = Q[0];
+chainBlock("De los tokens de validación a la perplejidad", "Perplejidad, entera",
+  `<p>Seguimos un número real: la probabilidad que el modelo del paso ${D.paso} dio a «${P1.correcta.trim()}» tras «${P1.tras}», hasta la perplejidad final. Cada cajita: la <b>fórmula</b>, la fórmula <b>con los números reales</b> y <b>qué significa</b>.</p>`, [
+  ["fwd", "Ventana", `${D.contexto} + 1 tokens`, `entrada = <i class="v">x</i><sub><i class="v">w</i>·${D.contexto}</sub> … <i class="v">x</i><sub><i class="v">w</i>·${D.contexto}+${D.contexto - 1}</sub> ; objetivos = los mismos, corridos 1`, `ventana 0: «${VW[0].texto.trim().slice(0, 40)}…»`, `Las primeras ${D.ventanas_total} ventanas, sin solaparse.`],
+  ["fwd", "Puntuaciones → porcentajes", `${nf(D.vocab)} por posición`, `<i class="v">p</i> = softmax(modelo(entrada))<sub><i class="v">t</i></sub>`, `posición 1 (tras «${P1.tras}»): p(«${P1.correcta.trim()}») = ${nf(P1.p, 4)}`, `Lo que el modelo apuesta en cada posición (PR #21).`],
+  ["bwd", "Pérdida de una posición", nf(P1.menos_log, 3), `ℓ<sub><i class="v">t</i></sub> = −ln <i class="v">p</i>(correcta)`, `−ln ${nf(P1.p, 4)} = ${nf(P1.menos_log, 4)} · y tras «${POS[0].tras}» → «${POS[0].correcta}»: −ln ${nf(POS[0].p, 4)} = ${nf(POS[0].menos_log, 3)}`, `Casi 0 si acertó con seguridad; grande si le dio poco.`],
+  ["bwd", "Pérdida de la ventana", nf(meanZero, 3), `ℓ<sub>ventana</sub> = (1/${D.contexto}) Σ<sub><i class="v">t</i></sub> ℓ<sub><i class="v">t</i></sub>`, `(${POS.slice(0, 3).map(p => nf(p.menos_log, 3)).join(" + ")} + … ) / ${D.contexto} = ${nf(meanZero, 3)}`, `Es lo que devuelve <span class="mono">cross_entropy</span> para esa ventana.`],
+  ["upd", "Pérdida media", nf(D.perdida, 4), `ℓ̄ = Σ<sub>lotes</sub> (media del lote × predicciones) / predicciones totales`, `${D.ventanas_total} ventanas × ${D.contexto} = ${nf(D.ventanas_total * D.contexto)} predicciones → ${nf(D.perdida, 4)}`, `Ponderada por cuántas predicciones tiene cada lote (el último puede ser más corto).`],
+  ["upd", "Perplejidad", nf(D.perplejidad, 1), `PPL = <i class="v">e</i><sup>ℓ̄</sup>`, `e<sup>${nf(D.perdida, 4)}</sup> = ${nf(D.e_perdida, 2)}  (paso 0: e<sup>${nf(FIRST_ROW.loss, 4)}</sup> = ${nf(FIRST_ROW.perplexity, 1)})`, `«Duda como si eligiera entre ≈ ${nf(D.perplejidad, 0)} palabras».`],
+]);
+const top5 = q0.despues;
+chainBlock("De una pregunta del examen a la nota", "Examen, entero",
+  `<p>Seguimos la pregunta «…${q0.contexto.slice(-40).replace(/\n/g, " ")} ___» (respuesta «${q0.respuesta.trim()}»).</p>`, [
+  ["fwd", "Pregunta", "32 tokens", `contexto = <i class="v">x</i><sub><i class="v">i</i>−32</sub> … <i class="v">x</i><sub><i class="v">i</i>−1</sub> ; respuesta = <i class="v">x</i><sub><i class="v">i</i></sub> (palabra entera, ≥ 3 letras)`, `«…${q0.contexto.slice(-50).replace(/\n/g, "⏎")}» → «${q0.respuesta.trim()}»`, `Elegida con la semilla 2026; siempre la misma.`],
+  ["fwd", "Última fila de puntuaciones", `${nf(D.vocab)} números`, `<i class="v">s</i> = modelo(contexto)<sub>[−1]</sub>`, `una puntuación por cada una de las ${nf(D.vocab)} palabras`, `La apuesta para la palabra que falta.`],
+  ["bwd", "Las 5 mejores", "topk(5)", `F = las 5 palabras con <i class="v">s</i> más alta`, top5.map(([w, p]) => `«${w.trim() || w}» ${pc(p)}`).join(" · "), `Ordenadas: la primera es su favorita.`],
+  ["bwd", "Acierto", q0.acierto_despues, `top1 = [F<sub>1</sub> = respuesta] ; top5 = [respuesta ∈ F]`, `F<sub>1</sub> = «${top5[0][0].trim()}» = «${q0.respuesta.trim()}» → top1 = 1, top5 = 1`, `1 si acierta, 0 si no.`],
+  ["upd", "Nota", `${pc(LAST_ROW.top1)} · ${pc(LAST_ROW.top5)}`, `nota = (1/${D.n_preguntas}) Σ<sub>preguntas</sub> acierto`, `top-1: ${Math.round(LAST_ROW.top1 * 100)}/${D.n_preguntas} = ${pc(LAST_ROW.top1)} · top-5: ${Math.round(LAST_ROW.top5 * 100)}/${D.n_preguntas} = ${pc(LAST_ROW.top5)}`, `La fracción de preguntas acertadas.`],
+], false);
+main.append(el("div", { class: "flow-arrow" }, "↓"));
+const summary = el("table", { class: "t" }, el("tr", {}, ...["cálculo", "usa", "produce", "lo usa después"].map(h => el("th", {}, h))));
+[["ventanas (perplexity)", "tokens de validación", `${D.ventanas_total} trozos de ${D.contexto}+1`, "el modelo"],
+ ["modelo + cross_entropy", "cada ventana", "pérdida media por lote", "la media ponderada"],
+ ["media ponderada", "las pérdidas de los lotes", `pérdida ${nf(D.perdida, 4)}`, "e^pérdida"],
+ ["e^pérdida", "la pérdida media", `perplejidad ${nf(D.perplejidad, 1)}`, "la tabla"],
+ ["build_cloze_exam", "tokens de validación + tokenizador", `${D.n_preguntas} preguntas fijas`, "score_cloze_exam (todos los checkpoints)"],
+ ["score_cloze_exam", "modelo + preguntas", "top-1 y top-5", "la tabla"],
+ ["llm.evaluate", "cada checkpoint", "una fila por checkpoint", "evaluation.json, y la fase 3 para comparar"],
+].forEach(r => summary.append(el("tr", {}, ...r.map((c, i) => el("td", { class: i === 0 ? "mono" : "" }, c)))));
+main.append(el("section", { class: "block" }, el("div", { class: "kicker" }, "Resumen"), el("h3", {}, "Qué usa cada cálculo y quién usa lo que produce"), summary));
+
+/* =========================== PREGUNTAS FRECUENTES =========================== */
+part("6. Preguntas frecuentes", "Preguntas");
+block({
+  kicker: "Pregunta frecuente", title: `¿Por qué el modelo recién nacido tiene perplejidad ${nf(FIRST_ROW.perplexity, 1)}, casi el tamaño del vocabulario?`, map: "¿Por qué ≈ 10.000?",
+  que: `<p>Con pesos al azar, el modelo reparte los porcentajes casi por igual entre las ${nf(D.vocab)} palabras: a la correcta le da ≈ 1/${nf(D.vocab)}. Entonces −ln(1/${nf(D.vocab)}) = ln ${nf(D.vocab)} = ${nf(Math.log(D.vocab), 4)}, muy cerca de su pérdida real (${nf(FIRST_ROW.loss, 4)}), y e<sup>ln ${nf(D.vocab)}</sup> = ${nf(D.vocab)}.</p>`,
+  porque: `<p>Es una buena comprobación: si un modelo sin entrenar diera una perplejidad muy distinta del vocabulario, algo estaría mal en las cuentas.</p>`,
+});
+block({
+  kicker: "Pregunta frecuente", title: "¿Por qué no medir con los cuentos de entrenamiento?", map: "¿Por qué validación?", arrowAfter: false,
+  que: `<p>Porque el modelo pudo <b>memorizarlos</b>. Si sacara buena nota ahí, no sabríamos si aprendió a escribir o si se los sabe de memoria. Con la validación (que nunca vio), una buena nota solo puede venir de haber aprendido.</p>`,
+  porque: `<p>Es la misma razón por la que la pérdida de validación del entrenamiento (PR #25) se calculaba aparte.</p>`,
+});
+startObserving();
+</script>
+</body>
+</html>

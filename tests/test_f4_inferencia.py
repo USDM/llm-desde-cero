@@ -9,7 +9,7 @@ import pytest
 import torch
 from torch import nn
 
-from conftest import FIXTURES, pendiente_comando_f4, pendiente_f4, tiny_model_config
+from conftest import FIXTURES, tiny_model_config
 from llm.evaluation import build_cloze_exam, perplexity, score_cloze_exam
 from llm.model.generation import choose_next_token, filter_logits, generate
 from llm.model.transformer import GenerationCache, TransformerLM
@@ -125,7 +125,6 @@ def small_tokenizer_and_tokens(tmp_path) -> tuple[Tokenizer, np.ndarray]:
     return tokenizer, np.array(tokenizer.encode(text), dtype=np.uint16)
 
 
-@pendiente_f4(4)
 def test_perplejidad_de_un_modelo_que_reparte_igual_es_el_vocabulario():
     """AC-perplejidad."""
     tokens = np.random.default_rng(0).integers(0, 300, 2000).astype(np.uint16)
@@ -134,7 +133,6 @@ def test_perplejidad_de_un_modelo_que_reparte_igual_es_el_vocabulario():
     assert math.isclose(value, 300, rel_tol=1e-4)
 
 
-@pendiente_f4(4)
 def test_perplejidad_es_e_elevado_a_la_perdida():
     """AC-perplejidad."""
     tokens = np.random.default_rng(0).integers(0, 300, 2000).astype(np.uint16)
@@ -142,7 +140,6 @@ def test_perplejidad_es_e_elevado_a_la_perdida():
     assert math.isclose(value, math.exp(loss), rel_tol=1e-6)
 
 
-@pendiente_f4(4)
 def test_el_examen_es_siempre_el_mismo_y_esta_bien_formado(tmp_path):
     """AC-examen / R-examen."""
     tokenizer, tokens = small_tokenizer_and_tokens(tmp_path)
@@ -157,7 +154,6 @@ def test_el_examen_es_siempre_el_mismo_y_esta_bien_formado(tmp_path):
         assert answer.startswith(" ") and answer[1:].isalpha() and len(answer) >= 4  # palabra entera de ≥ 3 letras
 
 
-@pendiente_f4(4)
 def test_un_modelo_que_sabe_las_respuestas_saca_100(tmp_path):
     """AC-examen."""
     tokenizer, tokens = small_tokenizer_and_tokens(tmp_path)
@@ -165,7 +161,6 @@ def test_un_modelo_que_sabe_las_respuestas_saca_100(tmp_path):
     assert score_cloze_exam(OracleModel(exam, 400, 16), exam) == {"top1": 1.0, "top5": 1.0}
 
 
-@pendiente_comando_f4(4)
 def test_evaluate_sin_entrenamiento_da_error_claro(tmp_path):
     """Comando llm.evaluate con una carpeta que no existe."""
     result = subprocess.run([sys.executable, "-m", "llm.evaluate", "--run", str(tmp_path / "no-existe")], capture_output=True, text=True)
