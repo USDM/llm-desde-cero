@@ -93,6 +93,8 @@ table.t td, table.t th { border-bottom: 1px solid var(--border); padding: 5px 10
 .piece { position: absolute; display: flex; gap: 2px; transition: transform 1.2s cubic-bezier(.4,.1,.2,1); }
 .bar { height: 22px; border-radius: 4px; background: var(--seq-strong); transition: width .8s ease; }
 input[type=range] { width: 200px; }
+.oneliner { border: 2px solid var(--text-primary); border-radius: 12px; padding: 14px 18px; margin: 16px 0 6px; background: var(--surface-1); font-size: 16.5px; line-height: 1.6; max-width: 900px; }
+.oneliner .qt { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 4px; }
 </style>
 </head>
 <body>
@@ -214,6 +216,7 @@ function block(b) {
 main.append(el("h1", {}, "La atención, de principio a fin"),
   el("p", { class: "lead", html: `Una sola página, de arriba abajo. Primero, <b>qué queremos conseguir</b>; después, <b>las ideas que hacen falta</b>, cada una con un dibujo; y por último, <b>cada paso de la atención</b> como un bloque con sus seis preguntas: qué es, por qué, para qué, cómo, entrada y salida.<br>Todos los números son los <b>reales</b> del código (<span class="mono">src/llm/model/attention.py</span>), en miniatura y sin entrenar. Las animaciones arrancan solas al llegar a cada bloque.` }));
 
+main.append(el("div", { class: "oneliner" }, el("div", { class: "qt" }, "En una frase"), el("div", { html: `Cada palabra saca de su vector <b>tres vectores</b>: consulta («qué busco»), clave («qué ofrezco») y valor («qué entrego»). <b>RoPE</b> gira consultas y claves según la posición de cada palabra. La consulta de cada palabra se compara con las claves de ella misma y de las <b>anteriores</b> (nunca las posteriores), esas puntuaciones se convierten en <b>porcentajes</b>, y el nuevo vector de cada palabra es la <b>mezcla de los valores</b> de las palabras a las que mira, según esos porcentajes. Todo esto pasa en <b>varias cabezas a la vez</b>, que al final se juntan.` })));
 part("0. Qué queremos conseguir", "Objetivo");
 block({
   kicker: "El objetivo", title: "Que cada palabra pueda tener en cuenta las anteriores", map: "El objetivo",

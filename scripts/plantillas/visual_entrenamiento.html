@@ -59,6 +59,7 @@ const avgSpeed = Math.round(M.filter(r => r.tokens_per_s).reduce((a, r) => a + r
 main.append(el("h1", {}, "Entrenar con TinyStories, de principio a fin"),
   el("p", { class: "lead", html: `Una sola página, de arriba abajo. En el PR anterior el modelo memorizó <b>una frase</b>. Aquí aprende de <b>${nf(D.tokens_train)} tokens</b> de cuentos, con el modelo real (3,4 millones de parámetros), en la CPU, durante 15 minutos, y comprobamos con <b>cuentos que nunca ha visto</b> si de verdad aprende. Todos los números son <b>reales</b>: salen del entrenamiento que se ejecutó en esta máquina (<span class="mono">runs/tiny</span>).` }));
 
+main.append(el("div", { class: "oneliner" }, el("div", { class: "qt" }, "En una frase"), el("div", { html: `Se toman todos los cuentos: el <b>95 % del principio</b> para entrenar y el <b>5 % final</b> para validar. En cada paso se sortean <b>32 sitios donde empiezan</b> trozos de <b>128 tokens</b>; cada trozo pasa <b>una vez</b> por el modelo, que predice <b>en todas las posiciones a la vez</b> el token siguiente (gracias a la máscara, cada posición solo ve las anteriores). La pérdida es la <b>media de esas 4.096 predicciones</b>, y con ella AdamW corrige los pesos. En el paso siguiente se sortean <b>otros 32 sitios nuevos</b>, en cualquier parte del fichero. Cada 100 pasos se mide con los cuentos apartados, y cada 200 se guarda el progreso.` })));
 part("0. Qué queremos conseguir", "Objetivo");
 block({
   kicker: "El objetivo", title: "Aprender el lenguaje de los cuentos, no una frase de memoria", map: "El objetivo",
@@ -175,6 +176,20 @@ block({
     const chart = lineChart(trainPoints, { yMin: 0, yMax: 10, xLabel: "paso", yLabel: "pérdida", label: "entrenamiento", second: { points: valPoints, label: "validación" },
       tooltip: p => `paso ${p.x} → ${p.y.toFixed(3)}` });
     stage.append(chart.svg); await chart.draw(3500, alive);
+  },
+});
+
+/* =========================== PREGUNTA FRECUENTE =========================== */
+block({
+  kicker: "Pregunta frecuente", title: "¿El modelo predice solo el token que va después del trozo?", map: "¿Predice solo el final?", arrowAfter: false,
+  que: `<p><b>No: predice en todas las posiciones a la vez.</b> El número al azar marca dónde <b>empieza</b> el trozo (no dónde acaba). El trozo pasa <b>una vez</b> por el modelo y salen <b>${D.contexto} predicciones</b>, una por posición: tras el 1.er token, el 2.º; tras los dos primeros, el 3.º… y tras los ${D.contexto}, el siguiente. La máscara causal (PR #20) hace que cada posición solo vea las anteriores, así que son ${D.contexto} ejercicios distintos resueltos de una vez.</p>`,
+  porque: `<p>Hacer una sola predicción por trozo desperdiciaría casi todo el cálculo. Así, con ${A.batch_size} trozos, cada paso corrige <b>${nf(A.batch_size * D.contexto)}</b> predicciones.</p>`,
+  paraque: `<p>Y el paso siguiente <b>no sigue</b> donde acabó el trozo: sortea ${A.batch_size} sitios nuevos en cualquier parte. En ${lastStep} pasos el modelo procesó ${lastStep} × ${nf(A.batch_size * D.contexto)} ≈ <b>${(lastStep * A.batch_size * D.contexto / 1e6).toFixed(1)} millones</b> de tokens, al azar y con repeticiones: ni siquiera leyó todo el fichero (${(D.tokens_train / 1e6).toFixed(2)} millones).</p>`,
+  extra: () => {
+    const inp = D.lote_entradas[0], tgt = D.lote_objetivos[0];
+    const t = el("table", { class: "t" }, el("tr", {}, el("th", {}, "posición"), el("th", {}, "ha leído hasta aquí"), el("th", {}, "tiene que predecir")));
+    inp.forEach((_, i) => t.append(el("tr", {}, el("td", {}, String(i)), el("td", { class: "mono" }, inp.slice(0, i + 1).join(" ")), el("td", { class: "mono", style: { fontWeight: 700 } }, tgt[i]))));
+    return el("div", { class: "q6 wide how" }, el("div", { class: "qt" }, `Ejemplo real: un trozo de ${inp.length} tokens (en el entrenamiento son ${D.contexto}) → ${inp.length} predicciones a la vez`), t);
   },
 });
 

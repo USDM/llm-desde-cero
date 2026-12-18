@@ -50,3 +50,4 @@
 - Tras «Once upon a time, there was a little»: «girl» 42,6 %, «boy» 25,2 %.
 - 4 promesas en verde (64 passed, 4 xfailed). 3 fichas nuevas; sirve_a provisionales resueltos. 8 fichas, 65 anclas.
 - Gráfica de línea con segunda serie (validación) en base_visual.js. Hoja de parada parcial escrita.
+- 2026-12-18: Uriel pidió una frase que lo explique todo (como «tu frase, corregida»): recuadro «En una frase» al principio de las 4 páginas + pregunta frecuente «¿predice solo el final?» con la tabla de 8 predicciones a la vez. Regla en CLAUDE.md.

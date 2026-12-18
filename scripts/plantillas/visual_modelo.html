@@ -42,6 +42,7 @@ const pp = p => (p * 100).toFixed(4) + " %";
 main.append(el("h1", {}, "El modelo completo: de números a la palabra siguiente"),
   el("p", { class: "lead", html: `Una sola página, de arriba abajo. En los PRs anteriores construimos las piezas por separado; aquí <b>las conectamos</b> y seguimos a la frase «${D.frase}» por <b>todo</b> el modelo, hasta que sale una predicción de la palabra siguiente.<br>Números <b>reales</b> del código (<span class="mono">src/llm/model/transformer.py</span>), en miniatura: vectores de ${CFG.d_model} números, ${CFG.num_heads} cabezas, ${CFG.num_layers} bloques. Sin entrenar. Las animaciones arrancan al llegar a cada bloque.` }));
 
+main.append(el("div", { class: "oneliner" }, el("div", { class: "qt" }, "En una frase"), el("div", { html: `Los números de la frase se convierten en <b>vectores</b> (Embedding); cada vector pasa por <b>4 bloques</b> en los que la <b>atención</b> le añade información de las palabras anteriores y <b>SwiGLU</b> la procesa, <b>sumando</b> cada vez una corrección en lugar de reemplazarlo; al final, la <b>capa de salida</b> da a cada palabra posible una <b>puntuación</b> en cada posición, que <b>softmax</b> convierte en el <b>porcentaje</b> de que sea la siguiente.` })));
 part("0. Qué queremos conseguir", "Objetivo");
 block({
   kicker: "El objetivo", title: "Que entren números y salga, en cada posición, una apuesta por la palabra siguiente", map: "El objetivo",
