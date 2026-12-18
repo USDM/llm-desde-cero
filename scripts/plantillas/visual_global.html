@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>La fábrica entera: de un texto a un modelo que escribe y se mide</title>
+<style>
+__BASE_CSS__
+.story { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--surface-0); font-size: 15px; line-height: 1.6; white-space: pre-wrap; margin: 6px 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.tok { border: 1.5px solid var(--border); border-radius: 6px; padding: 2px 6px; font: 13px ui-monospace, Menlo, monospace; background: var(--surface-1); opacity: 0; transform: translateY(4px); transition: all .25s; white-space: pre; }
+.tok.in { opacity: 1; transform: none; }
+.tok .id { display: block; font-size: 10px; color: var(--text-secondary); text-align: center; }
+.tok.hot { border-color: #f47230; background: #fde3d6; color: #191919; }
+.tok.good { border-color: #00b894; }
+.merge-row { font: 13.5px ui-monospace, Menlo, monospace; margin: 3px 0; opacity: .25; transition: opacity .3s; }
+.merge-row.in { opacity: 1; }
+.merge-row .p { display: inline-block; border: 1.5px solid var(--border); border-radius: 5px; padding: 1px 5px; margin: 0 2px; background: var(--surface-1); white-space: pre; }
+.merge-row .p.new { border-color: #257de0; background: #d8e8fb; color: #191919; }
+.hbar { display: grid; grid-template-columns: 170px 1fr 120px; gap: 10px; align-items: center; margin: 3px 0; font-size: 13.5px; }
+.hbar .track { background: var(--surface-0); border-radius: 4px; height: 16px; border: 1px solid var(--border); }
+.hbar .fill { height: 14px; border-radius: 0 4px 4px 0; background: var(--seq-strong); width: 0; transition: width .6s ease; }
+.hbar .val { font: 12px ui-monospace, Menlo, monospace; }
+.heat { display: grid; gap: 1px; margin-top: 8px; }
+.heat .h { width: 11px; height: 11px; border-radius: 1px; }
+.heat .lbl { font: 10px ui-monospace, Menlo, monospace; text-align: right; padding-right: 4px; white-space: pre; line-height: 11px; color: var(--text-secondary); }
+.heat .lbl.hl { color: #f47230; font-weight: 700; }
+.btns { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0; }
+.btns button { border: 1px solid var(--border); background: var(--surface-1); border-radius: 6px; padding: 3px 9px; cursor: pointer; font-size: 13px; color: var(--text-primary); }
+.btns button.on { background: #257de0; color: #fff; border-color: #257de0; }
+.pos-row { display: grid; grid-template-columns: 90px 90px 1fr 60px 70px; gap: 8px; align-items: center; font: 12.5px ui-monospace, Menlo, monospace; margin: 2px 0; opacity: 0; transition: opacity .2s; }
+.pos-row.in { opacity: 1; }
+.pos-row .bar { height: 12px; border-radius: 0 3px 3px 0; }
+.lens { display: grid; grid-template-columns: 110px repeat(3, 1fr); gap: 6px; font: 13px ui-monospace, Menlo, monospace; margin: 2px 0; opacity: .2; transition: opacity .3s; }
+.lens.in { opacity: 1; }
+.calc { font: 14px ui-monospace, Menlo, monospace; line-height: 1.9; }
+.calc .ln { opacity: .15; transition: opacity .35s; } .calc .ln.in { opacity: 1; }
+.factory { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; margin: 10px 0; }
+.station { flex: 1 1 130px; border: 1.5px solid var(--border); border-radius: 10px; padding: 8px; background: var(--surface-0); font-size: 13px; opacity: .3; transition: all .35s; }
+.station.on { opacity: 1; border-color: #257de0; box-shadow: 0 0 0 2px #257de0 inset; }
+.station b { display: block; font-size: 14px; margin-bottom: 3px; }
+.station .io { font: 11.5px ui-monospace, Menlo, monospace; color: var(--text-secondary); display: block; }
+.mini { font: 12.5px ui-monospace, Menlo, monospace; background: var(--surface-0); border: 1px dashed var(--border); border-radius: 6px; padding: 6px 8px; margin-top: 6px; white-space: pre-wrap; }
+.chain { display: flex; flex-direction: column; max-width: 920px; }
+.node { display: grid; grid-template-columns: 44px 1fr 230px; gap: 12px; align-items: center; border: 1.5px solid var(--border); border-radius: 10px; padding: 10px 14px; background: var(--surface-0); opacity: .55; transition: all .45s; }
+.node.on, .node.done { opacity: 1; } .node.on { background: var(--surface-1); box-shadow: 0 0 0 2px var(--edge) inset; }
+.node .num { width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; background: var(--edge); }
+.node .value { font: 600 14px ui-monospace, Menlo, monospace; text-align: right; }
+.node .body { grid-column: 1 / -1; display: grid; grid-template-columns: 150px 1fr; gap: 6px 14px; margin-top: 8px; font-size: 14px; }
+.node .body .lab { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); padding-top: 3px; }
+.node .body .formula { font: 16px "Cambria Math", "STIX Two Math", Georgia, serif; background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; overflow-x: auto; }
+.node .body .nums { font: 12.5px ui-monospace, Menlo, monospace; line-height: 1.7; overflow-x: auto; }
+.link { margin-left: 28px; height: 26px; border-left: 3px solid var(--edge); font-size: 12px; color: var(--text-secondary); padding-left: 12px; display: flex; align-items: center; opacity: .4; transition: opacity .45s; }
+.link.on { opacity: 1; }
+.tk { --edge: #8a63d2; } .fwd { --edge: #257de0; } .bwd { --edge: #f47230; } .upd { --edge: #00a888; } .gen { --edge: #f2a600; }
+i.v { font-style: italic; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div class="layout">
+<nav class="map" id="map"></nav>
+<main id="main"></main>
+</div>
+</div>
+<script>
+const D = Object.assign(__DATOS__, {});
+D.palabras = D.tokens;
+__BASE_JS__
+
+const TK = D.tokenizador, DA = D.datos, M = D.modelo, E = D.entrenamiento, G = D.generar, EV = D.evaluar.results, F = M.seguir, CFG = D.config, S = D.ajustes;
+const T = D.tokens, NT = T.length;
+const nf = (n, d = 0) => n.toLocaleString("es-ES", { minimumFractionDigits: d, maximumFractionDigits: d });
+const pc = (p, d = 1) => nf(p * 100, d) + " %";
+const vis = t => t.replace(/ /g, "␣").replace(/\n/g, "⏎");
+const pn = (v, d = 3) => v < 0 ? `(−${Math.abs(v).toFixed(d)})` : v.toFixed(d);
+const vec4 = (a, d = 3) => "[" + a.map(v => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(d)).join(", ") + ", …]";
+const sci = v => v.toExponential(3).replace("e", "·10^");
+const P = M.posiciones, PT = P.slice(0, -1);
+const zPieces = new Set();
+const zPositions = T.map((t, i) => [t, i]).filter(([t]) => t === " Z").map(([, i]) => i);
+function tokChips(stage, list, o = {}) {
+  const box = el("div", { class: "chips" }); stage.append(box);
+  return list.map((t, i) => { const c = el("span", { class: "tok" + (o.hot && o.hot(i) ? " hot" : "") }, vis(t)); if (o.ids) c.append(el("span", { class: "id" }, String(o.ids[i]))); box.append(c); return c; });
+}
+async function reveal(nodes, ms, alive) { for (const n of nodes) { if (!alive()) return false; n.classList.add("in"); await sleep(ms); } return true; }
+
+const zSet = new Set(zPositions.flatMap(i => [i, i + 1, i + 2, i + 3]));
+const zLoss = PT.filter((p, i) => zSet.has(i + 1)).map(p => p.perdida);
+const restLoss = PT.filter((p, i) => !zSet.has(i + 1)).reduce((a, p, _, arr) => a + p.perdida / arr.length, 0);
+
+/* =========================== PORTADA =========================== */
+main.append(el("h1", {}, "La fábrica entera: de un texto a un modelo que escribe y se mide"),
+  el("p", { class: "lead", html: `Una sola página, de arriba abajo, que junta <b>todo</b> lo que construimos en las fases 1, 2 y 4. Un mismo texto entra en la fábrica y lo seguimos por <b>cada estación</b>: el tokenizador, los datos, el modelo por dentro, la pérdida, un paso de aprendizaje, la escritura y la evaluación. Todos los números son <b>reales</b>: salen del código del repositorio y del modelo entrenado de <span class="mono">runs/tiny</span> (paso ${D.paso}, ${nf(M.total)} parámetros), y la fábrica (<span class="mono">scripts/fabrica_global.py</span>) comprueba cada cuenta contra el código.` }));
+main.append(el("div", { class: "story", style: { fontSize: "17px" } }, D.texto));
+main.append(el("p", { class: "tag", html: `El ejemplo es <b>difícil a propósito</b>: tiene un nombre raro (<b>Zuzanna</b>) que el modelo nunca vio, un pronombre (<b>She</b>) que se refiere a ella, y palabras poco comunes en cuentos infantiles (<i>shiny key</i>, <i>oak</i>). Así se ve dónde el modelo acierta, dónde falla y por qué.` }));
+main.append(el("div", { class: "oneliner" }, el("div", { class: "qt" }, "En una frase"), el("div", { html: `El <b>tokenizador</b> parte el texto en ${NT} piezas con número (fusiones aprendidas de 27.631 cuentos); el <b>modelo</b> convierte cada número en un vector de ${CFG.d_model} números, lo pasa por <b>4 bloques</b> donde la <b>atención</b> le trae información de las palabras anteriores y <b>SwiGLU</b> la procesa, y al final da un <b>porcentaje</b> a cada una de las ${nf(CFG.vocab_size)} palabras posibles como siguiente; la <b>pérdida</b> (−ln del porcentaje que le dio a la correcta) dice cuánto se equivocó, y <b>AdamW</b> mueve los ${nf(M.total)} números un poquito para equivocarse menos; repetido 702 veces con lotes de cuentos, el modelo aprende a escribir; al <b>generar</b> elige palabra a palabra (con caché, temperatura y filtros), y al <b>evaluar</b> se mide con cuentos que nunca usó para aprender.` })));
+
+/* =========================== 0. OBJETIVO =========================== */
+part("0. La fábrica de un vistazo", "Objetivo");
+const STATIONS = [
+  ["1 · Tokenizador", "texto → números", `${D.tokenizador.bytes_texto} letras → ${NT} ids`],
+  ["2 · Datos", "cuentos → lotes", `${nf(DA.train)} tokens → (32, 128)`],
+  ["3 · Embedding", "id → vector", `${NT} → ${NT} × ${CFG.d_model}`],
+  ["4 · 4 bloques", "atención + SwiGLU", `${NT} × ${CFG.d_model} → igual`],
+  ["5 · Salida", "vector → porcentajes", `${NT} × ${nf(CFG.vocab_size)}`],
+  ["6 · Pérdida", "¿cuánto falló?", `→ ${nf(M.perdida_media, 2)}`],
+  ["7 · Aprender", "gradiente + AdamW", `${nf(M.total)} números se mueven`],
+  ["8 · Generar", "caché + filtros", `→ ${G.tokens} palabras nuevas`],
+  ["9 · Evaluar", "perplejidad + examen", `→ ${nf(EV[EV.length - 1].perplexity, 1)}`],
+];
+block({
+  kicker: "El objetivo", title: "Nueve estaciones: lo que entra y lo que sale de cada una", map: "La fábrica",
+  que: `<p>La fábrica completa. Las estaciones 1–6 son las que hace el modelo <b>cada vez</b> que lee un texto. La 7 solo ocurre al <b>entrenar</b>. La 8 y la 9 usan el modelo ya entrenado.</p>`,
+  porque: `<p>Cada pieza la construimos en un PR distinto, y es fácil perder de vista cómo encajan. Aquí la salida de cada estación es la entrada de la siguiente, con el mismo texto de principio a fin.</p>`,
+  paraque: `<p>Que al terminar de leer puedas contar el viaje entero de una palabra, con sus números, y sepas en qué archivo vive cada paso (sección 4).</p>`,
+  como: async (stage, alive) => {
+    const f = el("div", { class: "factory" }); stage.append(f);
+    const nodes = STATIONS.map(([t, what, io]) => { const n = el("div", { class: "station" }, el("b", {}, t), el("span", {}, what), el("span", { class: "io" }, io)); f.append(n); return n; });
+    for (const n of nodes) { if (!alive()) return; n.classList.add("on"); await sleep(500); }
+  },
+});
+
+/* =========================== 1. DICCIONARIO =========================== */
+part("1. Las ideas que hacen falta (con dibujo)", "Diccionario");
+const dict = el("div", { class: "dict", id: "dict" }); main.append(dict);
+map.append(el("a", { href: "#dict" }, "Las 30 ideas"));
+function card(group, title, html, drawing) { const c = el("div", { class: "card" }, el("div", { class: "tag" }, group), el("h4", {}, title), el("div", { html })); if (drawing) c.append(el("div", { class: "mini" }, drawing)); dict.append(c); }
+const named = T.indexOf(" named");
+card("Tokenizador", "Byte", `<p>El ordenador guarda cada letra como uno o varios <b>bytes</b> (números del 0 al 255). Una «a» es 97; una «ñ» son dos bytes. Hay 256 bytes posibles: con ellos se puede escribir <b>cualquier</b> texto.</p>`, `g i r l → 103 105 114 108`);
+card("Tokenizador", "Token (pieza)", `<p>El trozo de texto que el modelo trata como una unidad: puede ser una palabra entera («␣girl»), un trozo («anna») o un signo («.»). El modelo nunca ve letras, solo tokens.</p>`, T.slice(0, 8).map(vis).map(t => `[${t}]`).join(""));
+card("Tokenizador", "Fusión (merge)", `<p>Una regla aprendida: «estas dos piezas, si van juntas, se vuelven una». Se aprenden contando qué pareja aparece más en los cuentos. Aprendimos ${nf(TK.fusiones)}.</p>`, TK.primeras_fusiones.slice(0, 4).map(([a, b, c]) => `${a} + ${b} → ${c}`).join("\n"));
+card("Tokenizador", "Rango", `<p>El orden en que se aprendió cada fusión (0 = la primera, la más frecuente). Al tokenizar, se aplica siempre primero la de rango más bajo.</p>`, `␣+t → ␣t   rango 0\nh+e → he    rango 1`);
+card("Tokenizador", "Vocabulario e id", `<p>La lista de todas las piezas: 256 bytes + 1 especial (&lt;|endoftext|&gt;) + ${nf(TK.fusiones)} fusiones = <b>${nf(TK.vocab)}</b>. Cada pieza tiene un número fijo, su <b>id</b>.</p>`, `␣girl → ${D.ids[T.indexOf(" girl")]}   ␣named → ${D.ids[named]}`);
+card("Tokenizador", "Pretoken", `<p>Antes de fusionar, el texto se corta en «palabras» con una regla fija (la de GPT-2): una palabra con su espacio delante, signos aparte. Las fusiones nunca cruzan de un pretoken a otro.</p>`, `"time, a" → ["␣time", ",", "␣a"]`);
+card("Datos", "Corpus y cuento", `<p>El corpus son todos los textos de entrenamiento: ${nf(TK.cuentos)} cuentos de TinyStories, separados por la marca &lt;|endoftext|&gt;.</p>`, `cuento 1 <|endoftext|> cuento 2 <|endoftext|> …`);
+card("Datos", "Entrenamiento y validación", `<p>El 95 % de los cuentos sirve para aprender; el 5 % se guarda aparte y solo se usa para <b>medir</b>, nunca para aprender.</p>`, `[████████████████████░] 95 % | 5 %`);
+card("Datos", "Lote y ventana", `<p>Un lote son 32 trozos de ${CFG.context_length} tokens seguidos, sacados al azar. La <b>ventana</b> (contexto) es lo máximo que el modelo lee de una vez: ${CFG.context_length} tokens.</p>`, `entrada : Once upon a time\nobjetivo: upon a time ,`);
+card("Modelo", "Vector y d_model", `<p>Una lista de números. Cada token se convierte en un vector de <b>${CFG.d_model}</b> números (d_model) que describe «qué es» y, tras los bloques, «qué ha entendido».</p>`, `␣girl → ${vec4(F.x, 2)}`);
+card("Modelo", "Parámetro (peso)", `<p>Un número que el modelo <b>aprende</b>. Empiezan al azar y el entrenamiento los ajusta. Este modelo tiene ${nf(M.total)}.</p>`, `${nf(M.total)} números ajustables`);
+card("Modelo", "Embedding", `<p>Una tabla de ${nf(CFG.vocab_size)} filas × ${CFG.d_model}: la fila <i>i</i> es el vector del token <i>i</i>. Convertir un id en vector es <b>leer su fila</b>.</p>`, `id 473 → fila 473 → 128 números`);
+card("Modelo", "RMSNorm", `<p>Divide el vector por su tamaño típico (raíz de la media de los cuadrados) para que tenga tamaño ~1 antes de cada pieza. Así ningún número se dispara.</p>`, `x ⁄ √(media(x²)) · g`);
+card("Modelo", "Consulta, clave y valor (Q, K, V)", `<p>De cada vector salen tres: la <b>consulta</b> («qué busco»), la <b>clave</b> («cómo me encuentran») y el <b>valor</b> («qué entrego si me eligen»).</p>`, `q = n·W_Q   k = n·W_K   v = n·W_V`);
+card("Modelo", "Atención", `<p>Cada palabra compara su consulta con las claves de ella misma y de las anteriores, convierte esas puntuaciones en porcentajes y se lleva la mezcla de sus valores. Es la única pieza donde las palabras se «hablan».</p>`, `«She» → 86 % a «She», 14 % a otras…`);
+card("Modelo", "Cabeza", `<p>La atención se hace ${CFG.num_heads} veces en paralelo, cada una con un trozo de ${CFG.d_model / CFG.num_heads} números del vector: así cada cabeza puede buscar una cosa distinta.</p>`, `128 = 4 cabezas × 32`);
+card("Modelo", "RoPE", `<p>Gira consultas y claves según la posición de la palabra. Así, al comparar, lo que cuenta es la <b>distancia</b> entre dos palabras.</p>`, `posición p → giro p·θ`);
+card("Modelo", "Máscara causal", `<p>Prohíbe mirar palabras posteriores: la puntuación con el futuro se pone a −∞ (0 %). Si no, al entrenar el modelo «copiaría» la respuesta.</p>`, `«girl» puede mirar: Once upon a time , a girl\nno puede mirar: named Zuzanna …`);
+card("Modelo", "SwiGLU", `<p>Un pequeño «taller» por palabra: agranda el vector a ${CFG.d_ff} números, deja pasar unos y frena otros (SiLU y una compuerta), y lo vuelve a ${CFG.d_model}.</p>`, `W₂( SiLU(W₁n) ⊙ W₃n )`);
+card("Modelo", "Atajo residual y bloque", `<p>Cada pieza <b>suma</b> una corrección al vector en vez de reemplazarlo. Un <b>bloque</b> = RMSNorm → atención → sumar → RMSNorm → SwiGLU → sumar. Hay ${CFG.num_layers}, apilados.</p>`, `x → x + atención(·) → … + SwiGLU(·)`);
+card("Modelo", "Puntuación (logit) y softmax", `<p>La capa de salida da una puntuación a cada una de las ${nf(CFG.vocab_size)} palabras; softmax las convierte en porcentajes que suman 100 %: <i>p</i> = e<sup>s</sup> ⁄ Σ e<sup>s</sup>.</p>`, `«␣named» 11,07 → 87,0 %`);
+card("Aprender", "Pérdida", `<p>−ln del porcentaje que el modelo dio a la palabra correcta. 0 si le dio 100 %; grande si le dio poco. La media sobre todas las posiciones es lo que el entrenamiento intenta bajar.</p>`, `−ln 0,870 = 0,139   −ln 0,0000006 = 14,3`);
+card("Aprender", "Gradiente", `<p>Para cada uno de los ${nf(M.total)} pesos: cuánto subiría la pérdida si ese peso subiera un poquito. Se calcula de una vez hacia atrás (backward).</p>`, `g = ∂pérdida ⁄ ∂w`);
+card("Aprender", "Recorte (clip)", `<p>Si el tamaño total de todos los gradientes pasa de ${S.grad_clip}, se encogen todos en la misma proporción. Evita pasos gigantes por un lote raro.</p>`, `norma ${nf(E.paso.norma, 2)} > 1 → × ${nf(E.paso.escala, 3)}`);
+card("Aprender", "AdamW y learning rate", `<p>La regla que mueve cada peso: usa la media de sus gradientes (dirección) y la de sus cuadrados (tamaño típico). El <b>learning rate</b> dice cuánto se mueve: sube al principio (warmup) y baja en coseno.</p>`, `w ← w − lr · m ⁄ √v`);
+card("Aprender", "Checkpoint", `<p>Una foto guardada del entrenamiento (pesos + estado de AdamW + azar). Hay 5: pasos 0, 200, 400, 600 y 702.</p>`, `runs/tiny/step_000702.pt`);
+card("Usar", "Temperatura", `<p>Divide las puntuaciones antes de softmax: &lt; 1 hace al modelo más seguro, &gt; 1 más arriesgado; 0 = siempre la más probable.</p>`, `s ⁄ T`);
+card("Usar", "top-k y top-p", `<p>Filtros antes del azar: top-k deja las k mejores; top-p las mejores hasta sumar p. Las demás pasan a 0 %.</p>`, `top-k ${G.top_k} · top-p ${G.top_p}`);
+card("Usar", "KV cache", `<p>Al escribir, guarda las claves y valores de las palabras ya leídas (por bloque) para no recalcularlos: cada palabra nueva solo calcula lo suyo. Mismo texto, más rápido.</p>`, `${NT} guardadas + 1 nueva`);
+card("Medir", "Perplejidad y examen", `<p><b>Perplejidad</b> = e<sup>pérdida media</sup>: «entre cuántas palabras duda». <b>Examen</b>: 100 palabras tapadas; top-1 = acierta a la primera, top-5 = está entre sus 5 favoritas.</p>`, `e^3,159 = 23,6`);
+main.append(el("div", { class: "flow-arrow" }, "↓"));
+
+/* =========================== 2. ESTACIONES =========================== */
+part("2. Estación 1 — El tokenizador (fase 1)", "1 · Tokenizador");
+block({
+  kicker: "1a · Aprender las fusiones", title: `De ${nf(TK.corpus_bytes)} bytes de cuentos a ${nf(TK.fusiones)} fusiones`, map: "1a · Aprender fusiones",
+  que: `<p>Antes de nada, el tokenizador <b>se entrena</b> una vez: parte todos los cuentos en bytes, cuenta qué pareja de piezas vecinas aparece más, la fusiona en una pieza nueva, y repite ${nf(TK.fusiones)} veces.</p>`,
+  porque: `<p>Con solo bytes, «girl» serían 5 piezas y los textos serían larguísimos. Con solo palabras enteras, «Zuzanna» no existiría. Las fusiones dan lo mejor de los dos: palabras comunes en una pieza, raras en trozos.</p>`,
+  paraque: `<p>Que el texto ocupe pocas piezas (aquí ${nf(DA.bytes_por_token, 2)} bytes por token de media) y que <b>cualquier</b> texto se pueda escribir.</p>`,
+  nuevas: `<p><b>Byte</b>, <b>fusión</b>, <b>rango</b>, <b>vocabulario</b> (ver el diccionario).</p>`,
+  inputDesc: `todos los cuentos`, input: () => el("div", { class: "mono" }, `${nf(TK.corpus_bytes)} bytes · ${nf(TK.cuentos)} cuentos`),
+  outputDesc: `merges.txt + vocab.json`, output: () => el("div", { class: "mono" }, `${nf(TK.fusiones)} fusiones → ${nf(TK.vocab)} piezas`),
+  comoTexto: `<p>Las primeras fusiones que aprendió (las parejas más frecuentes de todos los cuentos), y las últimas:</p>`,
+  como: async (stage, alive) => {
+    const rows = TK.primeras_fusiones.map(([a, b, c], i) => el("div", { class: "merge-row" }, `rango ${String(i).padStart(4)}: `, el("span", { class: "p" }, a), "+", el("span", { class: "p" }, b), " → ", el("span", { class: "p new" }, c)));
+    rows.push(el("div", { class: "merge-row" }, "   …"));
+    TK.ultimas_fusiones.forEach(([a, b, c], i) => rows.push(el("div", { class: "merge-row" }, `rango ${String(TK.fusiones - 5 + i).padStart(4)}: `, el("span", { class: "p" }, a), "+", el("span", { class: "p" }, b), " → ", el("span", { class: "p new" }, c))));
+    stage.append(...rows); await reveal(rows, 220, alive);
+  },
+});
+block({
+  kicker: "1b · Cortar en pretokens", title: `El texto se corta en ${TK.pretokens.length} «palabras»`, map: "1b · Pretokens",
+  que: `<p>Una regla fija (expresión regular de GPT-2) corta el texto: cada palabra con el espacio de delante, cada signo aparte.</p>`,
+  porque: `<p>Para que las fusiones trabajen dentro de cada palabra y nunca peguen el final de una con el principio de otra.</p>`,
+  paraque: `<p>Tener trozos pequeños e independientes que se pueden tokenizar uno a uno (y recordar: « the» se tokeniza una vez).</p>`,
+  nuevas: `<p><b>Pretoken</b>.</p>`,
+  como: async (stage, alive) => { await reveal(tokChips(stage, TK.pretokens), 50, alive); },
+});
+block({
+  kicker: "1c · Aplicar fusiones", title: "Cada pretoken: de bytes a piezas, fusión a fusión", map: "1c · Fusionar",
+  que: `<p>Cada palabra empieza como bytes sueltos. En cada vuelta se miran las parejas vecinas, se elige la que tiene el <b>rango más bajo</b> (la que se aprendió antes) y se fusiona. Se para cuando ninguna pareja está en la lista.</p>`,
+  porque: `<p>Aplicarlas en el mismo orden en que se aprendieron reproduce exactamente las piezas que se vieron al entrenar.</p>`,
+  paraque: `<p>«␣shiny» y «␣girl» acaban en <b>una</b> pieza (son comunes); «␣Zuzanna» queda en <b>4</b> (␣Z · u · z · anna): el tokenizador nunca la vio entera.</p>`,
+  como: async (stage, alive) => {
+    for (const [word, steps] of Object.entries(TK.trazas)) {
+      stage.append(el("div", { class: "headtitle" }, `«${vis(word)}»`));
+      const rows = steps.map(s => { const row = el("div", { class: "merge-row" }); const joined = s.fusion ? s.fusion.join("") : null;
+        s.piezas.forEach(p => row.append(el("span", { class: "p" + (p === joined ? " new" : "") }, p)));
+        row.append(s.fusion ? `   ← fusión ${s.fusion[0]}+${s.fusion[1]} (rango ${nf(s.rango)}, la menor de ${s.candidatas} posibles)` : "   ← bytes sueltos"); stage.append(row); return row; });
+      if (!await reveal(rows, 450, alive)) return;
+    }
+  },
+});
+block({
+  kicker: "1d · Ids", title: `${D.tokenizador.bytes_texto} letras → ${NT} números`, map: "1d · Ids",
+  que: `<p>Cada pieza se cambia por su id del vocabulario. Esta lista de ${NT} números es <b>lo único</b> que el modelo verá. Y al revés (decode), se juntan los bytes de cada id y sale el texto idéntico.</p>`,
+  porque: `<p>El modelo trabaja con números, no con letras.</p>`,
+  paraque: `<p>Fíjate en las piezas naranjas: los dos «Zuzanna» son 4 piezas cada uno (${zPositions.length} × ␣Z, u, z, anna). Lo vas a ver fallar ahí.</p>`,
+  inputDesc: `texto`, input: () => el("div", { class: "story", style: { fontSize: "13px" } }, D.texto),
+  outputDesc: `${NT} ids <span class="mono">(${NT},)</span>`, output: () => el("div", { class: "mono", style: { fontSize: "12px" } }, D.ids.join(" ")),
+  como: async (stage, alive) => { const z = new Set(zPositions.flatMap(i => [i, i + 1, i + 2, i + 3])); await reveal(tokChips(stage, T, { ids: D.ids, hot: i => z.has(i) }), 60, alive); },
+});
+
+part("3. Estación 2 — Los datos (fase 2)", "2 · Datos");
+block({
+  kicker: "2 · Datos", title: "Todos los cuentos en números, y lotes al azar", map: "2 · Lotes",
+  que: `<p>Se tokenizan todos los cuentos una vez y se guardan como números de 2 bytes: <b>${nf(DA.train)}</b> tokens para entrenar y <b>${nf(DA.val)}</b> para validar. Al entrenar, <span class="mono">get_batch</span> saca 32 trozos de ${CFG.context_length} tokens desde posiciones al azar; el <b>objetivo</b> de cada trozo es el mismo trozo corrido una posición.</p>`,
+  porque: `<p>El modelo aprende a predecir la siguiente palabra en <b>cada</b> posición a la vez: un trozo de 128 tokens son 128 preguntas con respuesta.</p>`,
+  paraque: `<p>Cada paso ve 32 × 128 = 4.096 predicciones de cuentos distintos. Tu texto entra igual, como si fuera un trozo: ${NT - 1} predicciones.</p>`,
+  nuevas: `<p><b>Corpus</b>, <b>entrenamiento y validación</b>, <b>lote y ventana</b>.</p>`,
+  comoTexto: `<p>Dos trozos reales de un lote (de 16 tokens para que quepan): fíjate en que el objetivo es la entrada corrida una pieza.</p>`,
+  como: async (stage, alive) => {
+    for (const b of DA.lote) { if (!alive()) return;
+      stage.append(el("div", { class: "tag" }, "entrada")); const a = tokChips(stage, b.entrada);
+      stage.append(el("div", { class: "tag" }, "objetivo (lo que debe predecir en cada posición)")); const o = tokChips(stage, b.objetivo);
+      for (let i = 0; i < a.length; i++) { if (!alive()) return; a[i].classList.add("in"); o[i].classList.add("in", "good"); await sleep(90); } }
+  },
+});
+
+part("4. Estación 3 — Embedding: cada id se vuelve un vector", "3 · Embedding");
+block({
+  kicker: "3 · Embedding", title: `${NT} ids → ${NT} vectores de ${CFG.d_model} números`, map: "3 · Embedding",
+  que: `<p>Cada id elige su fila de la tabla de ${nf(CFG.vocab_size)} × ${CFG.d_model}. Ya entrenada, cada fila es una «descripción» aprendida de esa pieza.</p>`,
+  porque: `<p>Un id (473) no dice nada; un vector sí puede: palabras que se usan parecido acaban con vectores parecidos.</p>`,
+  paraque: `<p>Darle al resto del modelo algo con lo que calcular. Se ven los 8 primeros de los ${CFG.d_model} números de cada pieza.</p>`,
+  nuevas: `<p><b>Vector</b>, <b>Embedding</b>, <b>parámetro</b>.</p>`,
+  como: async (stage, alive) => {
+    for (let i = 0; i < 14; i++) { if (!alive()) return; stage.append(el("div", { class: "row" }, el("span", { class: "word", style: { minWidth: "90px" } }, vis(T[i])), vector(M.embedding_primeros[i], { s: true, max: 2 }), el("span", { class: "tag" }, `… ‖x‖ = ${nf(M.normas[0][i], 1)}`))); await sleep(120); }
+    stage.append(el("p", { class: "tag" }, `… y así las ${NT} piezas. Azul = positivo, rojo = negativo.`));
+  },
+});
+
+part("5. Estación 4 — Los 4 bloques por dentro", "4 · Bloques");
+block({
+  kicker: "4a · El vector crece sumando correcciones", title: "Atajo residual: cada bloque suma, nada se borra", map: "4a · Sumar correcciones",
+  que: `<p>El tamaño (‖x‖) del vector de cada palabra tras el Embedding y tras cada bloque, y el tamaño de las correcciones que suman la atención y SwiGLU en cada bloque.</p>`,
+  porque: `<p>Si cada bloque reemplazara el vector, lo del principio se perdería. Al <b>sumar</b>, el vector va acumulando: qué palabra es + qué tiene alrededor + qué toca después.</p>`,
+  paraque: `<p>Ver que el vector de «girl» pasa de ‖x‖ = ${nf(M.normas[0][F.posicion], 1)} a ${nf(M.normas[4][F.posicion], 1)}: los bloques le añaden mucha información.</p>`,
+  nuevas: `<p><b>Atajo residual y bloque</b>.</p>`,
+  como: async (stage, alive) => {
+    const max = Math.max(...M.normas[4]);
+    for (const i of [0, 6, 7, 8, 19, 36]) { if (!alive()) return;
+      stage.append(el("div", { class: "headtitle" }, `«${vis(T[i])}» (posición ${i})`));
+      const fills = M.normas.map((row, d) => { const f = el("div", { class: "fill" }); stage.append(el("div", { class: "hbar" }, el("span", {}, d ? `tras el bloque ${d}` : "Embedding"), el("div", { class: "track" }, f), el("span", { class: "val" }, d ? `${nf(row[i], 1)}  (+at ${nf(M.correcciones[d - 1].atencion[i], 1)}, +sw ${nf(M.correcciones[d - 1].swiglu[i], 1)})` : nf(row[i], 1)))); return [f, row[i]]; });
+      await sleep(100); fills.forEach(([f, v]) => f.style.width = v / max * 100 + "%"); await sleep(500); }
+  },
+});
+function heatmap(stage, matrix, highlight) {
+  const grid = el("div", { class: "heat", style: { gridTemplateColumns: `90px repeat(${NT}, 11px)` } });
+  matrix.forEach((row, i) => { grid.append(el("div", { class: "lbl" + (highlight.includes(i) ? " hl" : "") }, vis(T[i])));
+    row.forEach((v, j) => grid.append(el("div", { class: "h", title: `«${T[i]}» → «${T[j]}»: ${pc(v)}`, style: { background: j > i ? css("--masked") : sequential(Math.sqrt(v)) } }))); });
+  stage.append(grid);
+}
+block({
+  kicker: "4b · Atención real", title: "A quién mira cada palabra, en cada bloque y cada cabeza", map: "4b · Mapas de atención",
+  que: `<p>Cada fila es una palabra; cada columna, una palabra a la que puede mirar. Cuanto más oscuro, más porcentaje de atención. El triángulo gris de arriba a la derecha es el <b>futuro</b>: prohibido (máscara). Pasa el ratón por una celda para ver el porcentaje. Elige bloque y cabeza con los botones.</p>`,
+  porque: `<p>Es la única pieza donde las palabras se pasan información. Cada cabeza aprendió por su cuenta qué buscar.</p>`,
+  paraque: `<p>Cosas que se ven en este modelo pequeño: en el bloque 1 la atención está muy repartida; en los bloques 3 y 4 muchas cabezas miran casi todo a un <b>punto</b> «.» (un «sitio de descanso» cuando no hay nada mejor que mirar); y en el bloque 4, cabeza 1, «She» se mira a sí misma un ${pc(Math.max(...M.atencion[3][1][M.she]), 0)}. Lo que <b>casi no</b> se ve: «She» mirando a «Zuzanna». Lo más que le presta es un ${pc(Math.max(...M.atencion.flatMap(l => l.map(h => h[M.she][zPositions[0]]))), 0)} a «␣Z» (bloque 1, cabeza 0). Un modelo así de pequeño apenas resuelve pronombres.</p>`,
+  nuevas: `<p><b>Atención</b>, <b>cabeza</b>, <b>RoPE</b>, <b>máscara causal</b>.</p>`,
+  como: async (stage, alive) => {
+    let layer = 3, head = 1;
+    const bb = el("div", { class: "btns" }), hb = el("div", { class: "btns" }), area = el("div"), note = el("p", { class: "tag" });
+    const draw = () => { area.innerHTML = ""; heatmap(area, M.atencion[layer][head], [M.she, F.posicion]);
+      bb.querySelectorAll("button").forEach((b, i) => b.classList.toggle("on", i === layer)); hb.querySelectorAll("button").forEach((b, i) => b.classList.toggle("on", i === head));
+      const row = M.atencion[layer][head][M.she], top = row.map((v, j) => [v, j]).sort((a, b) => b[0] - a[0]).slice(0, 3);
+      note.textContent = `Bloque ${layer + 1}, cabeza ${head}: «She» mira sobre todo a ` + top.map(([v, j]) => `«${T[j].trim() || vis(T[j])}» ${pc(v, 0)}`).join(", ") + "."; };
+    for (let i = 0; i < CFG.num_layers; i++) { const b = el("button", {}, `bloque ${i + 1}`); b.onclick = () => { layer = i; draw(); }; bb.append(b); }
+    for (let i = 0; i < CFG.num_heads; i++) { const b = el("button", {}, `cabeza ${i}`); b.onclick = () => { head = i; draw(); }; hb.append(b); }
+    stage.append(bb, hb, note, area); draw();
+  },
+});
+block({
+  kicker: "4c · La predicción se va formando", title: "¿Qué diría el modelo si cortáramos tras cada bloque?", map: "4c · Bloque a bloque",
+  que: `<p>Un truco para mirar dentro («lente»): al vector de una palabra tras cada bloque le aplicamos ya la norma final y la capa de salida, como si el modelo terminara ahí.</p>`,
+  porque: `<p>Así se ve <b>en qué bloque</b> aparece la idea. Tras «named», el Embedding solo no sabe nada («said» 1 %); en los bloques 2–3 ya sabe que viene un <b>nombre</b> («Tim»), y el bloque 4 lo afina («Lily»).</p>`,
+  paraque: `<p>Entender que cada bloque añade una capa de «comprensión» sobre la anterior.</p>`,
+  como: async (stage, alive) => {
+    for (const [title, rows] of [[`Tras «${T[named]}» (la correcta era «${T[named + 1]}»)`, M.lente_named], [`Tras el segundo «␣Z» (la correcta era «u»)`, M.lente_z]]) {
+      stage.append(el("div", { class: "headtitle" }, title));
+      const nodes = rows.map(r => el("div", { class: "lens" }, el("b", {}, r.tras), ...r.top.map(([w, p]) => el("span", {}, `${vis(w)} ${pc(p, 0)}`))));
+      stage.append(...nodes); if (!await reveal(nodes, 400, alive)) return; }
+  },
+});
+
+part("6. Estaciones 5 y 6 — Salida, porcentajes y pérdida", "5–6 · Predicción");
+block({
+  kicker: "5–6 · Todas las predicciones", title: `En cada una de las ${NT - 1} posiciones: qué apostó y cuánto le dio a la correcta`, map: "5–6 · Posición a posición",
+  que: `<p>Para cada posición: la palabra leída, la que de verdad venía, el porcentaje que el modelo le dio, su <b>puesto</b> entre las ${nf(CFG.vocab_size)} y la <b>pérdida</b> (−ln p). Verde = pérdida baja (acertó); naranja = alta.</p>`,
+  porque: `<p>La pérdida es la nota de cada predicción: es lo que el entrenamiento baja y lo que la evaluación mide.</p>`,
+  paraque: `<p>Mira los contrastes: «Once upon a time» casi gratis (99 %); «girl → named» 87 %; pero «named → ␣Z» tiene el puesto ${nf(P[named].puesto)} (pérdida ${nf(P[named].perdida, 1)}): esperaba «Lily». Y el <b>segundo</b> «Zuzanna» falla igual que el primero: el modelo aún no sabe <b>copiar</b> un nombre que ya apareció. Media: <b>${nf(M.perdida_media, 3)}</b> → perplejidad del texto <b>${nf(M.perplejidad, 1)}</b> (frente a 23,6 en cuentos normales).</p>`,
+  nuevas: `<p><b>Puntuación y softmax</b>, <b>pérdida</b>.</p>`,
+  como: async (stage, alive) => {
+    stage.append(el("div", { class: "pos-row in", style: { fontWeight: 700 } }, el("span", {}, "tras"), el("span", {}, "venía"), el("span", {}, "pérdida −ln p"), el("span", {}, "p"), el("span", {}, "puesto")));
+    const rows = PT.map(p => { const bar = el("div", { class: "bar", style: { width: Math.min(100, p.perdida / 15.5 * 100) + "%", background: p.perdida < 1 ? "#00b894" : p.perdida < 5 ? "#f2a600" : "#f47230" } });
+      const row = el("div", { class: "pos-row", title: `favoritas: ${p.top.map(([w, v]) => `${vis(w)} ${pc(v, 0)}`).join(", ")}` }, el("span", {}, vis(p.token)), el("span", {}, vis(p.siguiente)), el("div", {}, bar, el("span", { class: "tag" }, ` ${nf(p.perdida, 2)}`)), el("span", {}, pc(p.p, 2)), el("span", {}, nf(p.puesto)));
+      stage.append(row); return row; });
+    await reveal(rows, 70, alive);
+    stage.append(el("p", { class: "tag" }, "Pasa el ratón por una fila para ver sus 5 favoritas."));
+  },
+});
+
+part("7. Estación 7 — Aprender: un paso de AdamW con este texto", "7 · Aprender");
+block({
+  kicker: "7a · El entrenamiento entero", title: "702 pasos: la pérdida baja y el learning rate sube y baja", map: "7a · La curva",
+  que: `<p>La pérdida de cada paso (lotes de entrenamiento, línea continua) y la de validación (discontinua, cada 100 pasos). Debajo, el learning rate: sube 100 pasos (warmup) y baja en coseno.</p>`,
+  porque: `<p>Cada paso es lo de la estación 7b repetido con un lote nuevo de 32 trozos.</p>`,
+  paraque: `<p>De ${nf(E.curva[0][1], 2)} (adivinar al azar entre 10.000: ln 10.000 = 9,21) a ≈ ${nf(E.validacion[E.validacion.length - 1][1], 2)} en validación, en 15 minutos de CPU.</p>`,
+  nuevas: `<p><b>AdamW y learning rate</b>, <b>checkpoint</b>.</p>`,
+  como: async (stage, alive) => {
+    const c = lineChart(E.curva.map(([s, l]) => ({ x: s, y: l })), { yMin: 0, xLabel: "paso", yLabel: "pérdida", label: "entrenamiento",
+      second: { label: "validación", color: "#f47230", points: E.validacion.map(([s, l]) => ({ x: s, y: l })) }, tooltip: p => `paso ${p.x}: pérdida ${nf(p.y, 3)}` });
+    stage.append(c.svg); await c.draw(1800, alive); if (!alive()) return;
+    const l = lineChart(E.curva.map(([s, , lr]) => ({ x: s, y: lr * 1000 })), { yMin: 0, height: 160, xLabel: "paso", yLabel: "learning rate × 1000", tooltip: p => `paso ${p.x}: lr ${(p.y / 1000).toExponential(2)}` });
+    stage.append(l.svg); await l.draw(1200, alive);
+  },
+});
+const EP = E.paso;
+block({
+  kicker: "7b · Un paso, número a número", title: `Un paso con tu texto: pérdida ${nf(EP.perdida_antes, 4)} → ${nf(EP.perdida_despues, 4)}`, map: "7b · Un paso de AdamW",
+  que: `<p>Partimos del modelo del paso 702 <b>con su AdamW guardado</b> (sus medias de gradientes de 702 pasos) y damos un paso más usando solo tu texto. Seguimos un único peso de los ${nf(M.total)}: el primer número de la fila de «${EP.token.trim()}» en el Embedding.</p>`,
+  porque: `<p>Es exactamente lo que hace <span class="mono">train_one_step</span>: pérdida → gradientes (backward) → recorte → AdamW.</p>`,
+  paraque: `<p>Ver que <b>todos</b> los pesos se mueven a la vez un poquito, y que eso basta para que la pérdida del texto baje de ${nf(EP.perdida_antes, 4)} a ${nf(EP.perdida_despues, 4)}.</p>`,
+  nuevas: `<p><b>Gradiente</b>, <b>recorte</b>.</p>`,
+  como: async (stage, alive) => {
+    const b = EP.beta1, b2 = EP.beta2, a = EP.antes, d = EP.despues;
+    const lines = [
+      `1. lr del paso ${EP.t - 1}: coseno → ${EP.lr.toExponential(3)}`,
+      `2. pérdida con tu texto = ${nf(EP.perdida_antes, 4)}  → backward: un gradiente por peso`,
+      `3. gradiente de nuestro peso (bruto): g = ${EP.g_bruto.toExponential(3)}`,
+      `4. norma de TODOS los gradientes = ${nf(EP.norma, 3)} > ${S.grad_clip} → todos × ${nf(EP.escala, 4)} → g = ${a.g.toExponential(3)}`,
+      `5. m ← ${b}·m + ${(1 - b).toFixed(2)}·g = ${b}·(${a.m.toExponential(3)}) + ${(1 - b).toFixed(2)}·(${a.g.toExponential(3)}) = ${d.m.toExponential(3)}`,
+      `6. v ← ${b2}·v + ${(1 - b2).toFixed(2)}·g² = ${b2}·${a.v.toExponential(3)} + ${(1 - b2).toFixed(2)}·${(a.g ** 2).toExponential(3)} = ${d.v.toExponential(3)}`,
+      `7. w ← w·(1 − lr·${EP.wd}) − lr · m ⁄ √v   (correcciones de sesgo ≈ 1 tras ${EP.t} pasos)`,
+      `   = ${a.w.toFixed(7)}·(1 − ${EP.lr.toExponential(3)}·${EP.wd}) − ${EP.lr.toExponential(3)}·(${d.m.toExponential(3)}) ⁄ ${Math.sqrt(d.v).toExponential(3)}`,
+      `   = ${(a.w * (1 - EP.lr * EP.wd)).toFixed(7)} + ${(-EP.lr * d.m / Math.sqrt(d.v)).toExponential(3)} = ${d.w.toFixed(7)}`,
+      `8. lo mismo con los ${nf(M.total)} pesos → pérdida con tu texto = ${nf(EP.perdida_despues, 4)} (bajó ${nf(EP.perdida_antes - EP.perdida_despues, 4)})`,
+    ];
+    const box = el("div", { class: "calc" }); stage.append(box);
+    const nodes = lines.map(t => { const n = el("div", { class: "ln" }, t); box.append(n); return n; });
+    await reveal(nodes, 900, alive);
+  },
+});
+
+part("8. Estación 8 — Generar: el modelo escribe", "8 · Generar");
+block({
+  kicker: "8 · Generar", title: `Continuar tu texto: ${G.tokens} palabras con caché, temperatura ${G.temperatura}, top-k ${G.top_k} y top-p ${G.top_p}`, map: "8 · Escribir",
+  que: `<p>Se lee tu texto de una vez (${NT} tokens: se llena la caché) y luego, vuelta a vuelta: puntuaciones de la última posición ÷ temperatura → top-k → top-p → porcentajes → azar (semilla ${G.semilla}) → la palabra elegida entra sola, con la caché.</p>`,
+  porque: `<p>El modelo solo sabe predecir <b>una</b> palabra; para escribir, se repite añadiendo cada palabra elegida.</p>`,
+  paraque: `<p>Fíjate en «quedan»: tras «One» solo queda <b>1</b> palabra posible («day»); en otras vueltas, hasta <b>${Math.max(...G.pasos.map(x => x.quedan))}</b> (top-k no deja más de ${G.top_k}). Con caché tardó ${nf(G.segundos_cache, 2)} s y sin caché ${nf(G.segundos_sin, 2)} s, con el <b>mismo texto</b>: ${G.identico ? "sí ✓" : "no ✗"}.</p>`,
+  nuevas: `<p><b>Temperatura</b>, <b>top-k y top-p</b>, <b>KV cache</b>.</p>`,
+  como: async (stage, alive) => {
+    const story = el("div", { class: "story" }, D.texto); const added = el("b", { style: { color: "#257de0" } }); story.append(added); stage.append(story);
+    const tbl = el("table", { class: "t" }, el("tr", {}, ...["caché", "quedan", "favoritas (tras filtros)", "elige"].map(h => el("th", {}, h)))); stage.append(tbl);
+    for (const s of G.pasos) { if (!alive()) return;
+      tbl.append(el("tr", {}, el("td", { class: "mono" }, String(s.cache)), el("td", { class: "mono" }, String(s.quedan)), el("td", { class: "mono" }, s.top.slice(0, 3).map(([w, p]) => `${vis(w)} ${pc(p, 0)}`).join(" · ")), el("td", { class: "mono", style: { fontWeight: 700 } }, vis(s.elegida))));
+      added.textContent += s.elegida; await sleep(260); }
+  },
+});
+
+part("9. Estación 9 — Evaluar: un número para todo el modelo", "9 · Evaluar");
+block({
+  kicker: "9 · Evaluar", title: "Perplejidad y examen en cada checkpoint", map: "9 · Medir", arrowAfter: false,
+  que: `<p>Lo mismo que hicimos con tu texto (estación 6), pero con 512 ventanas de 128 tokens de <b>validación</b> (65.536 predicciones), más un examen de 100 palabras tapadas.</p>`,
+  porque: `<p>Un texto suelto es una muestra muy pequeña (y el tuyo es raro a propósito). Con muchos cuentos que el modelo nunca usó para aprender, el número es fiable.</p>`,
+  paraque: `<p>Tu texto: perplejidad <b>${nf(M.perplejidad, 1)}</b>. Cuentos normales: <b>${nf(EV[EV.length - 1].perplexity, 1)}</b>. La diferencia la pone «Zuzanna»: sus 8 piezas tienen pérdidas entre ${nf(Math.min(...zLoss), 1)} y ${nf(Math.max(...zLoss), 1)}; sin ellas, la perplejidad de tu texto sería <b>${nf(Math.exp(restLoss), 1)}</b>, como la de un cuento normal.</p>`,
+  extra: () => { const t = el("table", { class: "t" }, el("tr", {}, ...["paso", "pérdida", "perplejidad", "top-1", "top-5"].map(h => el("th", {}, h))));
+    EV.forEach(r => t.append(el("tr", {}, el("td", { class: "mono" }, String(r.step)), el("td", { class: "mono" }, nf(r.loss, 4)), el("td", { class: "mono", style: { fontWeight: 700 } }, nf(r.perplexity, 1)), el("td", { class: "mono" }, pc(r.top1, 0)), el("td", { class: "mono" }, pc(r.top5, 0)))));
+    return el("div", { class: "q6 wide how" }, el("div", { class: "qt" }, "La tabla real (python -m llm.evaluate)"), t); },
+});
+
+/* =========================== CÓMO SE CONECTA TODO =========================== */
+part("10. Cómo se conecta todo", "Conectarlo todo");
+function chainBlock(b, steps) {
+  return block({ ...b, como: async (stage, alive) => {
+    const chain = el("div", { class: "chain" }); stage.append(chain); const nodes = [], links = [];
+    steps.forEach(([kind, title, value, formula, numbers, meaning], i) => {
+      if (i) { const l = el("div", { class: `link ${kind}` }, "↓"); chain.append(l); links.push(l); }
+      const node = el("div", { class: `node ${kind}` }, el("div", { class: "num" }, String(i + 1)), el("div", {}, el("b", {}, title)), el("div", { class: "value" }, value),
+        el("div", { class: "body" }, el("div", { class: "lab" }, "Fórmula"), el("div", { class: "formula", html: formula }), el("div", { class: "lab" }, "Con los números"), el("div", { class: "nums", html: numbers }), el("div", { class: "lab" }, "Qué significa"), el("div", { html: meaning })));
+      chain.append(node); nodes.push(node);
+    });
+    for (let i = 0; i < nodes.length; i++) { if (!alive()) return; if (i) { links[i - 1].classList.add("on"); nodes[i - 1].classList.replace("on", "done"); } nodes[i].classList.add("on"); await sleep(1400); }
+    nodes[nodes.length - 1].classList.replace("on", "done");
+  } });
+}
+const girlTrace = TK.trazas[" girl"], gi = F.posicion, girlId = D.ids[gi];
+const ln = (n, d = 2) => M.normas[n][gi].toFixed(d);
+chainBlock({
+  kicker: "Conectarlo todo", title: "«girl» → «named»: de las letras al peso corregido, en 18 cajitas", map: "La cadena entera", arrowAfter: false,
+  que: `<p>Seguimos <b>una</b> predicción que el modelo hace bien (tras «girl» viene «named») por todas las estaciones, y luego cómo esa predicción cambia un peso. Cada cajita: la <b>fórmula</b>, la fórmula <b>con los números reales</b> y <b>qué significa</b>. Morado: tokenizador · azul: el modelo hacia delante · naranja: medir el error · verde: aprender · amarillo: usar el modelo.</p>`,
+  porque: `<p>Cada estación se explicó por separado. Aquí se ve que la salida de cada una es <b>exactamente</b> la entrada de la siguiente.</p>`,
+}, [
+  ["tk", "Letras → bytes", "5 bytes", `UTF-8: cada letra → su byte`, `«␣girl» → 32 103 105 114 108`, `Lo que el ordenador guarda.`],
+  ["tk", "Bytes → una pieza", `${girlTrace.length - 1} fusiones`, `mientras haya parejas conocidas: fusionar la de menor rango`, girlTrace.slice(1).map(s => `${s.fusion.join("+")} (rango ${s.rango})`).join(" → ") + ` → [${girlTrace[girlTrace.length - 1].piezas.join("")}]`, `Estación 1c.`],
+  ["tk", "Pieza → id", String(girlId), `id = vocabulario[pieza]`, `«␣girl» → ${girlId} · el texto entero → ${NT} ids`, `Estación 1d.`],
+  ["fwd", "Embedding", `‖x‖ = ${F.norma_x}`, `<i class="v">x</i> = <i class="v">E</i>[${girlId}]  (${CFG.d_model} números)`, `x = ${vec4(F.x)}`, `Estación 3.`],
+  ["fwd", "RMSNorm", `÷ ${F.rms.toFixed(4)}`, `rms = √(media(<i class="v">x</i>²) + ε) = ‖<i class="v">x</i>‖ ⁄ √${CFG.d_model}`, `${F.norma_x} ⁄ √128 = ${(F.norma_x / Math.sqrt(128)).toFixed(4)} ≈ ${F.rms.toFixed(4)} → n = ${vec4(F.n)}`, `Tamaño típico 1 antes de la atención.`],
+  ["fwd", "Atención (×4 bloques)", "mira atrás", `<i class="v">a</i><sub><i class="v">j</i></sub> = softmax<sub><i class="v">j</i>≤${gi}</sub>(<i class="v">q</i>′·<i class="v">k</i>′<sub><i class="v">j</i></sub> ⁄ √32) ;  salida = Σ <i class="v">a</i><sub><i class="v">j</i></sub><i class="v">v</i><sub><i class="v">j</i></sub> · <i class="v">W</i><sub>O</sub>`, F.mira.map((heads, bI) => `bloque ${bI + 1}: ` + heads.map((t, h) => `c${h}→«${vis(t)}» ${pc(F.mira_pct[bI][h], 0)}`).join(", ")).join("<br>"), `«girl» solo puede mirar «Once upon a time , a girl». En el último bloque casi todo va a «,» y «Once»: el inicio del cuento.`],
+  ["fwd", "Sumar + SwiGLU + sumar", `‖x‖ ${ln(0, 1)} → ${ln(4, 1)}`, `<i class="v">h</i> = <i class="v">x</i> + atención(RMSNorm(<i class="v">x</i>)) ;  <i class="v">y</i> = <i class="v">h</i> + <i class="v">W</i>₂(SiLU(<i class="v">W</i>₁<i class="v">n</i>₂) ⊙ <i class="v">W</i>₃<i class="v">n</i>₂)`, `tamaño del vector de «girl»: ${M.normas.map((r, d) => `${d ? "bloque " + d : "inicio"} ${r[gi].toFixed(1)}`).join(" → ")}`, `Cuatro bloques, cada uno suma sus correcciones (estación 4a).`],
+  ["fwd", "RMSNorm final", "z", `<i class="v">z</i> = <i class="v">y</i> ⁄ √(media(<i class="v">y</i>²) + ε) · <i class="v">g</i>`, `z = ${vec4(F.z)}`, `El vector final de «girl».`],
+  ["fwd", "Puntuación de «named»", F.logit.toFixed(4), `<i class="v">s</i>(<i class="v">w</i>) = <i class="v">z</i> · <i class="v">U</i>[<i class="v">w</i>]`, `s(«␣named») = ${F.logit.toFixed(4)}  (la más alta de las ${nf(CFG.vocab_size)}: ${F.logit_max.toFixed(4)})`, `Estación 5.`],
+  ["bwd", "Porcentaje", pc(F.p, 2), `<i class="v">p</i> = <i class="v">e</i><sup><i class="v">s</i> − logΣexp</sup> ,  logΣexp = ln Σ<sub><i class="v">u</i></sub> <i class="v">e</i><sup><i class="v">s</i>(<i class="v">u</i>)</sup>`, `e^(${F.logit.toFixed(4)} − ${F.logsumexp.toFixed(4)}) = e^(${(F.logit - F.logsumexp).toFixed(4)}) = ${F.p.toFixed(4)}`, `Le da el 87 % a la palabra correcta.`],
+  ["bwd", "Pérdida de esta posición", F.perdida.toFixed(4), `ℓ = −ln <i class="v">p</i>(correcta)`, `−ln ${F.p.toFixed(5)} = ${F.perdida.toFixed(4)}`, `Pequeña: acertó con seguridad.`],
+  ["bwd", "Pérdida del texto", nf(M.perdida_media, 4), `ℓ̄ = (1⁄${NT - 1}) Σ<sub><i class="v">t</i></sub> ℓ<sub><i class="v">t</i></sub>`, `(${PT.slice(0, 7).map(p => p.perdida.toFixed(2)).join(" + ")} + … ) ⁄ ${NT - 1} = ${M.perdida_media}`, `Las ${NT - 1} predicciones juntas (estación 6). Zuzanna pesa mucho.`],
+  ["upd", "Gradiente (backward)", "3,4 M números", `<i class="v">g</i> = ∂ℓ̄ ⁄ ∂<i class="v">w</i>  para cada peso`, `para E[«␣girl»][0]: g = ${EP.g_bruto.toExponential(3)}`, `Hacia dónde mover cada peso para bajar la pérdida.`],
+  ["upd", "Recorte", `× ${nf(EP.escala, 3)}`, `si ‖<i class="v">g</i>‖ &gt; 1:  <i class="v">g</i> ← <i class="v">g</i> · 1 ⁄ ‖<i class="v">g</i>‖`, `‖g‖ = ${nf(EP.norma, 4)} → × ${nf(EP.escala, 4)} → g = ${EP.antes.g.toExponential(3)}`, `Un texto raro da gradientes grandes; se frenan.`],
+  ["upd", "AdamW", "w nuevo", `<i class="v">m</i> ← β₁<i class="v">m</i> + (1−β₁)<i class="v">g</i> ;  <i class="v">v</i> ← β₂<i class="v">v</i> + (1−β₂)<i class="v">g</i>² ;  <i class="v">w</i> ← <i class="v">w</i>(1 − lr·λ) − lr·<i class="v">m</i> ⁄ √<i class="v">v</i>`, `m = ${EP.despues.m.toExponential(3)} · v = ${EP.despues.v.toExponential(3)} · w: ${EP.antes.w.toFixed(7)} → ${EP.despues.w.toFixed(7)}`, `Un paso diminuto en la dirección buena (estación 7b).`],
+  ["upd", "Resultado", `${nf(EP.perdida_antes, 3)} → ${nf(EP.perdida_despues, 3)}`, `ℓ̄(pesos nuevos) &lt; ℓ̄(pesos viejos)`, `${nf(EP.perdida_antes, 4)} → ${nf(EP.perdida_despues, 4)}`, `Repetido 702 veces con lotes de cuentos, esto es «entrenar».`],
+  ["gen", "Usar: generar", `${G.tokens} tokens`, `<i class="v">p</i> = softmax(filtros(<i class="v">s</i> ⁄ <i class="v">T</i>)) ;  palabra = primer <i class="v">j</i> con Σ<sub>≤<i class="v">j</i></sub> <i class="v">p</i> ≥ <i class="v">u</i>`, `T = ${G.temperatura}, top-k ${G.top_k}, top-p ${G.top_p} → «${G.texto.replace(/\n/g, "⏎").slice(0, 60)}…»`, `Las cajitas 4–10, pero solo en la última posición y con caché (estación 8).`],
+  ["gen", "Usar: evaluar", nf(EV[EV.length - 1].perplexity, 1), `PPL = <i class="v">e</i><sup>ℓ̄ en validación</sup>`, `e^${nf(EV[EV.length - 1].loss, 4)} = ${nf(EV[EV.length - 1].perplexity, 2)}  (tu texto: e^${nf(M.perdida_media, 4)} = ${nf(M.perplejidad, 1)})`, `Las cajitas 4–12 con 65.536 predicciones que nunca se usaron para aprender (estación 9).`],
+]);
+main.append(el("div", { class: "flow-arrow" }, "↓"));
+
+/* =========================== MAPA DE FUNCIONES =========================== */
+part("11. Dónde vive cada paso en el código", "Mapa del código");
+const CODE = [
+  ["1a", "src/llm/tokenizer/bpe.py", "train_bpe · learn_merges · count_word_frequencies · pick_most_frequent_pair · build_vocab", "todos los cuentos → fusiones y vocabulario", "#7"],
+  ["1b", "src/llm/tokenizer/bpe.py", "split_on_special_tokens · pretokenize · split_into_bytes", "texto → pretokens → bytes", "#7"],
+  ["1c–d", "src/llm/tokenizer/tokenizer.py", "Tokenizer.encode · encode_pretoken · apply_merges · decode", "texto ↔ ids", "#8"],
+  ["1", "src/llm/tokenizer/gpt2_format.py", "save_vocab_and_merges · load_vocab_and_merges · piece_to_visible_text", "vocab.json y merges.txt («Ġ» = espacio)", "#8"],
+  ["2", "src/llm/training/data.py", "split_into_stories · prepare_token_files · load_tokens · get_batch", "cuentos → train.npy / val.npy → lotes", "#23"],
+  ["3", "src/llm/model/layers.py", "Embedding · Linear · truncated_normal_parameter", "id → vector; multiplicar por una matriz", "#19"],
+  ["4", "src/llm/model/layers.py", "RMSNorm · softmax · silu · SwiGLU", "normalizar, porcentajes, el taller", "#19"],
+  ["4", "src/llm/model/attention.py", "RotaryPositionalEmbedding · scaled_dot_product_attention · causal_mask · MultiHeadSelfAttention", "la atención con RoPE y máscara", "#20"],
+  ["4–5", "src/llm/model/transformer.py", "ModelConfig · TransformerBlock · TransformerLM · count_parameters", "las piezas conectadas", "#21"],
+  ["6", "src/llm/training/loss.py", "cross_entropy", "puntuaciones + correctas → pérdida media", "#22"],
+  ["7", "src/llm/training/optimizer.py", "AdamW · cosine_learning_rate · clip_gradient_norm", "mover los pesos", "#22"],
+  ["7", "src/llm/training/loop.py · checkpoint.py · train.py", "train_one_step · estimate_validation_loss · save/load_checkpoint · run_training", "el bucle de 702 pasos", "#23"],
+  ["8", "src/llm/model/generation.py · generate.py", "choose_next_token · filter_logits · generate · generate_with_cache", "escribir palabra a palabra", "#24, #32, #33"],
+  ["8", "src/llm/model/attention.py · transformer.py", "KVCache · GenerationCache", "la memoria de claves y valores", "#32"],
+  ["9", "src/llm/evaluation.py · evaluate.py", "perplexity · build_cloze_exam · score_cloze_exam · run_evaluate", "medir cada checkpoint", "#34"],
+];
+block({
+  kicker: "Mapa", title: "Cada estación, su archivo, sus funciones y su PR", map: "Archivos y funciones", arrowAfter: false,
+  que: `<p>Para ir del dibujo al código: cada fila dice en qué archivo está cada paso y en qué PR lo construimos (allí está su página visual y su recorrido).</p>`,
+  extra: () => { const t = el("table", { class: "t" }, el("tr", {}, ...["estación", "archivo", "funciones", "qué hace", "PR"].map(h => el("th", {}, h))));
+    CODE.forEach(r => t.append(el("tr", {}, ...r.map((c, i) => el("td", { class: i === 1 || i === 2 ? "mono" : "", style: { fontSize: i === 2 ? "12px" : "" } }, c)))));
+    return el("div", { class: "q6 wide how" }, t); },
+});
+
+/* =========================== PREGUNTAS =========================== */
+part("12. Preguntas frecuentes", "Preguntas");
+block({
+  kicker: "Pregunta frecuente", title: "¿Por qué falla «Zuzanna» la segunda vez, si ya la había leído?", map: "¿Por qué no copia Zuzanna?",
+  que: `<p>Para copiar un nombre raro hace falta un truco de atención en <b>dos pasos</b>: una cabeza marca «qué venía después de ␣Z la otra vez» y otra, en un bloque posterior, lo busca y lo copia. Los modelos grandes lo aprenden (se llama <b>cabeza de inducción</b>). El nuestro, con 3,4 M parámetros y 15 minutos de CPU, todavía no: tras el segundo «␣Z» apuesta por «was» o «,» (la primera vez, por «.» o «,»): no ha aprendido que detrás de «␣Z» venía «u».</p>`,
+  porque: `<p>Es una de las cosas que esperamos ver aparecer en la fase 3, con más datos, más pasos y un modelo más grande. La perplejidad de este texto y la lente del segundo «␣Z» son una buena prueba para comprobarlo.</p>`,
+});
+block({
+  kicker: "Pregunta frecuente", title: "¿Por qué tantas cabezas miran a un punto «.»?", map: "¿Por qué miran al punto?",
+  que: `<p>Los porcentajes de la atención tienen que sumar 100 %: aunque una cabeza no encuentre nada útil, tiene que «poner» la atención en algún sitio. Muchas cabezas aprenden a dejarla en un token neutro (un punto, el inicio) cuyo valor casi no cambia nada. Es un comportamiento conocido incluso en modelos grandes.</p>`,
+});
+block({
+  kicker: "Pregunta frecuente", title: "Entonces, ¿qué falta?", map: "¿Qué falta?", arrowAfter: false,
+  que: `<p>La fábrica está completa: todas las estaciones existen y funcionan. Lo que falta es <b>escala y enseñanza</b>: entrenar en GPU un modelo más grande con muchos más cuentos (fase 3), datos mejores (fase 5) y enseñarle a seguir instrucciones (fase 6).</p>`,
+});
+startObserving();
+</script>
+</body>
+</html>
