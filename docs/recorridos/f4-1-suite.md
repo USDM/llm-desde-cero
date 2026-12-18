@@ -6,8 +6,8 @@
 (4 del KV cache, 7 de top-k/top-p y 5 de la evaluación), con un esqueleto que declara cada pieza
 nueva sin implementarla, y ampliamos el vigilante para que también revise `evaluation.py`.
 
-Este PR no lleva página visual: no transforma ningún dato, solo declara promesas. Las páginas
-llegan con los PRs 2, 3 y 4.
+> 🎬 **Página visual**: [`docs/visual/fase4-promesas.html`](../visual/fase4-promesas.html), con cada promesa explicada con un dibujo y cómo se comprobará
+> (se regenera con `uv run python scripts/visual_suite_inferencia.py`).
 
 ## El esqueleto: qué piezas nuevas se declaran
 

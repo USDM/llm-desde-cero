@@ -21,7 +21,8 @@
   script `scripts/fabrica_<pieza>.py` (nunca inventada) que Uriel puede correr con su propio
   texto; (2) **el código** función por función, con el fragmento y la explicación en llano
   debajo, y enlace a la línea.
-- **Página visual por PR** (formato validado por Uriel en el PR #20, `docs/visual/atencion.html`):
+- **Página visual por PR, también en los PRs de suite de pruebas** (ahí explica cada promesa
+  con un dibujo y cómo se comprobará; Uriel la pidió en el PR #31). Formato validado por Uriel en el PR #20, `docs/visual/atencion.html`):
   una sola página con scroll, que **empieza con un recuadro «En una frase»** (todo el proceso
   en un solo párrafo, como Uriel lo diría bien dicho), generada por `scripts/visual_<pieza>.py` con los números reales
   (plantilla en `scripts/plantillas/`). Estructura fija: (0) qué queremos conseguir;

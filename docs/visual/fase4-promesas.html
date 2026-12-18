@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fase 4: las promesas y cómo se comprobarán</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-0: #f4f4f1; --surface-1: #ffffff; --border: #e0e0dc;
+  --text-primary: #191919; --text-secondary: #666666;
+  --q: #257de0; --k: #f47230; --v: #00b894;
+  --head0: #257de0; --head1: #6a4ce2;
+  --neg: #ec4647; --mid: #efefef; --pos: #257de0; --masked: #d6d6d2; --seq-strong: #1757ac;
+  --w0: #257de0; --w1: #f47230; --w2: #00b894; --w3: #f2a600;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --surface-0: #111111; --surface-1: #191919; --border: #333333; --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --q: #338ced; --k: #e76624; --v: #00a888; --head0: #338ced; --head1: #9887ef;
+    --neg: #eb6263; --mid: #383838; --pos: #338ced; --masked: #2a2a2a; --seq-strong: #84b9f3;
+    --w0: #338ced; --w1: #e76624; --w2: #00a888; --w3: #d28e05;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.viz-root { background: var(--surface-0); color: var(--text-primary); min-height: 100vh; }
+.layout { display: grid; grid-template-columns: 220px 1fr; max-width: 1240px; margin: 0 auto; gap: 24px; padding: 0 20px; }
+@media (max-width: 900px) { .layout { grid-template-columns: 1fr; } nav.map { display: none; } }
+nav.map { position: sticky; top: 0; align-self: start; height: 100vh; overflow: auto; padding: 24px 0; font-size: 13px; }
+nav.map a { display: block; color: var(--text-secondary); text-decoration: none; padding: 4px 10px; border-left: 3px solid var(--border); }
+nav.map a.on { color: var(--text-primary); border-left-color: var(--text-primary); font-weight: 600; }
+nav.map .grp { margin: 14px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-secondary); }
+main { padding: 24px 0 120px; min-width: 0; }
+h1 { font-size: 30px; margin: 10px 0 4px; }
+.lead { color: var(--text-secondary); max-width: 760px; }
+h2.part { margin: 56px 0 6px; font-size: 22px; }
+.block { background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; padding: 22px 24px; margin: 18px 0; scroll-margin-top: 16px; }
+.block h3 { margin: 0 0 2px; font-size: 21px; }
+.block .kicker { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-secondary); }
+.flow-arrow { text-align: center; font-size: 26px; color: var(--text-secondary); margin: -6px 0; }
+.six { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+@media (max-width: 700px) { .six { grid-template-columns: 1fr; } }
+.q6 { border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; background: var(--surface-0); }
+.q6 .qt { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 4px; }
+.q6.wide { grid-column: 1 / -1; background: var(--surface-1); }
+.q6 p { margin: 4px 0; }
+.io { display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; align-items: center; margin-top: 12px; }
+@media (max-width: 700px) { .io { grid-template-columns: 1fr; } }
+.io .side { border: 2px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--surface-1); min-width: 0; overflow-x: auto; }
+.io .side .qt { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.io .side .desc { font-size: 13px; color: var(--text-secondary); margin: 2px 0 8px; }
+.io .mid { font-size: 28px; color: var(--text-secondary); text-align: center; }
+.words-new { margin-top: 12px; font-size: 14px; }
+.words-new b { white-space: nowrap; }
+.mono { font-family: ui-monospace, Menlo, monospace; }
+.row { display: flex; align-items: center; gap: 8px; margin: 5px 0; flex-wrap: wrap; }
+.word { min-width: 52px; text-align: right; font-weight: 600; font-size: 14px; }
+.vec { display: inline-flex; gap: 2px; }
+.cell { width: 48px; height: 28px; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center;
+  font: 12px ui-monospace, Menlo, monospace; transition: all .5s ease; }
+.cell.s { width: 42px; height: 24px; font-size: 11px; }
+.label { font: 12px ui-monospace, Menlo, monospace; padding: 1px 6px; border-radius: 4px; border: 1.5px solid; }
+.lq { border-color: var(--q); } .lk { border-color: var(--k); } .lv { border-color: var(--v); }
+.tag { font-size: 12px; color: var(--text-secondary); }
+.fade { opacity: 0; transform: translateY(6px); transition: opacity .5s, transform .5s; }
+.fade.in { opacity: 1; transform: none; }
+.hl { outline: 2px solid var(--text-primary); outline-offset: 2px; border-radius: 4px; }
+.grid { display: inline-grid; gap: 2px; }
+.gh { font: 11px ui-monospace, Menlo, monospace; color: var(--text-secondary); display: flex; align-items: center; justify-content: center; }
+.heads { display: flex; gap: 26px; flex-wrap: wrap; align-items: flex-start; }
+.headtitle { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+.h0 { color: var(--head0); } .h1 { color: var(--head1); }
+svg text { font: 12px system-ui, sans-serif; fill: var(--text-primary); }
+svg .axis { stroke: var(--border); }
+button.ctl { font: inherit; font-size: 13px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary);
+  border-radius: 8px; padding: 4px 12px; cursor: pointer; }
+.how { margin-top: 8px; }
+.how-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.stage { margin-top: 8px; min-height: 120px; overflow-x: auto; }
+.dict { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; margin-top: 14px; }
+.dict .card { border: 1px solid var(--border); border-radius: 12px; padding: 14px; background: var(--surface-1); }
+.dict .card h4 { margin: 0 0 4px; font-size: 16px; }
+.dict .card p { margin: 4px 0 8px; font-size: 14px; }
+.legend { display: inline-flex; gap: 10px; font-size: 12px; color: var(--text-secondary); align-items: center; flex-wrap: wrap; }
+.sw { width: 14px; height: 14px; border-radius: 3px; display: inline-block; vertical-align: middle; margin-right: 4px; }
+.chip { display: inline-block; border: 2px solid var(--border); border-radius: 8px; padding: 4px 10px; font-weight: 600; background: var(--surface-1); }
+.pipeline { display: flex; flex-direction: column; gap: 4px; }
+table.t { border-collapse: collapse; font-size: 14px; }
+table.t td, table.t th { border-bottom: 1px solid var(--border); padding: 5px 10px; text-align: left; vertical-align: top; }
+.piece { position: absolute; display: flex; gap: 2px; transition: transform 1.2s cubic-bezier(.4,.1,.2,1); }
+.bar { height: 22px; border-radius: 4px; background: var(--seq-strong); transition: width .8s ease; }
+input[type=range] { width: 200px; }
+.oneliner { border: 2px solid var(--text-primary); border-radius: 12px; padding: 14px 18px; margin: 16px 0 6px; background: var(--surface-1); font-size: 16.5px; line-height: 1.6; max-width: 900px; }
+.oneliner .qt { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 4px; }
+
+.hbar { display: grid; grid-template-columns: 120px 1fr 80px; gap: 10px; align-items: center; margin: 3px 0; font-size: 13px; }
+.hbar .track { background: var(--surface-0); border-radius: 4px; height: 16px; border: 1px solid var(--border); }
+.hbar .fill { height: 14px; border-radius: 0 4px 4px 0; background: var(--seq-strong); width: 0; transition: width .6s ease; }
+.hbar .val { font: 12px ui-monospace, Menlo, monospace; }
+.tok { display: inline-block; border: 1px solid var(--border); border-radius: 4px; padding: 2px 6px; margin: 2px; font: 13px ui-monospace, Menlo, monospace; background: var(--surface-0); transition: all .4s; }
+.tok.calc { background: #fde0d0; border-color: var(--k); color: #191919; }
+.tok.saved { background: #cce3fd; border-color: var(--q); color: #191919; }
+.status { display: inline-block; border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 600; }
+.status.pend { background: var(--masked); color: var(--text-primary); }
+.status.ok { background: #0aac23; color: #fff; }
+.lane { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+.lane .lbl { width: 150px; font-size: 13px; color: var(--text-secondary); text-align: right; }
+.flowbox { border: 1.5px solid var(--border); border-radius: 8px; padding: 6px 10px; background: var(--surface-0); font-size: 14px; transition: all .4s; }
+.flowbox.on { border-color: var(--text-primary); box-shadow: 0 0 0 2px var(--text-primary) inset; background: var(--surface-1); }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div class="layout">
+<nav class="map" id="map"></nav>
+<main id="main"></main>
+</div>
+</div>
+<script>
+const D = {"palabras": ["x"], "promesas": [{"test": "test_con_cache_salen_las_mismas_puntuaciones", "ticket": 2, "promesa": "AC-cache-logits: de una vez = token a token con caché.", "linea": 23}, {"test": "test_con_y_sin_cache_el_mismo_texto_incluso_pasando_la_ventana", "ticket": 2, "promesa": "AC-cache-texto: contexto 16, 3 de comienzo + 40 nuevos → se pasa de la ventana.", "linea": 38}, {"test": "test_pasarse_del_contexto_con_cache_da_error", "ticket": 2, "promesa": "ERR-cache-llena.", "linea": 47}, {"test": "test_top_k_1_es_elegir_la_mas_probable", "ticket": 3, "promesa": "AC-topk.", "linea": 58}, {"test": "test_top_k_5_nunca_elige_fuera_de_las_5_mejores", "ticket": 3, "promesa": "AC-topk.", "linea": 66}, {"test": "test_top_p_ejemplo_a_mano", "ticket": 3, "promesa": "AC-topp: [50 %, 30 %, 15 %, 5 %] con p = 0,7 → solo quedan las dos primeras.", "linea": 76}, {"test": "test_top_p_muy_pequeno_es_elegir_la_mas_probable", "ticket": 3, "promesa": "AC-topp.", "linea": 88}, {"test": "test_filtros_invalidos_dan_error", "ticket": 3, "promesa": "ERR-filtros.", "linea": 96}, {"test": "test_perplejidad_de_un_modelo_que_reparte_igual_es_el_vocabulario", "ticket": 4, "promesa": "AC-perplejidad.", "linea": 137}, {"test": "test_perplejidad_es_e_elevado_a_la_perdida", "ticket": 4, "promesa": "AC-perplejidad.", "linea": 146}, {"test": "test_el_examen_es_siempre_el_mismo_y_esta_bien_formado", "ticket": 4, "promesa": "AC-examen / R-examen.", "linea": 154}, {"test": "test_un_modelo_que_sabe_las_respuestas_saca_100", "ticket": 4, "promesa": "AC-examen.", "linea": 169}, {"test": "test_evaluate_sin_entrenamiento_da_error_claro", "ticket": 4, "promesa": "Comando llm.evaluate con una carpeta que no existe.", "linea": 177}], "pytest": "69 passed, 16 xfailed in 14.83s", "ln10000": 9.210340371976184, "velocidad_sin_cache": 55, "perplejidad_actual": 22.9};
+/* Piezas comunes de las páginas visuales: colores, celdas, vectores, plano de flechas,
+   bloques con las seis preguntas y el mapa lateral. Necesita `D` (los datos) definido antes. */
+const W = D.palabras.map(w => w.trim()), N = W.length, LAST = N - 1;
+const fmt = (n, d = 2) => (n === null ? "−∞" : (n >= 0 ? "+" : "") + n.toFixed(d));
+const pct = n => Math.round(n * 100) + " %";
+const root = document.querySelector(".viz-root");
+const css = name => getComputedStyle(root).getPropertyValue(name).trim();
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const WC = () => [css("--w0"), css("--w1"), css("--w2"), css("--w3")];
+
+function mix(a, b, t) {
+  const pa = [1, 3, 5].map(i => parseInt(a.slice(i, i + 2), 16)), pb = [1, 3, 5].map(i => parseInt(b.slice(i, i + 2), 16));
+  return "#" + pa.map((v, i) => Math.round(v + (pb[i] - v) * t).toString(16).padStart(2, "0")).join("");
+}
+const diverging = (v, m = 2) => v === null ? css("--masked") : mix(css("--mid"), css(v >= 0 ? "--pos" : "--neg"), Math.min(1, Math.abs(v) / m) * .85);
+const sequential = v => mix(css("--mid"), css("--seq-strong"), Math.min(1, v));
+function textOn(bg) { const [r, g, b] = [1, 3, 5].map(i => parseInt(bg.slice(i, i + 2), 16)); return (.299 * r + .587 * g + .114 * b) > 150 ? "#191919" : "#ffffff"; }
+function el(tag, attrs = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) { if (k === "style") Object.assign(n.style, v); else if (k === "html") n.innerHTML = v; else n.setAttribute(k, v); }
+  for (const c of kids) n.append(c); return n;
+}
+function cell(v, o = {}) {
+  const bg = o.bg ?? diverging(v, o.max ?? 2);
+  return el("div", { class: "cell" + (o.s ? " s" : ""), title: o.title ?? fmt(v, 4), style: { background: bg, color: textOn(bg) } }, o.text ?? fmt(v));
+}
+const vector = (vals, o = {}) => el("div", { class: "vec" }, ...vals.map(v => cell(v, o)));
+function tensor(rows, values, o = {}) {           // una fila por palabra
+  const box = el("div");
+  rows.forEach((label, i) => box.append(el("div", { class: "row" }, el("span", { class: "word", style: { color: o.colorWords ? WC()[i] : "" } }, label), vector(values[i], { s: true }))));
+  return box;
+}
+function headsTensor(values) {                    // [cabeza][palabra][2]
+  return el("div", { class: "heads" }, ...[0, 1].map(h => el("div", {}, el("div", { class: `headtitle h${h}` }, `cabeza ${h}`), tensor(W, values[h]))));
+}
+
+/* --- plano 2D: un vector de 2 números es una flecha --- */
+function plane(size, range) {
+  const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("width", size); svg.setAttribute("height", size); svg.setAttribute("viewBox", `0 0 ${size} ${size}`);
+  const c = size / 2, s = (size / 2 - 22) / range, X = x => c + x * s, Y = y => c - y * s;
+  const add = (t, a) => { const n = document.createElementNS(NS, t); for (const [k, v] of Object.entries(a)) n.setAttribute(k, v); svg.append(n); return n; };
+  add("line", { x1: 6, y1: c, x2: size - 6, y2: c, class: "axis" }); add("line", { x1: c, y1: 6, x2: c, y2: size - 6, class: "axis" });
+  const defs = add("defs", {}); let mk = 0;
+  function arrow(x, y, color, o = {}) {
+    const id = "a" + (++mk) + Math.random().toString(36).slice(2, 7);
+    const m = document.createElementNS(NS, "marker");
+    for (const [k, v] of Object.entries({ id, viewBox: "0 0 10 10", refX: 8, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" })) m.setAttribute(k, v);
+    const p = document.createElementNS(NS, "path"); p.setAttribute("d", "M0,0 L10,5 L0,10 z"); p.setAttribute("fill", color); m.append(p); defs.append(m);
+    let ox = o.ox ?? 0, oy = o.oy ?? 0;
+    const line = add("line", { stroke: color, "stroke-width": o.width ?? 2.5, "marker-end": `url(#${id})`, "stroke-dasharray": o.dash ?? "", opacity: o.opacity ?? 1, "stroke-linecap": "round" });
+    const label = o.label ? add("text", {}) : null; if (label) label.textContent = o.label;
+    const api = { line, label, set(nx, ny, nox = ox, noy = oy) {
+      line.setAttribute("x1", X(nox)); line.setAttribute("y1", Y(noy)); line.setAttribute("x2", X(nox + nx)); line.setAttribute("y2", Y(noy + ny));
+      if (label) { label.setAttribute("x", X(nox + nx) + 6); label.setAttribute("y", Y(noy + ny) - 6); } } };
+    api.set(x, y); return api;
+  }
+  function arc(r, fromDeg, toDeg, color) {
+    const R = r * s, a0 = fromDeg * Math.PI / 180, a1 = toDeg * Math.PI / 180, big = Math.abs(toDeg - fromDeg) > 180 ? 1 : 0;
+    return add("path", { d: `M ${c + R * Math.cos(a0)} ${c - R * Math.sin(a0)} A ${R} ${R} 0 ${big} 0 ${c + R * Math.cos(a1)} ${c - R * Math.sin(a1)}`, fill: "none", stroke: color, "stroke-width": 1.5, "stroke-dasharray": "2 3" });
+  }
+  function text(x, y, t) { const n = add("text", { x: X(x), y: Y(y) }); n.textContent = t; return n; }
+  return { svg, arrow, arc, text };
+}
+const rot = ([x, y], r) => [x * Math.cos(r) - y * Math.sin(r), x * Math.sin(r) + y * Math.cos(r)];
+function animate(ms, fn, alive) {
+  const t0 = performance.now();
+  return new Promise(res => { function f(now) { if (!alive()) return res(); const t = Math.min(1, (now - t0) / ms), e = t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; fn(e); t < 1 ? requestAnimationFrame(f) : res(); } requestAnimationFrame(f); });
+}
+
+/* --- un bloque: las seis preguntas + la animación del «cómo» --- */
+const main = document.getElementById("main"), map = document.getElementById("map");
+let blockCount = 0;
+function part(title, group) { main.append(el("h2", { class: "part" }, title)); map.append(el("div", { class: "grp" }, group)); }
+function block(b) {
+  const id = "b" + (++blockCount);
+  const node = el("section", { class: "block", id });
+  node.append(el("div", { class: "kicker" }, b.kicker ?? ""), el("h3", {}, b.title));
+  const six = el("div", { class: "six" });
+  const q = (t, html, wide) => el("div", { class: "q6" + (wide ? " wide" : "") }, el("div", { class: "qt" }, t), el("div", { html }));
+  if (b.que) six.append(q("Qué es", b.que));
+  if (b.porque) six.append(q("Por qué (el problema)", b.porque));
+  if (b.paraque) six.append(q("Para qué (lo que queremos lograr)", b.paraque));
+  if (b.nuevas) six.append(q("Palabras nuevas en este bloque", b.nuevas));
+  node.append(six);
+  if (b.input || b.output) {
+    const io = el("div", { class: "io" });
+    const side = (t, d, content) => el("div", { class: "side" }, el("div", { class: "qt" }, t), el("div", { class: "desc", html: d }), content);
+    io.append(side("Entrada", b.inputDesc, b.input()), el("div", { class: "mid" }, "→"), side("Salida", b.outputDesc, b.output()));
+    node.append(io);
+  }
+  if (b.como) {
+    const stage = el("div", { class: "stage" }), replay = el("button", { class: "ctl" }, "↻ repetir");
+    const how = el("div", { class: "q6 wide how" }, el("div", { class: "how-head" }, el("div", { class: "qt" }, "Cómo (míralo moverse)"), replay),
+      el("div", { html: b.comoTexto ?? "" }), stage);
+    node.append(how);
+    let generation = 0;
+    const play = () => { const g = ++generation; stage.innerHTML = ""; b.como(stage, () => g === generation); };
+    replay.onclick = play;
+    node._play = play; node._played = false;
+  }
+  if (b.extra) node.append(b.extra());
+  main.append(node);
+  if (b.arrowAfter !== false) main.append(el("div", { class: "flow-arrow" }, "↓"));
+  map.append(el("a", { href: "#" + id, "data-id": id }, b.map ?? b.title));
+  return node;
+}
+
+/* Arranca la animación de cada bloque al llegar a él y marca el mapa lateral. */
+function startObserving() {
+  const observer = new IntersectionObserver(entries => entries.forEach(entry => {
+    const link = map.querySelector(`a[data-id="${entry.target.id}"]`);
+    if (!entry.isIntersecting) return;
+    map.querySelectorAll("a").forEach(a => a.classList.remove("on"));
+    if (link) link.classList.add("on");
+    if (entry.target._play && !entry.target._played) { entry.target._played = true; entry.target._play(); }
+  }), { threshold: 0.35 });
+  document.querySelectorAll(".block").forEach(node => observer.observe(node));
+}
+
+/* Gráfica de una línea (una sola serie: el título la nombra, sin leyenda). Línea de 2px,
+   rejilla discreta, cruceta + tooltip al pasar el ratón, y se dibuja de izquierda a derecha. */
+function lineChart(points, o = {}) {
+  const NS = "http://www.w3.org/2000/svg";
+  const width = o.width ?? 640, height = o.height ?? 260, pad = { l: 56, r: 16, t: 14, b: 38 };
+  const xs = points.map(p => p.x), ys = points.map(p => p.y);
+  const xMin = o.xMin ?? Math.min(...xs), xMax = o.xMax ?? Math.max(...xs);
+  const yMin = o.yMin ?? Math.min(0, ...ys), yMax = o.yMax ?? Math.max(...ys) * 1.05;
+  const X = x => pad.l + (x - xMin) / (xMax - xMin) * (width - pad.l - pad.r);
+  const Y = y => height - pad.b - (y - yMin) / (yMax - yMin) * (height - pad.t - pad.b);
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("width", width); svg.setAttribute("height", height); svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  svg.style.maxWidth = "100%"; svg.style.height = "auto";
+  const add = (tag, attrs, parent = svg) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); parent.append(n); return n; };
+  const yFormat = o.yFormat ?? (v => v.toFixed(2)), xFormat = o.xFormat ?? (v => String(Math.round(v)));
+  for (let i = 0; i <= 4; i++) {
+    const value = yMin + (yMax - yMin) * i / 4, y = Y(value);
+    add("line", { x1: pad.l, x2: width - pad.r, y1: y, y2: y, stroke: css("--border"), "stroke-width": 1 });
+    const label = add("text", { x: pad.l - 8, y: y + 4, "text-anchor": "end", fill: css("--text-secondary") }); label.textContent = yFormat(value);
+  }
+  for (let i = 0; i <= 5; i++) {
+    const value = xMin + (xMax - xMin) * i / 5;
+    const label = add("text", { x: X(value), y: height - pad.b + 16, "text-anchor": "middle", fill: css("--text-secondary") }); label.textContent = xFormat(value);
+  }
+  if (o.xLabel) { const t = add("text", { x: (pad.l + width - pad.r) / 2, y: height - 4, "text-anchor": "middle", fill: css("--text-secondary") }); t.textContent = o.xLabel; }
+  if (o.yLabel) { const t = add("text", { x: 12, y: pad.t + 2, fill: css("--text-secondary") }); t.textContent = o.yLabel; }
+  for (const mark of o.marks ?? []) {   // líneas verticales de referencia con su etiqueta
+    add("line", { x1: X(mark.x), x2: X(mark.x), y1: pad.t, y2: height - pad.b, stroke: css("--text-secondary"), "stroke-dasharray": "3 4" });
+    const t = add("text", { x: X(mark.x) + 4, y: pad.t + 12, fill: css("--text-secondary") }); t.textContent = mark.label;
+  }
+  const path = add("path", { d: points.map((p, i) => `${i ? "L" : "M"}${X(p.x)},${Y(p.y)}`).join(" "), fill: "none",
+    stroke: o.color ?? css("--seq-strong"), "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" });
+  // Segunda serie opcional (p. ej. validación): línea con puntos, leyenda y etiqueta directa al final.
+  if (o.second) {
+    const color2 = o.second.color ?? css("--k");
+    add("path", { d: o.second.points.map((p, i) => `${i ? "L" : "M"}${X(p.x)},${Y(p.y)}`).join(" "), fill: "none", stroke: color2, "stroke-width": 2, "stroke-dasharray": "6 4" });
+    o.second.points.forEach(p => add("circle", { cx: X(p.x), cy: Y(p.y), r: 4, fill: color2, stroke: css("--surface-1"), "stroke-width": 2 }));
+    const lastPoint = o.second.points[o.second.points.length - 1];
+    const label2 = add("text", { x: Math.min(X(lastPoint.x) + 6, width - pad.r - 80), y: Y(lastPoint.y) + 16, fill: css("--text-primary") }); label2.textContent = o.second.label;
+    const legend = add("g", {});
+    [[o.label ?? "serie 1", o.color ?? css("--seq-strong"), ""], [o.second.label, color2, "6 4"]].forEach(([text, color, dash], i) => {
+      add("line", { x1: width - pad.r - 170, x2: width - pad.r - 146, y1: pad.t + 10 + i * 18, y2: pad.t + 10 + i * 18, stroke: color, "stroke-width": 2, "stroke-dasharray": dash }, legend);
+      const t = add("text", { x: width - pad.r - 140, y: pad.t + 14 + i * 18, fill: css("--text-primary") }, legend); t.textContent = text;
+    });
+  }
+  const crossLine = add("line", { y1: pad.t, y2: height - pad.b, stroke: css("--text-secondary"), opacity: 0 });
+  const dot = add("circle", { r: 4, fill: o.color ?? css("--seq-strong"), stroke: css("--surface-1"), "stroke-width": 2, opacity: 0 });
+  const tipBox = add("rect", { rx: 4, fill: css("--surface-1"), stroke: css("--border"), opacity: 0 });
+  const tip = add("text", { opacity: 0 });
+  const hit = add("rect", { x: pad.l, y: pad.t, width: width - pad.l - pad.r, height: height - pad.t - pad.b, fill: "transparent" });
+  hit.addEventListener("mousemove", event => {
+    const box = svg.getBoundingClientRect(), mouseX = (event.clientX - box.left) * width / box.width;
+    let nearest = points[0];
+    for (const p of points) if (Math.abs(X(p.x) - mouseX) < Math.abs(X(nearest.x) - mouseX)) nearest = p;
+    crossLine.setAttribute("x1", X(nearest.x)); crossLine.setAttribute("x2", X(nearest.x)); crossLine.setAttribute("opacity", 1);
+    dot.setAttribute("cx", X(nearest.x)); dot.setAttribute("cy", Y(nearest.y)); dot.setAttribute("opacity", 1);
+    tip.textContent = (o.tooltip ?? (p => `${xFormat(p.x)} → ${yFormat(p.y)}`))(nearest);
+    const tx = Math.min(X(nearest.x) + 10, width - 170), ty = Math.max(Y(nearest.y) - 12, pad.t + 12);
+    tip.setAttribute("x", tx + 6); tip.setAttribute("y", ty); tip.setAttribute("opacity", 1);
+    const bb = tip.getBBox ? tip.getBBox() : { width: 120, height: 14 };
+    tipBox.setAttribute("x", tx); tipBox.setAttribute("y", ty - bb.height + 2); tipBox.setAttribute("width", bb.width + 12); tipBox.setAttribute("height", bb.height + 6); tipBox.setAttribute("opacity", 1);
+  });
+  hit.addEventListener("mouseleave", () => [crossLine, dot, tip, tipBox].forEach(n => n.setAttribute("opacity", 0)));
+  return {
+    svg,
+    async draw(ms, alive) {
+      const length = path.getTotalLength ? path.getTotalLength() : 1000;
+      path.style.strokeDasharray = length; path.style.strokeDashoffset = length;
+      await animate(ms, e => path.style.strokeDashoffset = length * (1 - e), alive);
+    },
+  };
+}
+
+
+const P = D.promesas, byTicket = t => P.filter(p => p.ticket === t);
+const CHECKS = (D.pytest.match(/(\d+) xfailed/) || [0, "?"])[1];  // comprobaciones contando variantes
+const TITLES = { 2: "KV cache", 3: "top-k y top-p", 4: "Perplejidad, examen y llm.evaluate" };
+function promiseTable(ticket) {
+  const t = el("table", { class: "t" }, el("tr", {}, el("th", {}, "test (promesa)"), el("th", {}, "qué comprueba"), el("th", {}, "estado")));
+  byTicket(ticket).forEach(p => t.append(el("tr", {}, el("td", { class: "mono" }, p.test.replace(/^test_/, "").replace(/_/g, " ")), el("td", {}, p.promesa || "—"), el("td", {}, el("span", { class: "status pend" }, `pendiente · TK-${ticket}`)))));
+  return t;
+}
+
+/* =========================== PORTADA =========================== */
+main.append(el("h1", {}, "Fase 4: las promesas y cómo se comprobarán"),
+  el("p", { class: "lead", html: `Este PR todavía <b>no construye nada</b>: deja escrito, como tests, <b>todo lo que la fase 4 tiene que cumplir</b>, y declara las piezas nuevas vacías. Esta página explica cada promesa con un dibujo y <b>cómo vamos a comprobar</b> que se cumple. Estado ahora: <span class="mono">${D.pytest}</span>.` }));
+main.append(el("div", { class: "oneliner" }, el("div", { class: "qt" }, "En una frase"), el("div", { html: `Antes de construir la fase 4 escribimos sus <b>${P.filter(p => p.ticket).length} promesas</b> (${CHECKS} comprobaciones, porque algunas se prueban con varias variantes) como tests que hoy fallan a propósito (<b>pendientes</b>): ${byTicket(2).length} para que el modelo escriba <b>igual pero más rápido</b> (KV cache), ${byTicket(3).length} para <b>dejar fuera las palabras improbables</b> al elegir (top-k y top-p) y ${byTicket(4).length} para <b>medir con números</b> cuánto mejoró el modelo (perplejidad y un examen); en cada PR siguiente, al construir la pieza, sus promesas pasarán a <b>verde</b>.` })));
+
+part("0. Qué queremos conseguir", "Objetivo");
+block({
+  kicker: "El objetivo", title: "Fijar qué significa «funciona» antes de construir", map: "El objetivo",
+  que: `<p>Una lista de comprobaciones automáticas (tests) que dicen, con números, qué tiene que hacer cada pieza nueva. Hoy todas están <b>pendientes</b>; al terminar la fase 4, todas en <b>verde</b>.</p>`,
+  porque: `<p>Si las promesas se escriben después del código, es fácil acomodarlas a lo que salió. Escribiéndolas antes, la meta no se mueve.</p>`,
+  paraque: `<p>Que en cada PR veas qué promesas pasan a verde y que nada se dé por bueno por casualidad.</p>`,
+  como: async (stage, alive) => {
+    const lanes = [2, 3, 4].map(t => { const row = el("div", { class: "lane" }, el("span", { class: "lbl" }, `TK-${t} · ${TITLES[t]}`)); byTicket(t).forEach(() => row.append(el("span", { class: "status pend" }, "pendiente"))); stage.append(row); return row; });
+    stage.append(el("p", { class: "tag" }, "Así irán cambiando, PR a PR (simulación):"));
+    for (let i = 0; i < lanes.length; i++) { await sleep(900); if (!alive()) return; lanes[i].querySelectorAll(".status").forEach(s => { s.className = "status ok"; s.textContent = "verde"; }); }
+  },
+});
+
+/* =========================== DICCIONARIO =========================== */
+part("1. Las ideas que hacen falta (con dibujo)", "Diccionario");
+const dict = el("div", { class: "dict", id: "dict" }); main.append(dict);
+map.append(el("a", { href: "#dict" }, "Las 9 ideas"));
+function card(title, html, visual) { const c = el("div", { class: "card" }, el("h4", {}, title), el("div", { html })); if (visual) c.append(visual); dict.append(c); return c; }
+card("Test", `<p>Un pequeño programa que hace una pregunta de sí o no sobre el código («¿con y sin caché sale el mismo texto?») y la comprueba automáticamente. Verde = sí; rojo = no.</p>`);
+card("Promesa pendiente", `<p>Un test marcado como «<b>falla a propósito</b>: la pieza todavía no existe». Si empezara a pasar sin quitar la marca, la suite avisaría (marca <b>estricta</b>). Al construir la pieza, se quita la marca y tiene que ponerse en verde.</p>`, el("div", {}, el("span", { class: "status pend" }, "pendiente"), " → ", el("span", { class: "status ok" }, "verde")));
+card("Esqueleto", `<p>Las funciones nuevas ya existen con su nombre y su descripción, pero por dentro solo dicen «pendiente». Así los tests se pueden escribir hoy.</p>`);
+const kvCard = card("KV cache", `<p>«Memoria de claves y valores». En la atención, cada palabra calcula su <b>clave</b> y su <b>valor</b> (PR #20). Sin caché, al escribir cada palabra nueva se recalculan las de <b>todas</b> las anteriores. Con caché se <b>guardan</b> y solo se calcula la nueva.</p>`);
+kvCard.append(el("div", { class: "tag" }, "sin caché (palabra 5): se calculan las 5"), el("div", {}, ...["Once", "upon", "a", "time", ","].map(w => el("span", { class: "tok calc" }, w))),
+  el("div", { class: "tag" }, "con caché (palabra 5): 4 guardadas + 1 nueva"), el("div", {}, ...["Once", "upon", "a", "time"].map(w => el("span", { class: "tok saved" }, w)), el("span", { class: "tok calc" }, ",")));
+card("top-k", `<p>Al elegir la palabra siguiente, solo se permiten las <b>k más probables</b> (por ejemplo, 40); las demás pasan a 0 %. Evita que salga una palabra absurda de la cola de 10.000.</p>`);
+card("top-p (núcleo)", `<p>Solo se permiten las palabras más probables <b>hasta sumar p</b> (por ejemplo, el 90 %). Si el modelo está seguro, quedan pocas; si duda, quedan muchas. Ejemplo: [50 %, 30 %, 15 %, 5 %] con p = 0,7 → quedan las dos primeras (50 + 30 = 80 % ≥ 70 %).</p>`);
+card("Perplejidad", `<p>e<sup>pérdida</sup>: <b>entre cuántas palabras duda el modelo, de media</b>. Al azar: 10.000. Nuestro modelo entrenado: ≈ ${D.perplejidad_actual}. Cuanto más baja, mejor.</p>`);
+card("Examen de completar", `<p>100 frases de cuentos que el modelo no ha visto, con la palabra siguiente tapada («…Lily went to the park with her ___»). Se mide cuántas acierta en primera opción y cuántas entre sus 5 favoritas.</p>`);
+card("Modelo de mentira", `<p>Un «modelo» falso hecho para un test, con un comportamiento conocido. Si la fórmula está bien, tiene que dar un resultado que sabemos de antemano (por ejemplo, perplejidad exactamente 10.000).</p>`);
+main.append(el("div", { class: "flow-arrow" }, "↓"));
+
+/* =========================== LAS PROMESAS =========================== */
+part("2. Las promesas, pieza a pieza", "Las promesas");
+block({
+  kicker: "TK-inferencia-2", title: "KV cache: el mismo texto, más rápido", map: "1 · KV cache",
+  que: `<p>Guardar, en cada bloque, las claves y valores de las palabras ya leídas para no recalcularlas.</p>`,
+  porque: `<p>Hoy genera a ${D.velocidad_sin_cache} tokens por segundo porque, para cada palabra nueva, recalcula todo el texto anterior.</p>`,
+  paraque: `<p>Escribir <b>exactamente lo mismo</b> pero <b>al menos 3 veces más rápido</b> (dentro de la ventana de 128 tokens).</p>`,
+  nuevas: `<p><b>KV cache</b> (ver el diccionario).</p>`,
+  comoTexto: `<p><b>Cómo se comprobará</b> («de una vez = poco a poco»): la misma frase procesada de golpe y procesada palabra a palabra con caché tiene que dar las mismas puntuaciones. Naranja = se calcula; azul = sale de la caché.</p>`,
+  como: async (stage, alive) => {
+    const words = ["Once", "upon", "a", "time", ",", "there"];
+    const all = el("div", {}, el("div", { class: "tag" }, "de una vez:"), ...words.map(w => el("span", { class: "tok calc" }, w)));
+    const step = el("div", {}, el("div", { class: "tag" }, "palabra a palabra con caché:"));
+    stage.append(all, step);
+    for (let i = 0; i < words.length; i++) {
+      if (!alive()) return;
+      step.querySelectorAll(".tok").forEach(t => t.className = "tok saved");
+      step.append(el("span", { class: "tok calc" }, words[i])); await sleep(700);
+    }
+    stage.append(el("p", {}, "Al final, las dos filas tienen que dar las mismas puntuaciones (hasta la 5.ª cifra decimal)."), promiseTable(2));
+  },
+});
+block({
+  kicker: "TK-inferencia-3", title: "top-k y top-p: dejar fuera las palabras improbables", map: "2 · top-k y top-p",
+  que: `<p>Dos filtros que se aplican antes de lanzar el azar: solo las k mejores, o solo las mejores hasta sumar p.</p>`,
+  porque: `<p>Con solo temperatura, a veces sale una palabra absurda de la cola (a temperatura 1,5 salía «toilet pony»).</p>`,
+  paraque: `<p>Más control sobre qué palabras se pueden elegir.</p>`,
+  nuevas: `<p><b>top-k</b>, <b>top-p</b> (ver el diccionario).</p>`,
+  comoTexto: `<p><b>Cómo se comprobará</b> con el ejemplo a mano: [50 %, 30 %, 15 %, 5 %] y p = 0,7. Se suman de mayor a menor hasta llegar al 70 %.</p>`,
+  como: async (stage, alive) => {
+    const probs = [.5, .3, .15, .05], names = ["A", "B", "C", "D"];
+    const fills = probs.map((p, i) => { const f = el("div", { class: "fill" }); const v = el("span", { class: "val" }, (p * 100) + " %"); stage.append(el("div", { class: "hbar" }, el("span", {}, `palabra ${names[i]}`), el("div", { class: "track" }, f), v)); return [f, v]; });
+    await sleep(150); fills.forEach(([f], i) => f.style.width = probs[i] * 100 + "%");
+    let sum = 0; const note = el("p", { class: "mono" }); stage.append(note);
+    for (let i = 0; i < probs.length; i++) {
+      await sleep(900); if (!alive()) return;
+      if (sum >= .7) { fills[i][0].style.background = css("--masked"); fills[i][1].textContent = "fuera"; continue; }
+      sum += probs[i]; note.textContent = `suma = ${(sum * 100).toFixed(0)} %${sum >= .7 ? " ≥ 70 % → ya basta: las demás quedan fuera" : " < 70 % → sigo"}`;
+    }
+    stage.append(promiseTable(3));
+  },
+});
+block({
+  kicker: "TK-inferencia-4", title: "Medir con números cuánto mejoró el modelo", map: "3 · Evaluar",
+  que: `<p><b>Perplejidad</b> con cuentos de validación y un <b>examen</b> de 100 frases con la palabra tapada, para cada checkpoint del entrenamiento (pasos 0, 200, 400, 600 y 702), con el comando <span class="mono">llm.evaluate</span>.</p>`,
+  porque: `<p>Hoy solo hay una pérdida y la lectura a ojo de los cuentos.</p>`,
+  paraque: `<p>Ver con números que el modelo mejora cuanto más entrena, y poder comparar en la fase 3 modelos entrenados en GPU.</p>`,
+  nuevas: `<p><b>Perplejidad</b>, <b>examen de completar</b>, <b>modelo de mentira</b> (ver el diccionario).</p>`,
+  comoTexto: `<p><b>Cómo se comprobará</b>, con dos modelos de mentira. 1) Uno que reparte <b>por igual</b> entre las 10.000 palabras: su perplejidad tiene que ser <b>exactamente 10.000</b>. 2) Uno que <b>se sabe las respuestas</b> del examen: tiene que sacar <b>100 %</b>.</p>`,
+  como: async (stage, alive) => {
+    stage.append(el("div", { class: "headtitle" }, "Modelo que reparte por igual (10 de las 10.000 barras)"));
+    const fills = Array.from({ length: 10 }, (_, i) => { const f = el("div", { class: "fill" }); stage.append(el("div", { class: "hbar" }, el("span", {}, `palabra ${i + 1}`), el("div", { class: "track" }, f), el("span", { class: "val" }, "0,01 %"))); return f; });
+    await sleep(150); fills.forEach(f => f.style.width = "8%");
+    await sleep(900); if (!alive()) return;
+    stage.append(el("div", { class: "mono", html: `pérdida = −ln(1/10.000) = ln 10.000 = ${D.ln10000.toFixed(4)} → perplejidad = e<sup>${D.ln10000.toFixed(4)}</sup> = <b>10.000</b>` }));
+    stage.append(promiseTable(4));
+  },
+});
+
+/* =========================== CÓMO SE CONECTA TODO =========================== */
+part("3. Cómo se conecta todo", "Conectarlo todo");
+block({
+  kicker: "Conectarlo todo", title: "De la especificación al verde", map: "De la promesa al verde", arrowAfter: false,
+  que: `<p>Cada promesa recorre el mismo camino: nace en la especificación que firmaste, se escribe como test pendiente en este PR, y se cumple en el PR de su pieza.</p>`,
+  como: async (stage, alive) => {
+    const steps = [["Especificación firmada", "«con y sin caché, el mismo texto» (AC-cache-texto)"], ["Test pendiente (este PR)", "test_con_y_sin_cache_el_mismo_texto… marcado «pendiente · TK-2»"],
+      ["Esqueleto (este PR)", "generate(..., use_cache) existe pero dice «pendiente»"], ["PR de la pieza (TK-2)", "se escribe la caché y se quita la marca"], ["Verde", "la suite lo comprueba en cada cambio, para siempre"]];
+    const boxes = steps.map(([t, d]) => { const b = el("div", { class: "flowbox" }, el("b", {}, t), el("div", { class: "tag" }, d)); return b; });
+    boxes.forEach((b, i) => { stage.append(b); if (i < boxes.length - 1) stage.append(el("div", { class: "flow-arrow" }, "↓")); });
+    for (const b of boxes) { if (!alive()) return; b.classList.add("on"); await sleep(900); b.classList.remove("on"); }
+  },
+});
+startObserving();
+</script>
+</body>
+</html>
