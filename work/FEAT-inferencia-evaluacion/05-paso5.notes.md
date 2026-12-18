@@ -19,3 +19,8 @@
   el comando llm.generate usa caché por defecto (BEH-generate-opciones).
 - Ficha nueva INF-kv-cache; INF-modelo-transformer v4 y CU-generar-texto v2. 10 fichas, 83 anclas.
 - 2026-12-18: Uriel: «ok haz merge y seguimos» → tomado como A (velocidad como riesgo con nombre, ya en la ficha INF-kv-cache) y sí a las 4 preguntas frecuentes (qué se guarda, qué es un bloque, qué son Q/K/V, cómo las usa la palabra nueva) con números reales generados por la fábrica.
+
+## 2026-12-18 — TK-3
+- #32 mergeado, #28 cerrado. top-k y top-p: 7 promesas en verde (80 passed, 5 xfailed). --top-k/--top-p en llm.generate.
+- Medido: núcleo de top-p 0,9 entre 1 y 1.392 palabras en un cuento; con T=1,5 top-p sigue desordenado (la temperatura iguala antes del filtro).
+- CU-generar-texto v3, sellada (10 fichas, 87 anclas).

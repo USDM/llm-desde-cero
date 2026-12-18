@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>top-k y top-p, de principio a fin</title>
+<style>
+__BASE_CSS__
+.hbar { display: grid; grid-template-columns: 110px 1fr 80px; gap: 10px; align-items: center; margin: 3px 0; font-size: 13.5px; }
+.hbar .track { background: var(--surface-0); border-radius: 4px; height: 18px; border: 1px solid var(--border); position: relative; }
+.hbar .fill { height: 16px; border-radius: 0 4px 4px 0; background: var(--seq-strong); width: 0; transition: width .7s ease, background .4s; }
+.hbar .fill.off { background: var(--masked); }
+.hbar .val { font: 12px ui-monospace, Menlo, monospace; }
+.cols { display: flex; gap: 22px; flex-wrap: wrap; }
+.cols > div { flex: 1 1 300px; min-width: 0; }
+.story { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--surface-0); font-size: 14.5px; line-height: 1.55; white-space: pre-wrap; margin: 6px 0; }
+.chain { display: flex; flex-direction: column; max-width: 900px; }
+.node { display: grid; grid-template-columns: 44px 1fr 200px; gap: 12px; align-items: center; border: 1.5px solid var(--border); border-radius: 10px; padding: 10px 14px; background: var(--surface-0); opacity: .55; transition: all .45s; }
+.node.on, .node.done { opacity: 1; } .node.on { background: var(--surface-1); box-shadow: 0 0 0 2px var(--edge) inset; }
+.node .num { width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; background: var(--edge); }
+.node .value { font: 600 16px ui-monospace, Menlo, monospace; text-align: right; }
+.node .body { grid-column: 1 / -1; display: grid; grid-template-columns: 150px 1fr; gap: 6px 14px; margin-top: 8px; font-size: 14px; }
+.node .body .lab { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); padding-top: 3px; }
+.node .body .formula { font: 16px "Cambria Math", "STIX Two Math", Georgia, serif; background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; overflow-x: auto; }
+.node .body .nums { font: 12.5px ui-monospace, Menlo, monospace; line-height: 1.7; overflow-x: auto; }
+.link { margin-left: 28px; height: 26px; border-left: 3px solid var(--edge); font-size: 12px; color: var(--text-secondary); padding-left: 12px; display: flex; align-items: center; opacity: .4; transition: opacity .45s; }
+.link.on { opacity: 1; }
+.fwd { --edge: #257de0; } .bwd { --edge: #f47230; } .upd { --edge: #00a888; }
+i.v { font-style: italic; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div class="layout">
+<nav class="map" id="map"></nav>
+<main id="main"></main>
+</div>
+</div>
+<script>
+const D = Object.assign(__DATOS__, { palabras: ["x"] });
+__BASE_JS__
+
+const R = D.detalle, TV = D.vueltas;
+const pc = (p, d = 1) => (p * 100).toFixed(d) + " %";
+const nf = n => n.toLocaleString("es-ES");
+function bars(stage, key, max) {
+  return R.map(row => { const f = el("div", { class: "fill" }), v = el("span", { class: "val" }, pc(row[key], 2));
+    stage.append(el("div", { class: "hbar" }, el("span", {}, `«${row.palabra}»`), el("div", { class: "track" }, f), v)); return { f, v, row }; });
+}
+function show(list, key, max) { list.forEach(({ f, v, row }) => { const p = row[key]; f.style.width = Math.max(.5, p / max * 100) + "%"; f.classList.toggle("off", p === 0); v.textContent = p === 0 ? "fuera" : pc(p, 2); }); }
+
+/* =========================== PORTADA =========================== */
+main.append(el("h1", {}, "top-k y top-p: dejar fuera las palabras improbables"),
+  el("p", { class: "lead", html: `Una sola página, de arriba abajo. Al elegir la palabra siguiente, el modelo da un porcentaje a cada una de las ${nf(D.vocab)} palabras. Hasta ahora, cualquiera podía salir, también las absurdas. Aquí añadimos dos <b>filtros</b> que se aplican antes de lanzar el azar. Números <b>reales</b> del código (<span class="mono">filter_logits</span> en <span class="mono">src/llm/model/generation.py</span>) con el modelo entrenado.` }));
+main.append(el("div", { class: "oneliner" }, el("div", { class: "qt" }, "En una frase"), el("div", { html: `Antes de lanzar el azar, se <b>quitan</b> las palabras improbables: con <b>top-k</b> solo quedan las <b>k mejores</b> (siempre el mismo número), y con <b>top-p</b> quedan las mejores <b>hasta sumar p</b> (pocas si el modelo está seguro, muchas si duda); a las quitadas se les pone 0 %, los porcentajes de las que quedan se reparten de nuevo para que sumen 100 %, y la temperatura se aplica <b>antes</b>, así que con temperatura alta los filtros dejan pasar más palabras.` })));
+
+part("0. Qué queremos conseguir", "Objetivo");
+block({
+  kicker: "El objetivo", title: "Que no salgan palabras absurdas sin perder variedad", map: "El objetivo",
+  que: `<p>El mismo modelo y la misma semilla, a temperatura 1,5, con y sin filtros.</p>`,
+  porque: `<p>Con muchas palabras posibles, aunque cada palabra absurda tenga muy poco porcentaje, <b>entre todas</b> suman bastante: tarde o temprano sale una.</p>`,
+  paraque: `<p>Quitar la «cola» de palabras improbables y quedarse con las razonables.</p>`,
+  extra: () => el("div", { class: "q6 wide how" }, ...D.cuentos.slice(0, 3).map(s => el("div", {}, el("div", { class: "headtitle" }, s.ajustes), el("div", { class: "story" }, s.texto)))),
+});
+
+/* =========================== DICCIONARIO =========================== */
+part("1. Las ideas que hacen falta (con dibujo)", "Diccionario");
+const dict = el("div", { class: "dict", id: "dict" }); main.append(dict);
+map.append(el("a", { href: "#dict" }, "Las 7 ideas"));
+function card(title, html) { const c = el("div", { class: "card" }, el("h4", {}, title), el("div", { html })); dict.append(c); return c; }
+card("Cola", `<p>Las miles de palabras con porcentaje diminuto. Cada una casi nunca sale, pero hay tantas que, juntas, a veces suman un 10 % o un 20 %.</p>`);
+card("Filtro", `<p>Una regla que decide qué palabras <b>pueden</b> salir. Se aplica a las puntuaciones antes de convertirlas en porcentajes.</p>`);
+card("top-k", `<p>Quedan las <b>k palabras con más puntuación</b> (por ejemplo, 40). Siempre el mismo número, esté el modelo seguro o no.</p>`);
+card("top-p (núcleo)", `<p>Se ordenan de mayor a menor y se van sumando sus porcentajes hasta llegar a <b>p</b> (por ejemplo, 90 %): quedan esas. Si la primera ya tiene el 95 %, queda <b>una</b>; si el modelo duda, pueden quedar cientos.</p>`);
+card("−∞ y volver a repartir", `<p>A las palabras quitadas se les pone puntuación −∞ (→ 0 %). softmax reparte el 100 % entre las que quedan: cada una sube en proporción.</p>`);
+card("Acumulado", `<p>La suma de los porcentajes de una palabra y todas las que van antes que ella (ordenadas de mayor a menor). top-p corta cuando el acumulado llega a p.</p>`);
+card("El orden importa", `<p>Primero <b>temperatura</b>, luego <b>top-k</b>, luego <b>top-p</b>. Con temperatura alta los porcentajes se igualan, y entonces llegar al 90 % exige muchas más palabras.</p>`);
+main.append(el("div", { class: "flow-arrow" }, "↓"));
+
+/* =========================== LOS PASOS =========================== */
+part("2. Un paso, por dentro", "Los pasos");
+const maxP = Math.max(...R.map(r => Math.max(r.antes, r.top_k, r.top_p)));
+block({
+  kicker: "Paso 1", title: `Los porcentajes sin filtro, tras «${D.contexto}»`, map: "1 · Sin filtro",
+  que: `<p>Las 15 palabras más probables (temperatura ${D.temperatura}). Las otras ${nf(D.vocab - 15)} suman el resto.</p>`,
+  porque: `<p>Aquí el modelo duda bastante: «girl» y «boy» se reparten casi el 70 %, y el resto queda muy repartido.</p>`,
+  paraque: `<p>Es el punto de partida de los dos filtros.</p>`,
+  como: async (stage) => { const b = bars(stage, "antes", maxP); await sleep(150); show(b, "antes", maxP); },
+});
+block({
+  kicker: "Paso 2", title: `top-k = ${D.top_k}: solo las ${D.top_k} mejores`, map: "2 · top-k",
+  que: `<p>Se mira la puntuación de la ${D.top_k}.ª palabra y todas las que tienen menos pasan a −∞. Quedan <b>${D.quedan.top_k}</b>, y softmax les reparte el 100 %.</p>`,
+  porque: `<p>Es la forma más sencilla de cortar la cola.</p>`,
+  paraque: `<p>Fíjate en cómo «girl» sube de ${pc(R[0].antes)} a ${pc(R[0].top_k)}: se reparte lo que tenían las quitadas.</p>`,
+  nuevas: `<p><b>top-k</b>, <b>−∞ y volver a repartir</b> (ver el diccionario).</p>`,
+  como: async (stage, alive) => { const b = bars(stage, "antes", maxP); show(b, "antes", maxP); await sleep(1200); if (!alive()) return; show(b, "top_k", maxP); },
+});
+block({
+  kicker: "Paso 3", title: `top-p = ${D.top_p}: las mejores hasta sumar el ${D.top_p * 100} %`, map: "3 · top-p",
+  que: `<p>Se ordenan de mayor a menor y se acumula: ${R.slice(0, 4).map(r => pc(r.acumulado)).join(" → ")} → … Hasta llegar al ${D.top_p * 100} % hacen falta <b>${D.quedan.top_p}</b> palabras.</p>`,
+  porque: `<p>Un número fijo como k no se adapta: a veces sobra, a veces falta. top-p deja tantas como haga falta para cubrir el ${D.top_p * 100} % de la probabilidad.</p>`,
+  paraque: `<p>Aquí quedan ${D.quedan.top_p} porque el modelo duda; en la vuelta siguiente verás casos con <b>una sola</b>.</p>`,
+  nuevas: `<p><b>top-p</b>, <b>acumulado</b> (ver el diccionario).</p>`,
+  como: async (stage, alive) => { const b = bars(stage, "antes", maxP); show(b, "antes", maxP); await sleep(1200); if (!alive()) return; show(b, "top_p", maxP);
+    stage.append(el("p", { class: "tag" }, `Las 15 de la lista caben en el núcleo (acumulado ${pc(R[14].acumulado)} < ${D.top_p * 100} %); las que se quitan están más abajo.`)); },
+});
+
+part("3. Vuelta a vuelta: el núcleo cambia de tamaño", "Vuelta a vuelta");
+block({
+  kicker: "Vuelta a vuelta", title: `Cuántas palabras deja top-p = ${D.top_p} en cada vuelta de un cuento`, map: "El núcleo, vuelta a vuelta",
+  que: `<p>Escribimos 30 palabras con top-p y contamos, en cada vuelta, cuántas palabras quedaban en el núcleo.</p>`,
+  porque: `<p>Para ver por qué top-p se adapta y top-k no (top-k dejaría siempre el mismo número).</p>`,
+  paraque: `<p>Pasa el ratón: tras «Once upon a time» queda <b>1</b> (solo «,»); tras «a big», <b>${nf(Math.max(...TV.map(t => t.nucleo)))}</b>.</p>`,
+  como: async (stage, alive) => {
+    const pts = TV.map((t, i) => ({ x: i + 1, y: t.nucleo }));
+    const c = lineChart(pts, { yMin: 0, xLabel: "vuelta", yLabel: "palabras en el núcleo", tooltip: p => { const t = TV[p.x - 1]; return `vuelta ${p.x}, tras «${t.contexto_final}»: ${t.nucleo} (favorita «${t.mejor}» ${pc(t.prob_mejor)})`; } });
+    stage.append(c.svg); await c.draw(2200, alive);
+    const tbl = el("table", { class: "t" }, el("tr", {}, el("th", {}, "vuelta"), el("th", {}, "tras"), el("th", {}, "favorita"), el("th", {}, "núcleo"), el("th", {}, "elige")));
+    TV.slice(0, 12).forEach((t, i) => tbl.append(el("tr", {}, el("td", {}, String(i + 1)), el("td", { class: "mono" }, t.contexto_final), el("td", { class: "mono" }, `${t.mejor} ${pc(t.prob_mejor)}`), el("td", { class: "mono", style: { fontWeight: 700 } }, nf(t.nucleo)), el("td", { class: "mono" }, t.elegida))));
+    stage.append(tbl);
+  },
+});
+block({
+  kicker: "Cuentos", title: "El mismo cuento con distintos ajustes", map: "Los cuentos", arrowAfter: false,
+  que: `<p>Misma semilla. Fíjate en «temperatura 1,5 · top-p 0,9»: sigue desordenado, porque la temperatura alta iguala los porcentajes <b>antes</b> de top-p, y el núcleo del 90 % se llena de palabras.</p>`,
+  extra: () => el("div", { class: "q6 wide how" }, ...D.cuentos.map(s => el("div", {}, el("div", { class: "headtitle" }, s.ajustes), el("div", { class: "story" }, s.texto)))),
+});
+
+/* =========================== CÓMO SE CONECTA TODO =========================== */
+part("4. Cómo se conecta todo", "Conectarlo todo");
+block({
+  kicker: "Conectarlo todo", title: "Una elección con los dos filtros", map: "Una elección, entera", arrowAfter: false,
+  que: `<p>De las puntuaciones a la palabra elegida, tras «${D.contexto}». Cada cajita: la <b>fórmula</b>, la fórmula <b>con los números reales</b> y <b>qué significa</b>.</p>`,
+  como: async (stage, alive) => {
+    const k = D.top_k, top = R.slice(0, 6);
+    const steps = [
+      ["fwd", "Puntuaciones", `${nf(D.vocab)}`, `<i class="v">s</i> = modelo(contexto)<sub>última</sub>`, top.map(r => `«${r.palabra}» ${fmt(r.puntuacion, 2)}`).join(" · ") + " · …", `Una puntuación por palabra (PR #21).`],
+      ["fwd", "Temperatura", `÷ ${D.temperatura}`, `<i class="v">s</i><sub><i class="v">k</i></sub> ⁄ <i class="v">T</i>`, `T = ${D.temperatura}: no cambia nada aquí`, `Primero siempre la temperatura.`],
+      ["bwd", "top-k", `quedan ${D.quedan.top_k}`, `<i class="v">s</i><sub><i class="v">j</i></sub> ← −∞  si  <i class="v">s</i><sub><i class="v">j</i></sub> &lt; (la ${k}.ª puntuación más alta)`, `la ${k}.ª es «${R[k - 1].palabra}» (${fmt(R[k - 1].puntuacion, 2)}) → «${R[k].palabra}» (${fmt(R[k].puntuacion, 2)}) y todas las demás → −∞`, `Corta por número.`],
+      ["bwd", "top-p", `quedan ${D.quedan.top_p}`, `orden de mayor a menor ; acumulado <i class="v">C</i><sub><i class="v">r</i></sub> = Σ<sub><i class="v">i</i>≤<i class="v">r</i></sub> <i class="v">p</i><sub>(<i class="v">i</i>)</sub> ; se quita la palabra <i class="v">r</i> si <i class="v">C</i><sub><i class="v">r</i>−1</sub> ≥ ${D.top_p}`, `acumulado: ${R.slice(0, 5).map(r => pc(r.acumulado)).join(" → ")} → … llega al ${D.top_p * 100} % en la palabra ${D.quedan.top_p}`, `Corta por cantidad de probabilidad (se muestra solo top-p; si se usan los dos, top-p actúa sobre lo que dejó top-k).`],
+      ["upd", "Volver a repartir", "100 %", `<i class="v">p</i>′ = softmax(<i class="v">s</i> filtradas)  →  las quitadas: <i class="v">e</i><sup>−∞</sup> = 0`, `con top-k ${k}: «${R[0].palabra}» ${pc(R[0].antes)} → ${pc(R[0].top_k)} · con top-p ${D.top_p}: ${pc(R[0].antes)} → ${pc(R[0].top_p)}`, `Lo que tenían las quitadas se reparte entre las que quedan.`],
+      ["upd", "Lanzar el azar", "→ palabra", `<i class="v">u</i> ~ Uniforme(0, 1) ; elegida = primer <i class="v">j</i> con acumulado(<i class="v">p</i>′)<sub><i class="v">j</i></sub> ≥ <i class="v">u</i>`, `como en el PR #24, pero solo entre las que quedan`, `Ya no puede salir una palabra de la cola.`],
+    ];
+    const chain = el("div", { class: "chain" }); stage.append(chain); const nodes = [], links = [];
+    steps.forEach(([kind, title, value, formula, numbers, meaning], i) => {
+      if (i) { const l = el("div", { class: `link ${kind}` }, "↓"); chain.append(l); links.push(l); }
+      const node = el("div", { class: `node ${kind}` }, el("div", { class: "num" }, String(i + 1)), el("div", {}, el("b", {}, title)), el("div", { class: "value" }, value),
+        el("div", { class: "body" }, el("div", { class: "lab" }, "Fórmula"), el("div", { class: "formula", html: formula }), el("div", { class: "lab" }, "Con los números"), el("div", { class: "nums", html: numbers }), el("div", { class: "lab" }, "Qué significa"), el("div", { html: meaning })));
+      chain.append(node); nodes.push(node);
+    });
+    for (let i = 0; i < nodes.length; i++) { if (!alive()) return; if (i) { links[i - 1].classList.add("on"); nodes[i - 1].classList.replace("on", "done"); } nodes[i].classList.add("on"); await sleep(1600); }
+    nodes[nodes.length - 1].classList.replace("on", "done");
+  },
+});
+startObserving();
+</script>
+</body>
+</html>

@@ -11,8 +11,28 @@ from llm.model.transformer import GenerationCache
 
 
 def filter_logits(logits: torch.Tensor, top_k: int | None = None, top_p: float | None = None) -> torch.Tensor:
-    """Deja solo las palabras permitidas por top-k y top-p; el resto pasa a −∞. Pendiente de TK-inferencia-3."""
-    raise NotImplementedError("TK-inferencia-3")
+    """Deja solo las palabras permitidas por top-k y top-p; el resto pasa a −∞ (= 0 % tras softmax).
+
+    top-k: solo las k puntuaciones más altas.
+    top-p: ordenadas de mayor a menor, el grupo más pequeño cuyos porcentajes suman al menos p
+           (siempre al menos una: la primera nunca se quita).
+    """
+    if top_k is not None and top_k < 1:
+        raise ValueError(f"top_k={top_k}: tiene que ser 1 o más")
+    if top_p is not None and not 0 < top_p <= 1:
+        raise ValueError(f"top_p={top_p}: tiene que estar entre 0 (sin incluir) y 1")
+    filtered = logits.clone()
+    if top_k is not None and top_k < len(filtered):
+        kth_best = filtered.topk(top_k).values[-1]  # la puntuación de la k-ésima
+        filtered[filtered < kth_best] = float("-inf")
+    if top_p is not None and top_p < 1:
+        probabilities = softmax(filtered, dim=-1)
+        sorted_probabilities, order = probabilities.sort(descending=True)
+        # Lo que suman las palabras que van ANTES de cada una: si eso ya llega a p, esa sobra.
+        sum_before = sorted_probabilities.cumsum(dim=-1) - sorted_probabilities
+        remove_sorted = sum_before >= top_p
+        filtered[order[remove_sorted]] = float("-inf")
+    return filtered
 
 
 def choose_next_token(
@@ -24,15 +44,16 @@ def choose_next_token(
 ) -> int:
     """Elige el token siguiente a partir de las puntuaciones de la última posición (vocab,).
 
-    Temperatura 0: siempre el más probable. Si no, se muestrea de softmax(puntuaciones / T):
-    se colocan los porcentajes uno detrás de otro en una regla de 0 a 1 (acumulado) y se
-    lanza un número al azar entre 0 y 1; gana el token en cuyo tramo cae.
+    Temperatura 0: siempre el más probable (los filtros no cambian nada). Si no:
+    puntuaciones ÷ temperatura → top-k → top-p → porcentajes → se colocan en una regla de 0 a 1
+    (acumulado) y se lanza un número al azar entre 0 y 1; gana el token en cuyo tramo cae.
     """
-    if top_k is not None or top_p is not None:
-        raise NotImplementedError("TK-inferencia-3")
     if temperature == 0:
         return int(logits.argmax())
-    probabilities = softmax(logits / temperature, dim=-1)
+    scaled = logits / temperature
+    if top_k is not None or top_p is not None:
+        scaled = filter_logits(scaled, top_k, top_p)
+    probabilities = softmax(scaled, dim=-1)
     cumulative = probabilities.cumsum(dim=-1)
     random_point = torch.rand(1, generator=generator)
     chosen = int(torch.searchsorted(cumulative, random_point))
