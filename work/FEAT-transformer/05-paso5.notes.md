@@ -60,3 +60,6 @@
   (antes dependía del azar global, con ~0,04 % de probabilidad de fallar).
 - Antes/después real (semilla 0, T 0,8): paso 0 → palabras al azar; paso 702 → cuento coherente.
 - Ficha CU-generar-texto; 9 fichas, 72 anclas. Página visual con control de temperatura (verificado: 98,9 % a T=0,8 = código).
+
+## 2026-12-18 — Cierre de construcción
+- #24 mergeado, #17 cerrado. Validar: suite y fichas en verde en main; fábricas TK-2/3/4 = recorridos línea a línea. Entregar: 11-certificacion.md, pendiente de firma.
