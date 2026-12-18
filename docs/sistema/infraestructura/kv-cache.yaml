@@ -25,7 +25,7 @@ decisiones:
   - id: DEC4
     decision: Cuando el texto pasa del contexto, se deja de usar la caché y cada palabra se calcula como antes.
     porque: Así el texto sigue siendo idéntico al de sin caché.
-    en: {archivo: src/llm/model/generation.py, linea: 125, simbolo: "cache = None  # se pasó de la ventana", huella: "14397276fee9df"}
+    en: {archivo: src/llm/model/generation.py, linea: 128, simbolo: "cache = None  # se pasó de la ventana", huella: "14397276fee9df"}
   - id: DEC5
     decision: El espacio de la caché se reserva una sola vez (para el contexto entero) y cada vuelta escribe sus filas en su sitio.
     porque: "Copiar todas las tablas en cada vuelta para añadir una fila (torch.cat) se comía casi toda la ganancia: medido 2,2× frente a 3,8×."
@@ -35,11 +35,11 @@ estado_guardado:
   se_pierde_al_reiniciar:
     - {que: "claves y valores guardados (solo viven mientras se genera un texto)", en: {archivo: src/llm/model/transformer.py, linea: 36, simbolo: "self.layers = [KVCache(config.context_length) for _ in range(config.num_layers)]", huella: "10d8404212bb24"}}
 limites:
-  - {limite: "Solo acelera dentro de la ventana de 128 tokens; después, cada vuelta recalcula como sin caché.", en: {archivo: src/llm/model/generation.py, linea: 125, simbolo: "cache = None  # se pasó de la ventana", huella: "14397276fee9df"}}
-  - {limite: "Con un modelo tan pequeño, el coste fijo de cada vuelta pesa mucho: en esta CPU compartida, entre 2,0× y 3,8× más rápido (62 veces menos posiciones procesadas).", en: {archivo: src/llm/model/generation.py, linea: 123, simbolo: "logits = model(torch.tensor([[next_token]]), cache=cache)[0, -1]", huella: "024b6ede7bd375"}}
+  - {limite: "Solo acelera dentro de la ventana de 128 tokens; después, cada vuelta recalcula como sin caché.", en: {archivo: src/llm/model/generation.py, linea: 128, simbolo: "cache = None  # se pasó de la ventana", huella: "14397276fee9df"}}
+  - {limite: "Con un modelo tan pequeño, el coste fijo de cada vuelta pesa mucho: en esta CPU compartida, entre 2,0× y 3,8× más rápido (62 veces menos posiciones procesadas).", en: {archivo: src/llm/model/generation.py, linea: 126, simbolo: "logits = model(torch.tensor([[next_token]], device=device), cache=cache)[0, -1].cpu()"}}
 codigo:
   - {archivo: src/llm/model/attention.py, simbolo: "class KVCache", huella: "064aca3ea88243", linea: 75}
   - {archivo: src/llm/model/transformer.py, simbolo: "class GenerationCache", huella: "127f7986c10fb8", linea: 32}
-  - {archivo: src/llm/model/generation.py, simbolo: "def generate_with_cache", huella: "04e40056e267b5", linea: 95}
+  - {archivo: src/llm/model/generation.py, simbolo: "def generate_with_cache", huella: "04e40056e267b5", linea: 97}
 vigilado_por:
   - comando: uv run pytest tests/test_f4_inferencia.py -k cache

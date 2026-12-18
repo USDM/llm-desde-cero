@@ -6,6 +6,7 @@
 import torch
 from torch import nn
 
+from llm.device import model_device
 from llm.model.layers import softmax
 from llm.model.transformer import GenerationCache
 
@@ -78,11 +79,12 @@ def generate(
     """
     if use_cache:
         return generate_with_cache(model, prompt_ids, max_new_tokens, temperature, end_of_text_id, generator, top_k, top_p)
+    device = model_device(model)
     sequence = list(prompt_ids)
     new_tokens: list[int] = []
     for _ in range(max_new_tokens):
         context = sequence[-model.context_length:]  # lo que cabe en la ventana
-        logits = model(torch.tensor([context]))[0, -1]  # solo interesa la última posición
+        logits = model(torch.tensor([context], device=device))[0, -1].cpu()  # solo interesa la última posición
         next_token = choose_next_token(logits, temperature, generator, top_k, top_p)
         new_tokens.append(next_token)
         sequence.append(next_token)
@@ -109,10 +111,11 @@ def generate_with_cache(
     3. Si el texto ya no cabe en el contexto, se sigue como sin caché (ventana de los últimos
        tokens), para que el texto sea idéntico.
     """
+    device = model_device(model)
     sequence = list(prompt_ids)
     new_tokens: list[int] = []
     cache: GenerationCache | None = GenerationCache(model.config)  # una KVCache por bloque, vacía
-    logits = model(torch.tensor([sequence[-model.context_length:]]), cache=cache)[0, -1]
+    logits = model(torch.tensor([sequence[-model.context_length:]], device=device), cache=cache)[0, -1].cpu()
     for _ in range(max_new_tokens):
         next_token = choose_next_token(logits, temperature, generator, top_k, top_p)
         new_tokens.append(next_token)
@@ -120,8 +123,8 @@ def generate_with_cache(
         if next_token == end_of_text_id or len(new_tokens) == max_new_tokens:
             break
         if cache is not None and cache.length + 1 <= model.context_length:
-            logits = model(torch.tensor([[next_token]]), cache=cache)[0, -1]  # solo la palabra nueva
+            logits = model(torch.tensor([[next_token]], device=device), cache=cache)[0, -1].cpu()  # solo la palabra nueva
         else:
             cache = None  # se pasó de la ventana: a partir de aquí, como sin caché
-            logits = model(torch.tensor([sequence[-model.context_length:]]))[0, -1]
+            logits = model(torch.tensor([sequence[-model.context_length:]], device=device))[0, -1].cpu()
     return new_tokens

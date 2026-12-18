@@ -59,7 +59,6 @@ def test_en_cpu_las_perdidas_son_las_de_antes():
     assert ten_training_steps() == LOSSES_BEFORE_PHASE_3
 
 
-@pendiente_f3(2)
 def test_en_cpu_fp32_pidiendolo_explicitamente_tambien():
     """AC-cpu-identico: con device=cpu y precisión float32 explícitos, los mismos números exactos."""
     assert ten_training_steps(device=torch.device("cpu"), precision=torch.float32) == LOSSES_BEFORE_PHASE_3
@@ -97,7 +96,6 @@ def test_el_recorte_da_lo_mismo_que_antes(max_norm):
         assert torch.equal(old.grad, new.grad)
 
 
-@pendiente_f3(2)
 def test_bf16_en_cpu_se_queda_cerca_de_fp32():
     """AC-bf16-cpu: las multiplicaciones en 16 bits; la pérdida, finita y a menos de 0,05 de la de fp32."""
     losses = ten_training_steps(device=torch.device("cpu"), precision=torch.bfloat16)
@@ -105,7 +103,6 @@ def test_bf16_en_cpu_se_queda_cerca_de_fp32():
     assert max(abs(a - b) for a, b in zip(losses, LOSSES_BEFORE_PHASE_3)) < 0.05
 
 
-@pendiente_f3(2)
 def test_un_checkpoint_se_carga_en_el_dispositivo_pedido(tmp_path):
     """AC-checkpoint-device: map_location al leer; los pesos llegan iguales."""
     model = TransformerLM(tiny_model_config())
@@ -117,7 +114,6 @@ def test_un_checkpoint_se_carga_en_el_dispositivo_pedido(tmp_path):
         assert torch.equal(checkpoint["model"][name], tensor)
 
 
-@pendiente_f3(2)
 def test_auto_sin_gpu_elige_cpu_y_32_bits(monkeypatch):
     """BEH-train-gpu: auto = GPU si hay; si no, CPU con float32."""
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
@@ -126,14 +122,12 @@ def test_auto_sin_gpu_elige_cpu_y_32_bits(monkeypatch):
     assert pick_precision("auto", device) == torch.float32
 
 
-@pendiente_f3(2)
 def test_auto_en_gpu_con_bf16_elige_bf16(monkeypatch):
     """BEH-train-gpu: en una GPU que soporta bf16, auto = bfloat16."""
     monkeypatch.setattr(torch.cuda, "is_bf16_supported", lambda *args, **kwargs: True)
     assert pick_precision("auto", torch.device("cuda")) == torch.bfloat16
 
 
-@pendiente_f3(2)
 def test_pedir_gpu_sin_gpu_da_un_error_claro(monkeypatch):
     """ERR-sin-gpu."""
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
@@ -141,7 +135,6 @@ def test_pedir_gpu_sin_gpu_da_un_error_claro(monkeypatch):
         pick_device("cuda")
 
 
-@pendiente_f3(2)
 def test_bf16_en_una_gpu_sin_bf16_da_un_error_claro(monkeypatch):
     """ERR-sin-bf16: el mensaje sugiere fp32."""
     monkeypatch.setattr(torch.cuda, "is_bf16_supported", lambda *args, **kwargs: False)
@@ -149,7 +142,6 @@ def test_bf16_en_una_gpu_sin_bf16_da_un_error_claro(monkeypatch):
         pick_precision("bf16", torch.device("cuda"))
 
 
-@pendiente_f3(2)
 def test_perplejidad_con_ventanas_mas_cortas_que_el_contexto():
     """AC-window / R-comparar-128: ventanas de 8 en un modelo de contexto 16 = la cuenta a mano."""
     torch.manual_seed(0)
@@ -164,7 +156,6 @@ def test_perplejidad_con_ventanas_mas_cortas_que_el_contexto():
     assert value == pytest.approx(math.exp(expected), rel=1e-5)
 
 
-@pendiente_comando_f3(2)
 def test_los_flags_de_tamano_crean_el_modelo_pedido(tmp_path):
     """AC-tamano: el modelo pedido queda en run.json y generate/evaluate lo reconstruyen solos."""
     tokenizer_dir = small_tokenizer_dir(tmp_path)

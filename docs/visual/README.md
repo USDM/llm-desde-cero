@@ -17,6 +17,7 @@ ejecuta el modelo; no hay números escritos a mano).
 | Perplejidad y examen (PR #34) | [evaluar.html](evaluar.html) | `uv run python scripts/visual_evaluar.py` |
 | **La fábrica entera, con un mismo texto (PR #37)** | [global.html](global.html) | `uv run python scripts/visual_global.py` |
 | Las promesas de la fase 3, la GPU y el coste (PR #45) | [fase3-promesas.html](fase3-promesas.html) | `uv run python scripts/visual_suite_gpu.py` |
+| El mismo código en la CPU y en la GPU (PR #46) | [gpu.html](gpu.html) | `uv run python scripts/visual_gpu.py` |
 | Atención y RoPE (PR #20) · en diapositivas | [atencion-diapositivas.html](atencion-diapositivas.html) | (el mismo comando genera las dos) |
 
 Para verla: abre el `.html` en el navegador (doble clic), o sírvela con

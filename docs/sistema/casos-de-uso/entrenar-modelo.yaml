@@ -1,7 +1,7 @@
 schema_version: 1
 tipo: caso_de_uso
 id: CU-entrenar-modelo
-version: 1
+version: 2
 estado: vigente
 titulo: Entrenar el modelo
 sellada_en: {commit: "95670785", fecha: 2026-12-18}
@@ -12,7 +12,7 @@ que_hace: >
 decide:
   agente: el código entrena y guarda
   persona: lanza el entrenamiento, elige cuánto tiempo y si retoma
-entrada: python -m llm.train --data DIR --out DIR [--max-minutes N] [--resume]
+entrada: python -m llm.train --data DIR --out DIR [--max-minutes N] [--resume] [--device auto|cpu|cuda] [--precision auto|fp32|bf16] [--compile] [--d-model D --layers L --heads H --d-ff F --context C]
 reglas:
   - id: R1
     regla: Cada 10 pasos se muestra la pérdida, el learning rate y la velocidad; cada 100, la pérdida de validación.
@@ -26,6 +26,12 @@ reglas:
   - id: R4
     regla: Si la pérdida se vuelve NaN o infinita, el entrenamiento para con un mensaje; el último progreso guardado sigue intacto.
     porque: Seguir con números rotos solo estropearía más los pesos.
+  - id: R5
+    regla: "Usa la GPU si hay (bf16 en ella); en la CPU, float32 y exactamente los mismos números que antes de la fase 3."
+    porque: "El mismo comando sirve en casa y en la GPU alquilada; la CPU sigue siendo la referencia (ver INF-dispositivo)."
+  - id: R6
+    regla: El tamaño del modelo se elige con flags y queda en run.json; generar y evaluar lo reconstruyen solos.
+    porque: La ley de escala entrena 4 tamaños con el mismo código.
 antes: [Datos preparados (CU-preparar-datos)]
 despues: [Carpeta del entrenamiento con run.json, metrics.jsonl y checkpoints]
 contrato:
@@ -36,17 +42,20 @@ contrato:
   rechazos: ["datos inexistentes → error con la ruta, código ≠ 0"]
 recorrido:
   pasos:
-    - {paso: 1, archivo: src/llm/train.py, linea: 86, simbolo: "save_checkpoint(checkpoint_path(run_dir, 0)", huella: "1698c258d16d80", que_hace: Guarda el modelo sin entrenar (paso 0) para comparar después., regla: [R2]}
-    - {paso: 2, archivo: src/llm/training/loop.py, linea: 28, simbolo: "def train_one_step", huella: "071c1c8f4b0e09", que_hace: "Un paso: learning rate, lote al azar, pérdida, gradientes, recorte y AdamW."}
-    - {paso: 3, archivo: src/llm/train.py, linea: 102, simbolo: "if not math.isfinite(loss):", huella: "0ceecd8d5e2d57", que_hace: Si la pérdida se rompe, para con un mensaje., regla: [R4]}
-    - {paso: 4, archivo: src/llm/train.py, linea: 108, simbolo: 'record["val_loss"] = round(estimate_validation_loss', huella: "0c23ac31ee5a82", que_hace: Cada 100 pasos mide con cuentos no vistos., regla: [R1]}
-    - {paso: 5, archivo: src/llm/train.py, linea: 113, simbolo: "if step % arguments.checkpoint_every == 0:", huella: "0b24b2ce833b79", que_hace: Guarda el progreso cada 200 pasos., regla: [R2]}
-    - {paso: 6, archivo: src/llm/train.py, linea: 82, simbolo: "start_step = load_checkpoint(latest_checkpoint(run_dir)", huella: "07dac1526a38f8", que_hace: Con --resume sigue desde el último checkpoint., regla: [R3]}
-usa: [INF-checkpoint, INF-optimizacion, INF-modelo-transformer]
+    - {paso: 1, archivo: src/llm/train.py, linea: 107, simbolo: "save_checkpoint(checkpoint_path(run_dir, 0)", huella: "1698c258d16d80", que_hace: Guarda el modelo sin entrenar (paso 0) para comparar después., regla: [R2]}
+    - {paso: 2, archivo: src/llm/training/loop.py, linea: 29, simbolo: "def train_one_step", que_hace: "Un paso: learning rate, lote al azar, pérdida, gradientes, recorte y AdamW."}
+    - {paso: 3, archivo: src/llm/train.py, linea: 123, simbolo: "if not math.isfinite(loss):", huella: "0ceecd8d5e2d57", que_hace: Si la pérdida se rompe, para con un mensaje., regla: [R4]}
+    - {paso: 4, archivo: src/llm/train.py, linea: 130, simbolo: 'record["val_loss"] = round(estimate_validation_loss', que_hace: Cada 100 pasos mide con cuentos no vistos., regla: [R1]}
+    - {paso: 5, archivo: src/llm/train.py, linea: 134, simbolo: "if step % arguments.checkpoint_every == 0:", huella: "0b24b2ce833b79", que_hace: Guarda el progreso cada 200 pasos., regla: [R2]}
+    - {paso: 6, archivo: src/llm/train.py, linea: 103, simbolo: "start_step = load_checkpoint(latest_checkpoint(run_dir)", huella: "07dac1526a38f8", que_hace: Con --resume sigue desde el último checkpoint., regla: [R3]}
+    - {paso: 7, archivo: src/llm/train.py, linea: 95, simbolo: "model = TransformerLM(config).to(device)", que_hace: "El modelo va a su dispositivo antes de crear AdamW.", regla: [R5]}
+    - {paso: 8, archivo: src/llm/training/loop.py, linea: 53, simbolo: "loss = cross_entropy(logits.float(), targets)", que_hace: "La pérdida, siempre en 32 bits.", regla: [R5]}
+usa: [INF-checkpoint, INF-optimizacion, INF-modelo-transformer, INF-dispositivo]
 codigo:
-  - {archivo: src/llm/train.py, simbolo: "def run_training", huella: "0e90f118fdefe7", linea: 61}
+  - {archivo: src/llm/train.py, simbolo: "def run_training", linea: 73}
 vigilado_por:
   - comando: uv run pytest tests/test_t6_entrenamiento.py
+  - comando: uv run pytest tests/test_f3_gpu.py -k "perdidas or bf16 or flags"
 medido:
   cpu_15_min: "702 pasos (32 × 128 tokens), validación 9,2185 → 3,1132, 1,2 GB de pico, 15 min 13 s en 4 núcleos (2026-12-18)"
 divergencias: []

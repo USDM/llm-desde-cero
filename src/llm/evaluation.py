@@ -9,6 +9,7 @@ import numpy as np
 import torch
 from torch import nn
 
+from llm.device import model_device
 from llm.tokenizer import Tokenizer
 from llm.training.loss import cross_entropy
 
@@ -21,19 +22,26 @@ MINIMUM_WORD_LETTERS = 3
 
 
 @torch.no_grad()
-def perplexity(model: nn.Module, tokens: np.ndarray, number_of_windows: int = NUMBER_OF_WINDOWS, batch_size: int = 32) -> tuple[float, float]:
-    """Pérdida media y perplejidad (= e^pérdida) en ventanas de contexto sin solaparse. Devuelve (pérdida, perplejidad).
+def perplexity(
+    model: nn.Module, tokens: np.ndarray, number_of_windows: int = NUMBER_OF_WINDOWS, batch_size: int = 32, window: int | None = None,
+) -> tuple[float, float]:
+    """Pérdida media y perplejidad (= e^pérdida) en ventanas sin solaparse. Devuelve (pérdida, perplejidad).
 
     Las ventanas son siempre las primeras (0–128, 128–256…): así dos checkpoints se miden con
-    exactamente las mismas predicciones y sus números se pueden comparar.
+    exactamente las mismas predicciones y sus números se pueden comparar. `window` (≤ contexto del
+    modelo) permite medir modelos de contexto distinto con ventanas iguales (R-comparar-128).
     """
-    context_length = model.context_length
+    context_length = window or model.context_length
+    if context_length > model.context_length:
+        raise ValueError(f"La ventana ({context_length}) no cabe en el contexto del modelo ({model.context_length})")
+    device = model_device(model)
     available_windows = (len(tokens) - 1) // context_length  # cada ventana necesita 1 token más (el objetivo del último)
     windows = min(number_of_windows, available_windows)
     total_loss, total_predictions = 0.0, 0
     for first_window in range(0, windows, batch_size):
         starts = np.arange(first_window, min(first_window + batch_size, windows)) * context_length
         chunks = torch.from_numpy(tokens[starts[:, None] + np.arange(context_length + 1)].astype(np.int64))
+        chunks = chunks.to(device)
         inputs, targets = chunks[:, :-1], chunks[:, 1:]
         predictions = targets.numel()
         total_loss += cross_entropy(model(inputs), targets).item() * predictions  # la media del lote × cuántas hay
@@ -75,8 +83,9 @@ def build_cloze_exam(
 @torch.no_grad()
 def score_cloze_exam(model: nn.Module, exam: list[dict]) -> dict:
     """{"top1": fracción de aciertos en primera opción, "top5": fracción entre las 5 favoritas}."""
-    contexts = torch.tensor([question["context"] for question in exam])
-    answers = torch.tensor([question["answer"] for question in exam])
+    device = model_device(model)
+    contexts = torch.tensor([question["context"] for question in exam], device=device)
+    answers = torch.tensor([question["answer"] for question in exam], device=device)
     last_scores = model(contexts)[:, -1]  # (preguntas, vocab): la apuesta tras el contexto
     best_five = last_scores.topk(5, dim=-1).indices  # (preguntas, 5)
     top1 = (best_five[:, 0] == answers).float().mean().item()

@@ -2,6 +2,8 @@
 
     uv run python -m llm.train --data data/tinystories-valid --out runs/tiny --max-minutes 15
     uv run python -m llm.train --out runs/tiny --resume          # seguir donde se quedó
+    uv run python -m llm.train --data data/tinystories-full --out runs/L --d-model 384 --layers 6 --heads 6 \
+        --d-ff 1024 --context 256 --max-minutes 70                # en la GPU (auto: cuda + bf16)
 
 En la carpeta del entrenamiento quedan:
     run.json         la configuración (modelo, ajustes, datos, tokenizador)
@@ -19,6 +21,7 @@ from pathlib import Path
 
 import torch
 
+from llm.device import pick_device, pick_precision
 from llm.model.transformer import ModelConfig, TransformerLM, count_parameters
 from llm.tokenizer import Tokenizer
 from llm.training.checkpoint import load_checkpoint, save_checkpoint
@@ -49,7 +52,16 @@ def describe_new_run(arguments: argparse.Namespace) -> dict:
     vocab_size = len(Tokenizer.from_dir(arguments.tokenizer).vocab)
     settings = TrainingSettings(batch_size=arguments.batch_size, max_learning_rate=arguments.lr,
                                 min_learning_rate=arguments.min_lr, warmup_steps=arguments.warmup, total_steps=arguments.steps)
-    return {"model": asdict(ModelConfig(vocab_size=vocab_size)), "settings": asdict(settings), "data": str(data_dir),
+    default = ModelConfig()
+    config = ModelConfig(
+        vocab_size=vocab_size,
+        context_length=arguments.context or default.context_length,
+        d_model=arguments.d_model or default.d_model,
+        num_layers=arguments.layers or default.num_layers,
+        num_heads=arguments.heads or default.num_heads,
+        d_ff=arguments.d_ff or default.d_ff,
+    )
+    return {"model": asdict(config), "settings": asdict(settings), "data": str(data_dir),
             "tokenizer": str(arguments.tokenizer), "seed": arguments.seed}
 
 
@@ -73,10 +85,19 @@ def run_training(arguments: argparse.Namespace) -> None:
     train_tokens = load_tokens(Path(run["data"]) / TRAIN_FILENAME)
     validation_tokens = load_tokens(Path(run["data"]) / VALIDATION_FILENAME)
 
+    device = pick_device(arguments.device)
+    precision = pick_precision(arguments.precision, device)
+    if device.type == "cuda":
+        torch.set_float32_matmul_precision("high")  # lo que quede en 32 bits también usa los atajos de la GPU
+
     torch.manual_seed(run["seed"])
-    model = TransformerLM(config)
+    # D-optimizador-tras-mover: primero el modelo a su sitio, después AdamW (sus m y v nacen junto a cada peso).
+    model = TransformerLM(config).to(device)
     optimizer = AdamW(model.parameters(), learning_rate=settings.max_learning_rate, betas=settings.betas, weight_decay=settings.weight_decay)
     generator = torch.Generator().manual_seed(run["seed"])
+    # --compile junta operaciones para ir más rápido; se entrena con él y se guarda el modelo original.
+    model_to_run = torch.compile(model) if arguments.compile else model
+    print(f"Dispositivo {device} · precisión {str(precision).replace('torch.', '')} · {count_parameters(model):,} parámetros".replace(",", "."))
 
     if arguments.resume:
         start_step = load_checkpoint(latest_checkpoint(run_dir), model, optimizer, generator)
@@ -84,7 +105,7 @@ def run_training(arguments: argparse.Namespace) -> None:
     else:
         start_step = 0
         save_checkpoint(checkpoint_path(run_dir, 0), model, optimizer, 0, generator)  # el «antes», para comparar
-        initial_validation = estimate_validation_loss(model, validation_tokens, settings.batch_size)
+        initial_validation = estimate_validation_loss(model, validation_tokens, settings.batch_size, precision=precision)
         log_metrics(run_dir, {"step": 0, "val_loss": initial_validation})
         print(f"Modelo de {count_parameters(model):,} parámetros · {len(train_tokens):,} tokens de entrenamiento".replace(",", "."))
         print(f"paso     0 · validación {initial_validation:.4f}")
@@ -97,7 +118,7 @@ def run_training(arguments: argparse.Namespace) -> None:
             print(f"Se acabó el tiempo ({arguments.max_minutes} min) en el paso {step}")
             break
         step_started_at = time.perf_counter()
-        loss = train_one_step(model, optimizer, train_tokens, settings, step, generator)
+        loss = train_one_step(model_to_run, optimizer, train_tokens, settings, step, generator, device, precision)
         step += 1
         if not math.isfinite(loss):
             raise ValueError(f"La pérdida se volvió {loss} en el paso {step}; el último progreso guardado sigue intacto")
@@ -105,7 +126,7 @@ def run_training(arguments: argparse.Namespace) -> None:
         record = {"step": step, "loss": round(loss, 5), "lr": optimizer.learning_rate, "tokens_per_s": round(tokens_per_second),
                   "elapsed_s": round(time.perf_counter() - started_at, 1)}
         if step % arguments.eval_every == 0:
-            record["val_loss"] = round(estimate_validation_loss(model, validation_tokens, settings.batch_size), 5)
+            record["val_loss"] = round(estimate_validation_loss(model, validation_tokens, settings.batch_size, precision=precision), 5)
         log_metrics(run_dir, record)
         if step % arguments.log_every == 0 or "val_loss" in record:
             validation = f" · validación {record['val_loss']:.4f}" if "val_loss" in record else ""
@@ -113,7 +134,7 @@ def run_training(arguments: argparse.Namespace) -> None:
         if step % arguments.checkpoint_every == 0:
             save_checkpoint(checkpoint_path(run_dir, step), model, optimizer, step, generator)
 
-    final_validation = estimate_validation_loss(model, validation_tokens, settings.batch_size)
+    final_validation = estimate_validation_loss(model, validation_tokens, settings.batch_size, precision=precision)
     log_metrics(run_dir, {"step": step, "val_loss": round(final_validation, 5), "final": True})
     save_checkpoint(checkpoint_path(run_dir, step), model, optimizer, step, generator)
     print(f"Final: paso {step} · validación {final_validation:.4f} · guardado en {checkpoint_path(run_dir, step)}")
@@ -135,6 +156,16 @@ def build_argument_parser() -> argparse.ArgumentParser:
     parser.add_argument("--log-every", type=int, default=10)
     parser.add_argument("--eval-every", type=int, default=100)
     parser.add_argument("--checkpoint-every", type=int, default=200)
+    hardware = parser.add_argument_group("dónde y cómo calcular (fase 3)")
+    hardware.add_argument("--device", default="auto", choices=["auto", "cpu", "cuda"], help="auto = la GPU si hay")
+    hardware.add_argument("--precision", default="auto", choices=["auto", "fp32", "bf16"], help="auto = bf16 en GPU, fp32 en CPU")
+    hardware.add_argument("--compile", action="store_true", help="torch.compile: más rápido en GPU (opcional)")
+    size = parser.add_argument_group("tamaño del modelo (por defecto, el diminuto de la fase 2)")
+    size.add_argument("--d-model", type=int, help="números por vector (128)")
+    size.add_argument("--layers", type=int, help="bloques (4)")
+    size.add_argument("--heads", type=int, help="cabezas de atención (4)")
+    size.add_argument("--d-ff", type=int, help="números dentro de SwiGLU (384)")
+    size.add_argument("--context", type=int, help="tokens que lee de una vez (128)")
     return parser
 
 

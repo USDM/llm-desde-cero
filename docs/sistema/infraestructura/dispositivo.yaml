@@ -1,0 +1,37 @@
+schema_version: 1
+tipo: infraestructura
+id: INF-dispositivo
+version: 1
+estado: vigente
+titulo: Dispositivo y precisión (CPU o GPU, 32 o 16 bits)
+que_es: >
+  El único sitio que decide dónde se calcula (CPU o GPU NVIDIA) y con qué precisión se hacen las
+  multiplicaciones grandes (float32 o bfloat16). Ninguna fórmula cambia: solo dónde viven los números.
+sirve_a: [CU-entrenar-modelo, CU-generar-texto, CU-evaluar-modelo]
+decisiones:
+  - id: DEC1
+    decision: "«auto» elige la GPU si hay; si no, la CPU. Pedir la GPU sin tenerla da un error claro."
+    porque: El mismo comando sirve en casa y en la máquina alquilada.
+    en: {archivo: src/llm/device.py, linea: 22, simbolo: 'raise ValueError("No hay ninguna GPU NVIDIA visible'}
+  - id: DEC2
+    decision: "«auto» usa bfloat16 en una GPU que lo soporte y float32 en la CPU; bf16 sin soporte da un error que sugiere fp32."
+    porque: "bfloat16 multiplica varias veces más rápido y tiene el mismo rango que float32 (no se desborda); en la CPU, float32 mantiene los números de siempre."
+    en: {archivo: src/llm/device.py, linea: 29, simbolo: 'name = "bf16" if device.type == "cuda" and torch.cuda.is_bf16_supported() else "fp32"'}
+  - id: DEC3
+    decision: "Solo las operaciones dentro de autocast (las multiplicaciones del modelo) van en 16 bits; con float32, autocast no hace nada."
+    porque: "Los pesos, AdamW, RMSNorm y la pérdida necesitan precisión; las multiplicaciones no tanto."
+    en: {archivo: src/llm/device.py, linea: 47, simbolo: "return torch.autocast(device_type=device.type, dtype=precision)"}
+  - id: DEC4
+    decision: "Los datos se mandan donde están los pesos del modelo; un modelo sin pesos (de prueba) se considera en la CPU."
+    porque: Así ninguna función necesita que le digan el dispositivo por separado.
+    en: {archivo: src/llm/device.py, linea: 39, simbolo: "first_parameter = next(model.parameters(), None)"}
+estado_guardado:
+  persistente: []
+  se_pierde_al_reiniciar: []
+limites:
+  - {limite: "Aquí no hay GPU: el camino de la GPU solo se ha probado con bf16 en la CPU; la prueba real es la prueba de humo (TK-gpu-5).", en: {archivo: src/llm/device.py, linea: 15, simbolo: "def pick_device"}}
+codigo:
+  - {archivo: src/llm/device.py, simbolo: "def pick_precision", linea: 26}
+vigilado_por:
+  - comando: uv run pytest tests/test_f3_gpu.py -k "auto or gpu or bf16"
+divergencias: []

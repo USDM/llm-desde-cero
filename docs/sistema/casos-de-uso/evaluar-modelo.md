@@ -10,16 +10,19 @@ Para saber cuánto mejoró el modelo sin leer cuentos «a ojo», el comando `pyt
 
 **Medido (runs/tiny).** Paso 0: perplejidad 10.100,8 (≈ el vocabulario: no sabe nada), top-1 0 %, top-5 0 %. Paso 702: perplejidad 23,6, top-1 28 %, top-5 45 %. Menos de 12 s por checkpoint en CPU. Con 100 preguntas, diferencias de 1–3 puntos son ruido.
 
+**Comparar modelos de contexto distinto (fase 3).** Con `--window 128`, las ventanas miden 128 tokens aunque el modelo lea 256, para comparar en igualdad con el modelo de la CPU. [[10]](#ref-10)
+
 ## Referencias al código
 
 | # | Qué es | Ruta | Enlace |
 |---|---|---|---|
-| <a id="ref-1"></a>1 | Error si no hay run.json | `src/llm/evaluate.py:30` | [abrir](../../../src/llm/evaluate.py#L30) |
-| <a id="ref-2"></a>2 | Cuántas ventanas | `src/llm/evaluation.py:32` | [abrir](../../../src/llm/evaluation.py#L32) |
-| <a id="ref-3"></a>3 | e^(pérdida media) | `src/llm/evaluation.py:42` | [abrir](../../../src/llm/evaluation.py#L42) |
-| <a id="ref-4"></a>4 | Palabras enteras | `src/llm/evaluation.py:50` | [abrir](../../../src/llm/evaluation.py#L50) |
-| <a id="ref-5"></a>5 | Contexto del mismo cuento | `src/llm/evaluation.py:67` | [abrir](../../../src/llm/evaluation.py#L67) |
-| <a id="ref-6"></a>6 | Semilla fija | `src/llm/evaluation.py:71` | [abrir](../../../src/llm/evaluation.py#L71) |
-| <a id="ref-7"></a>7 | Un examen para todos | `src/llm/evaluate.py:41` | [abrir](../../../src/llm/evaluate.py#L41) |
-| <a id="ref-8"></a>8 | Las 5 favoritas | `src/llm/evaluation.py:81` | [abrir](../../../src/llm/evaluation.py#L81) |
-| <a id="ref-9"></a>9 | Guardar la tabla | `src/llm/evaluate.py:49` | [abrir](../../../src/llm/evaluate.py#L49) |
+| <a id="ref-1"></a>1 | Error si no hay run.json | `src/llm/evaluate.py:31` | [abrir](../../../src/llm/evaluate.py#L31) |
+| <a id="ref-2"></a>2 | Cuántas ventanas | `src/llm/evaluation.py:39` | [abrir](../../../src/llm/evaluation.py#L39) |
+| <a id="ref-3"></a>3 | e^(pérdida media) | `src/llm/evaluation.py:50` | [abrir](../../../src/llm/evaluation.py#L50) |
+| <a id="ref-4"></a>4 | Palabras enteras | `src/llm/evaluation.py:58` | [abrir](../../../src/llm/evaluation.py#L58) |
+| <a id="ref-5"></a>5 | Contexto del mismo cuento | `src/llm/evaluation.py:75` | [abrir](../../../src/llm/evaluation.py#L75) |
+| <a id="ref-6"></a>6 | Semilla fija | `src/llm/evaluation.py:79` | [abrir](../../../src/llm/evaluation.py#L79) |
+| <a id="ref-7"></a>7 | Un examen para todos | `src/llm/evaluate.py:43` | [abrir](../../../src/llm/evaluate.py#L43) |
+| <a id="ref-8"></a>8 | Las 5 favoritas | `src/llm/evaluation.py:90` | [abrir](../../../src/llm/evaluation.py#L90) |
+| <a id="ref-9"></a>9 | Guardar la tabla | `src/llm/evaluate.py:51` | [abrir](../../../src/llm/evaluate.py#L51) |
+| <a id="ref-10"></a>10 | Largo de la ventana | `src/llm/evaluation.py:34` | [abrir](../../../src/llm/evaluation.py#L34) |

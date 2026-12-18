@@ -17,5 +17,5 @@ Lo que se guarda son las claves ya giradas, porque su giro no cambia. [[1]](#ref
 | <a id="ref-3"></a>3 | Máscara con la parte guardada | `src/llm/model/attention.py:155` | [abrir](../../../src/llm/model/attention.py#L155) |
 | <a id="ref-4"></a>4 | Escribir la fila en su sitio | `src/llm/model/attention.py:106` | [abrir](../../../src/llm/model/attention.py#L106) |
 | <a id="ref-5"></a>5 | Una caché por bloque | `src/llm/model/transformer.py:36` | [abrir](../../../src/llm/model/transformer.py#L36) |
-| <a id="ref-6"></a>6 | Al pasar la ventana, sin caché | `src/llm/model/generation.py:125` | [abrir](../../../src/llm/model/generation.py#L125) |
-| <a id="ref-7"></a>7 | Solo la palabra nueva | `src/llm/model/generation.py:123` | [abrir](../../../src/llm/model/generation.py#L123) |
+| <a id="ref-6"></a>6 | Al pasar la ventana, sin caché | `src/llm/model/generation.py:128` | [abrir](../../../src/llm/model/generation.py#L128) |
+| <a id="ref-7"></a>7 | Solo la palabra nueva | `src/llm/model/generation.py:126` | [abrir](../../../src/llm/model/generation.py#L126) |

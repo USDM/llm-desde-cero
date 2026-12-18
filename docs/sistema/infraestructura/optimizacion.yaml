@@ -1,7 +1,7 @@
 schema_version: 1
 tipo: infraestructura
 id: INF-optimizacion
-version: 1
+version: 2
 estado: vigente
 titulo: Optimización (medir el error y corregir los pesos)
 sellada_en: {commit: "95670785", fecha: 2026-12-18}
@@ -28,9 +28,9 @@ decisiones:
     porque: Al principio los pesos al azar dan gradientes poco fiables (pasos pequeños); al final conviene afinar (pasos pequeños otra vez).
     en: {archivo: src/llm/training/optimizer.py, linea: 85, simbolo: "progress = (step - warmup_steps) / (total_steps - warmup_steps)", huella: "0d2dbf887edc75"}
   - id: DEC5
-    decision: Si la norma de todos los gradientes juntos supera 1,0, se escalan para que valga 1,0.
-    porque: Un lote raro puede producir un gradiente enorme que estropee lo aprendido en un solo paso.
-    en: {archivo: src/llm/training/optimizer.py, linea: 94, simbolo: "scale = max_norm / (total_norm + 1e-6)", huella: "1ec5889c2638fa"}
+    decision: "Si la norma de todos los gradientes juntos supera 1,0, se escalan para que valga 1,0. Se calcula donde están los gradientes (también en la GPU), con un factor min(1, 1/norma) y una sola espera; las sumas en float64, como antes."
+    porque: "Un lote raro puede producir un gradiente enorme que estropee lo aprendido en un solo paso. Sin esperas por tensor, la GPU no se para; mismo resultado exacto que en la fase 2."
+    en: {archivo: src/llm/training/optimizer.py, linea: 100, simbolo: "scale = torch.clamp(max_norm / (total_norm + 1e-6), max=1.0)"}
 estado_guardado:
   persistente: []
   se_pierde_al_reiniciar:
