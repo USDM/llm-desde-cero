@@ -7,6 +7,7 @@ ejecuta el modelo; no hay números escritos a mano).
 | Pieza | Página | Cómo regenerarla |
 |---|---|---|
 | Atención y RoPE (PR #20) · **una página con scroll por bloques** | [atencion.html](atencion.html) | `uv run python scripts/visual_atencion.py ["tu frase"]` |
+| Modelo completo (PR #21) | [modelo.html](modelo.html) | `uv run python scripts/visual_modelo.py ["tu frase"]` |
 | Atención y RoPE (PR #20) · en diapositivas | [atencion-diapositivas.html](atencion-diapositivas.html) | (el mismo comando genera las dos) |
 
 Para verla: abre el `.html` en el navegador (doble clic), o sírvela con

@@ -27,7 +27,14 @@ convertirlas en probabilidades vale exactamente cero: nadie mira el futuro. [[11
 vector se reparte en varias cabezas, cada una con su trozo, y las formas se escriben como
 texto legible. [[12]](#ref-12)
 
-Todavía no están montados el bloque ni el modelo completo. [[7]](#ref-7)
+Las piezas se conectan en **bloques**: cada bloque normaliza, deja mirar a las anteriores y
+**suma** esa corrección al vector que entró; después normaliza, procesa y vuelve a **sumar**.
+Así ninguna pieza borra lo que ya había, y se pueden apilar bloques sin perder información.
+[[13]](#ref-13) Todos los bloques comparten la misma tabla de giros. [[14]](#ref-14) Si la frase
+es más larga que el contexto, el modelo avisa con un error claro. [[15]](#ref-15)
+
+Hoy el modelo está completo pero **no sabe nada**: sus pesos son al azar y reparte la
+probabilidad casi por igual entre todas las palabras. [[7]](#ref-7)
 
 ## Referencias al código
 
@@ -39,9 +46,12 @@ Todavía no están montados el bloque ni el modelo completo. [[7]](#ref-7)
 | <a id="ref-4"></a>4 | Multiplicación sin sesgo | `src/llm/model/layers.py:42` | [abrir](../../../src/llm/model/layers.py#L42) |
 | <a id="ref-5"></a>5 | Normalizar en precisión completa | `src/llm/model/layers.py:74` | [abrir](../../../src/llm/model/layers.py#L74) |
 | <a id="ref-6"></a>6 | Restar el máximo | `src/llm/model/layers.py:87` | [abrir](../../../src/llm/model/layers.py#L87) |
-| <a id="ref-7"></a>7 | Atención multi-cabeza, aún suelta | `src/llm/model/attention.py:75` | [abrir](../../../src/llm/model/attention.py#L75) |
+| <a id="ref-7"></a>7 | El modelo completo (sin entrenar) | `src/llm/model/transformer.py:63` | [abrir](../../../src/llm/model/transformer.py#L63) |
 | <a id="ref-8"></a>8 | Velocidades de giro de RoPE | `src/llm/model/attention.py:29` | [abrir](../../../src/llm/model/attention.py#L29) |
 | <a id="ref-9"></a>9 | Giros calculados una vez | `src/llm/model/attention.py:34` | [abrir](../../../src/llm/model/attention.py#L34) |
 | <a id="ref-10"></a>10 | Dividir por la raíz | `src/llm/model/attention.py:62` | [abrir](../../../src/llm/model/attention.py#L62) |
 | <a id="ref-11"></a>11 | Máscara: el futuro a −∞ | `src/llm/model/attention.py:65` | [abrir](../../../src/llm/model/attention.py#L65) |
 | <a id="ref-12"></a>12 | Repartir en cabezas | `src/llm/model/attention.py:98` | [abrir](../../../src/llm/model/attention.py#L98) |
+| <a id="ref-13"></a>13 | Bloque: sumar la corrección | `src/llm/model/transformer.py:59` | [abrir](../../../src/llm/model/transformer.py#L59) |
+| <a id="ref-14"></a>14 | Una tabla de giros para todos | `src/llm/model/transformer.py:76` | [abrir](../../../src/llm/model/transformer.py#L76) |
+| <a id="ref-15"></a>15 | Error si no cabe en el contexto | `src/llm/model/transformer.py:83` | [abrir](../../../src/llm/model/transformer.py#L83) |

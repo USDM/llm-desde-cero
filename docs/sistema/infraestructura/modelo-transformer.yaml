@@ -1,10 +1,10 @@
 schema_version: 1
 tipo: infraestructura
 id: INF-modelo-transformer
-version: 2
+version: 3
 estado: vigente
 titulo: Modelo Transformer (estilo Llama, escrito desde cero)
-sellada_en: {commit: "2f7a0100", fecha: 2026-12-17}
+sellada_en: {commit: "6180207b", fecha: 2026-12-17}
 que_es: >
   Las piezas con las que se construye el modelo de lenguaje: capas básicas (Linear, Embedding,
   RMSNorm, softmax, SwiGLU) y, en los siguientes PRs, RoPE, atención, bloque y modelo completo.
@@ -56,13 +56,26 @@ decisiones:
     decision: Partir y juntar cabezas con einops (rearrange), RoPE solo en consultas y claves.
     porque: "Las formas quedan escritas en texto legible («b s (h d) -> b h s d»); los valores no necesitan posición."
     en: {archivo: src/llm/model/attention.py, linea: 98, simbolo: "queries = rearrange(self.q_proj(inputs)", huella: "1866e4cbe3be2d"}
+  - id: DEC12
+    decision: "Bloque pre-norm con atajos residuales: x + atención(RMSNorm(x)), y después + SwiGLU(RMSNorm(·))."
+    porque: "El atajo deja pasar el vector original sin tocar y cada parte solo añade una corrección; así, apilando bloques, la información y los gradientes no se pierden. Normalizar antes (pre-norm) estabiliza el entrenamiento."
+    en: {archivo: src/llm/model/transformer.py, linea: 59, simbolo: "after_attention = inputs + self.attention(self.attention_norm(inputs))", huella: "10b45f5caf0bdb"}
+  - id: DEC13
+    decision: Una sola tabla de RoPE compartida por todos los bloques.
+    porque: Los ángulos son los mismos en todos; no hace falta repetirlos.
+    en: {archivo: src/llm/model/transformer.py, linea: 76, simbolo: "shared_rope = RotaryPositionalEmbedding", huella: "102156d98b569e"}
+  - id: DEC14
+    decision: El modelo comprueba al crearse que d_model se reparte entre las cabezas y, al usarse, que la frase cabe en el contexto.
+    porque: Un error claro y temprano en vez de un fallo raro dentro de una multiplicación.
+    en: {archivo: src/llm/model/transformer.py, linea: 83, simbolo: "if sequence_length > self.context_length:", huella: "19e1d2b31e5e45"}
 estado_guardado:
   persistente: []
   se_pierde_al_reiniciar: []
 limites:
-  - {limite: "Todavía no hay bloque ni modelo completo: las piezas existen por separado (llega en TK-transformer-4).", en: {archivo: src/llm/model/attention.py, linea: 75, simbolo: "class MultiHeadSelfAttention", huella: "0db00d34a7e9fb"}}
+  - {limite: "El modelo existe pero no sabe nada: pesos al azar, todas las palabras ≈ 0,01 % (aprender llega en TK-transformer-5 y 6).", en: {archivo: src/llm/model/transformer.py, linea: 63, simbolo: "class TransformerLM", huella: "13da2fc23cbd35"}}
 codigo:
   - {archivo: src/llm/model/layers.py}
   - {archivo: src/llm/model/attention.py}
+  - {archivo: src/llm/model/transformer.py}
 vigilado_por:
-  - comando: uv run pytest tests/test_t2_capas.py tests/test_t3_atencion.py tests/test_sin_atajos.py
+  - comando: uv run pytest tests/test_t2_capas.py tests/test_t3_atencion.py tests/test_t4_modelo.py tests/test_sin_atajos.py
