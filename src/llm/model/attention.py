@@ -72,6 +72,25 @@ def causal_mask(sequence_length: int, device: torch.device | None = None) -> tor
     return torch.ones(sequence_length, sequence_length, dtype=torch.bool, device=device).tril()
 
 
+class KVCache:
+    """Las claves (ya giradas) y los valores de las palabras ya leídas, en un bloque.
+
+    keys, values: (lote, cabezas, posiciones guardadas, d_cabeza). Pendiente de TK-inferencia-2.
+    """
+
+    def __init__(self) -> None:
+        self.keys: torch.Tensor | None = None
+        self.values: torch.Tensor | None = None
+
+    @property
+    def length(self) -> int:
+        return 0 if self.keys is None else self.keys.shape[-2]
+
+    def append(self, new_keys: torch.Tensor, new_values: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        """Añade las claves y valores nuevos y devuelve todos (los guardados + los nuevos)."""
+        raise NotImplementedError("TK-inferencia-2")
+
+
 class MultiHeadSelfAttention(nn.Module):
     """Atención causal con varias cabezas y RoPE en consultas y claves.
 
@@ -89,7 +108,9 @@ class MultiHeadSelfAttention(nn.Module):
         self.output_proj = Linear(d_model, d_model)
         self.rope = rope
 
-    def forward(self, inputs: torch.Tensor, positions: torch.Tensor | None = None) -> torch.Tensor:
+    def forward(self, inputs: torch.Tensor, positions: torch.Tensor | None = None, cache: KVCache | None = None) -> torch.Tensor:
+        if cache is not None:
+            raise NotImplementedError("TK-inferencia-2")
         sequence_length = inputs.shape[-2]
         if positions is None:
             positions = torch.arange(sequence_length, device=inputs.device)

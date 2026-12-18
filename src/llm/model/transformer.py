@@ -12,7 +12,7 @@ from dataclasses import dataclass
 import torch
 from torch import nn
 
-from llm.model.attention import MultiHeadSelfAttention, RotaryPositionalEmbedding
+from llm.model.attention import KVCache, MultiHeadSelfAttention, RotaryPositionalEmbedding
 from llm.model.layers import Embedding, Linear, RMSNorm, SwiGLU
 
 
@@ -27,6 +27,17 @@ class ModelConfig:
     num_heads: int = 4
     d_ff: int = 384
     rope_theta: float = 10000.0
+
+
+class GenerationCache:
+    """Una KVCache por bloque y cuántas posiciones llevan guardadas. Pendiente de TK-inferencia-2."""
+
+    def __init__(self, config: ModelConfig) -> None:
+        self.layers = [KVCache() for _ in range(config.num_layers)]
+
+    @property
+    def length(self) -> int:
+        return self.layers[0].length
 
 
 def check_heads_divide_model(config: ModelConfig) -> None:
@@ -78,7 +89,9 @@ class TransformerLM(nn.Module):
         self.final_norm = RMSNorm(config.d_model)
         self.output_layer = Linear(config.d_model, config.vocab_size)
 
-    def forward(self, token_ids: torch.Tensor) -> torch.Tensor:
+    def forward(self, token_ids: torch.Tensor, cache: GenerationCache | None = None) -> torch.Tensor:
+        if cache is not None:
+            raise NotImplementedError("TK-inferencia-2")
         sequence_length = token_ids.shape[-1]
         if sequence_length > self.context_length:
             raise ValueError(
