@@ -332,6 +332,19 @@ block({
   },
 });
 
+/* =========================== PREGUNTAS FRECUENTES =========================== */
+block({
+  kicker: "Pregunta frecuente", title: "¿Cómo sabe la pérdida cuál es la palabra correcta, y cuánto castigar?", map: "¿Cómo sabe cuál es la correcta?", arrowAfter: false,
+  que: `<p><b>La pérdida sí sabe cuál es la correcta; el modelo no.</b> La respuesta correcta en cada posición es simplemente <b>la palabra siguiente del propio texto</b>: nadie la etiqueta a mano (aprendizaje <b>autosupervisado</b>). En el código, las respuestas son la misma lista desplazada una posición: <span class="mono">inputs = tokens[:-1]</span>, <span class="mono">targets = tokens[1:]</span>.</p><p>Es un examen: el modelo es el <b>alumno</b> (responde sin ver la solución, porque la máscara le impide mirar las palabras siguientes) y la pérdida es el <b>profesor</b>, que tiene la hoja de respuestas.</p>`,
+  porque: `<p>La fórmula solo mira el % dado a la correcta: ℓ = −ln <i>p</i>. No hace falta mirar las otras 9.999: como todo suma 100 %, subir el de la correcta obliga a bajar el de las demás.</p>`,
+  paraque: `<p>¿Por qué −ln y no, por ejemplo, 1 − <i>p</i>?</p><p>1) <b>Sigue empujando cuando va muy mal</b>: de 0,01 % a 1 %, «1 − <i>p</i>» apenas cambia (0,9999 → 0,99); −ln baja de 9,2 a 4,6.<br>2) Su gradiente es <b><i>p</i> − <i>y</i></b>: fuerte cuando falla, se apaga solo cuando acierta.<br>3) La probabilidad de toda la frase es la <b>multiplicación</b> de las de cada palabra, y el logaritmo convierte multiplicaciones en sumas: bajar la pérdida = subir la probabilidad del texto entero (<i>máxima verosimilitud</i>).</p>`,
+  extra: () => {
+    const t = el("table", { class: "t" }, el("tr", {}, el("th", {}, "% dado a la correcta"), el("th", {}, "castigo −ln"), el("th", {}, "castigo 1 − p (para comparar)")));
+    [[1, "100 %"], [.5, "50 %"], [.1, "10 %"], [.01, "1 %"], [.0001, "0,01 % (al azar)"]].forEach(([p, label]) => t.append(el("tr", {}, el("td", {}, label), el("td", { class: "mono" }, (-Math.log(p)).toFixed(2)), el("td", { class: "mono" }, (1 - p).toFixed(4)))));
+    return el("div", { class: "q6 wide how" }, el("div", { class: "qt" }, "El tamaño del castigo"), t);
+  },
+});
+
 /* =========================== RESUMEN =========================== */
 part("5. Todo junto", "Resumen");
 block({
