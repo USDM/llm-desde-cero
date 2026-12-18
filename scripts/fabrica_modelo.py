@@ -11,12 +11,14 @@ Uso:
     uv run python scripts/fabrica_modelo.py ["tu frase"]          # tamaño real: 128, 4 cabezas, 4 bloques
 """
 
+import math
 import sys
 from dataclasses import replace
 
 import torch
+from einops import rearrange
 
-from llm.model.layers import softmax
+from llm.model.layers import silu, softmax
 from llm.model.transformer import ModelConfig, TransformerLM, count_parameters, expected_parameter_count
 from llm.tokenizer import Tokenizer
 from llm.tokenizer.gpt2_format import piece_to_visible_text
@@ -29,6 +31,59 @@ CHANGED_LAST_WORD = " dog"
 
 def rounded(tensor: torch.Tensor):
     return [round(value, 4) for value in tensor.tolist()] if tensor.dim() == 1 else [rounded(row) for row in tensor]
+
+
+def follow_last_word(model: TransformerLM, ids: torch.Tensor, probabilities: torch.Tensor) -> dict:
+    """«Cómo se conecta todo»: la última palabra por el bloque 1, cuenta a cuenta, comprobada contra el código."""
+    block = model.layers[0]
+    attention, heads = block.attention, block.attention.num_heads
+    last = ids.shape[-1] - 1
+    x = model.token_embeddings(ids)[0]  # (posiciones, d_model)
+    rms_1 = torch.sqrt(x.pow(2).mean(dim=-1) + block.attention_norm.eps)
+    n_1 = x / rms_1[:, None] * block.attention_norm.weight
+    assert torch.allclose(n_1, block.attention_norm(x), atol=1e-6)
+    split = lambda tensor: rearrange(tensor, "s (h d) -> h s d", h=heads)
+    q, k, v = split(n_1 @ attention.q_proj.weight.T), split(n_1 @ attention.k_proj.weight.T), split(n_1 @ attention.v_proj.weight.T)
+    positions = torch.arange(ids.shape[-1])
+    q_rot, k_rot = attention.rope(q, positions), attention.rope(k, positions)
+    head_dim = q.shape[-1]
+    scores = torch.einsum("hd,hsd->hs", q_rot[:, last], k_rot[:, : last + 1]) / math.sqrt(head_dim)  # (cabezas, posiciones)
+    weights = softmax(scores, dim=-1)
+    mixed = torch.einsum("hj,hjd->hd", weights, v[:, : last + 1])  # (cabezas, head_dim)
+    joined = mixed.flatten()
+    attention_out = joined @ attention.output_proj.weight.T
+    assert torch.allclose(attention_out, block.attention(n_1[None])[0, last], atol=1e-5)
+    after_attention = x[last] + attention_out
+    rms_2 = torch.sqrt(after_attention.pow(2).mean() + block.feed_forward_norm.eps)
+    n_2 = after_attention / rms_2 * block.feed_forward_norm.weight
+    w1_n, w3_n = n_2 @ block.feed_forward.w1.weight.T, n_2 @ block.feed_forward.w3.weight.T
+    gated = silu(w1_n) * w3_n
+    feed_forward_out = gated @ block.feed_forward.w2.weight.T
+    after_block = after_attention + feed_forward_out
+    assert torch.allclose(after_block, block(x[None])[0, last], atol=1e-5)
+    hidden = x[None]
+    for layer in model.layers:
+        hidden = layer(hidden)
+    before_final = hidden[0, last]
+    rms_final = torch.sqrt(before_final.pow(2).mean() + model.final_norm.eps)
+    final = before_final / rms_final * model.final_norm.weight
+    logits = final @ model.output_layer.weight.T
+    best = int(logits.argmax())
+    exponentials_sum = torch.exp(logits - logits.max()).sum()
+    assert math.isclose(math.exp(logits[best] - logits.max()) / exponentials_sum, probabilities[0, last, best].item(), rel_tol=1e-4)
+    r = lambda tensor: rounded(tensor) if tensor.dim() else round(tensor.item(), 4)
+    return {
+        "posicion": last, "x": r(x[last]), "rms_1": r(rms_1[last]), "n_1": r(n_1[last]),
+        "W_Q_fila0": r(attention.q_proj.weight[0]), "q": r(q[:, last]), "angulo": round(float(last), 4),
+        "q_girada": r(q_rot[:, last]), "k_girada_0": r(k_rot[0, : last + 1]), "v_0": r(v[0, : last + 1]),
+        "puntuaciones": r(scores), "pesos": r(weights), "mezcla": r(mixed), "juntas": r(joined),
+        "atencion": r(attention_out), "tras_atencion": r(after_attention), "rms_2": r(rms_2), "n_2": r(n_2),
+        "w1_n": r(w1_n), "silu": r(silu(w1_n)), "w3_n": r(w3_n), "producto": r(gated), "swiglu": r(feed_forward_out),
+        "sale_bloque_1": r(after_block), "antes_norma_final": r(before_final), "rms_final": r(rms_final), "final": r(final),
+        "mejor": best, "fila_mejor": r(model.output_layer.weight[best]), "logit_mejor": r(logits[best]),
+        "logit_max": r(logits.max()), "suma_exponenciales": round(exponentials_sum.item(), 4),
+        "prob_mejor": round(probabilities[0, last, best].item(), 8),
+    }
 
 
 def compute(text: str, config: ModelConfig) -> dict:
@@ -73,6 +128,8 @@ def compute(text: str, config: ModelConfig) -> dict:
                 "min_logit": round(logits[0, position].min().item(), 4), "max_logit": round(logits[0, position].max().item(), 4),
             })
 
+        connection = follow_last_word(model, ids, probabilities)
+
         changed_ids = token_ids[:-1] + tokenizer.encode(CHANGED_LAST_WORD)
         changed_logits = model(torch.tensor([changed_ids]))
         causal_same = torch.allclose(changed_logits[0, :-1], logits[0, :-1], atol=1e-6)
@@ -80,6 +137,7 @@ def compute(text: str, config: ModelConfig) -> dict:
     per_block_attention = 4 * config.d_model ** 2
     per_block_swiglu = 3 * config.d_model * config.d_ff
     return {
+        "conexion": connection,
         "frase": text, "palabras": words, "ids": token_ids,
         "config": {k: getattr(config, k) for k in ("vocab_size", "context_length", "d_model", "num_layers", "num_heads", "d_ff")},
         **steps, "norma_final": rounded(final[0]),

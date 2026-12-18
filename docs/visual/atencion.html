@@ -95,6 +95,19 @@ table.t td, table.t th { border-bottom: 1px solid var(--border); padding: 5px 10
 input[type=range] { width: 200px; }
 .oneliner { border: 2px solid var(--text-primary); border-radius: 12px; padding: 14px 18px; margin: 16px 0 6px; background: var(--surface-1); font-size: 16.5px; line-height: 1.6; max-width: 900px; }
 .oneliner .qt { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 4px; }
+.chain { display: flex; flex-direction: column; max-width: 900px; }
+.node { display: grid; grid-template-columns: 44px 1fr 220px; gap: 12px; align-items: center; border: 1.5px solid var(--border); border-radius: 10px; padding: 10px 14px; background: var(--surface-0); opacity: .55; transition: all .45s; }
+.node.on, .node.done { opacity: 1; } .node.on { background: var(--surface-1); box-shadow: 0 0 0 2px var(--edge) inset; }
+.node .num { width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; background: var(--edge); }
+.node .value { font: 600 14px ui-monospace, Menlo, monospace; text-align: right; }
+.node .body { grid-column: 1 / -1; display: grid; grid-template-columns: 150px 1fr; gap: 6px 14px; margin-top: 8px; font-size: 14px; }
+.node .body .lab { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); padding-top: 3px; }
+.node .body .formula { font: 16px "Cambria Math", "STIX Two Math", Georgia, serif; background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; overflow-x: auto; }
+.node .body .nums { font: 12.5px ui-monospace, Menlo, monospace; line-height: 1.7; overflow-x: auto; }
+.link { margin-left: 28px; height: 26px; border-left: 3px solid var(--edge); font-size: 12px; color: var(--text-secondary); padding-left: 12px; display: flex; align-items: center; opacity: .4; transition: opacity .45s; }
+.link.on { opacity: 1; }
+.fwd { --edge: #257de0; } .bwd { --edge: #f47230; } .upd { --edge: #00a888; }
+i.v { font-style: italic; }
 </style>
 </head>
 <body>
@@ -105,7 +118,7 @@ input[type=range] { width: 200px; }
 </div>
 </div>
 <script>
-const D = {"frase": "Once upon a time", "palabras": ["Once", " upon", " a", " time"], "ids": [427, 437, 259, 396], "d_model": 4, "cabezas": 2, "x": [[1.0628, -0.4603, -1.4663, -0.7131], [0.0668, -1.451, -1.07, 0.8632], [0.5558, 1.2102, 0.9836, -1.1221], [-0.4767, -1.0594, 0.4306, -1.57]], "W_Q": [[0.3316, -0.128, -0.1623, -0.0437], [-0.0604, -0.1101, 0.0737, 0.2675], [-0.5168, -0.2892, 0.1614, -0.0783], [-0.2054, -0.3282, 0.1458, 0.3168]], "Q": [[0.6805, -0.3124, -0.597, -0.5071], [0.3439, 0.3079, 0.1449, 0.58], [-0.0812, -0.3945, -0.3907, -0.7234], [-0.0237, -0.2429, 0.7452, 0.0109]], "K": [[-1.4561, 0.9917, 0.1635, 0.7564], [-0.7036, 1.0663, 0.4044, -0.4226], [0.4034, -0.7494, -0.2696, 0.6475], [-0.1554, -0.229, 0.1299, 1.6985]], "V": [[0.701, -0.3835, -0.9018, 1.2853], [-1.5616, -0.8857, 0.0756, -1.3895], [2.2745, 0.8524, -0.2888, 1.8778], [0.1989, 0.7817, -0.158, 1.3876]], "q": [[[0.6805, -0.3124], [0.3439, 0.3079], [-0.0812, -0.3945], [-0.0237, -0.2429]], [[-0.597, -0.5071], [0.1449, 0.58], [-0.3907, -0.7234], [0.7452, 0.0109]]], "k": [[[-1.4561, 0.9917], [-0.7036, 1.0663], [0.4034, -0.7494], [-0.1554, -0.229]], [[0.1635, 0.7564], [0.4044, -0.4226], [-0.2696, 0.6475], [0.1299, 1.6985]]], "v": [[[0.701, -0.3835], [-1.5616, -0.8857], [2.2745, 0.8524], [0.1989, 0.7817]], [[-0.9018, 1.2853], [0.0756, -1.3895], [-0.2888, 1.8778], [-0.158, 1.3876]]], "angulos": [0.0, 57.3, 114.59, 171.89], "q_girada": [[[0.6805, -0.3124], [-0.0733, 0.4557], [0.3926, 0.0904], [0.0577, 0.2371]], [[-0.597, -0.5071], [-0.4097, 0.4352], [0.8204, -0.0542], [-0.7393, 0.0943]]], "k_girada": [[[-1.4561, 0.9917], [-1.2774, -0.0159], [0.5136, 0.6787], [0.1862, 0.2048]], [[0.1635, 0.7564], [0.5741, 0.1119], [-0.4766, -0.5146], [-0.3683, -1.6632]]], "puntuaciones": [[[-0.9197, -0.6112, 0.0972, 0.0444], [0.395, 0.0611, 0.1921, 0.0563], [-0.3408, -0.3556, 0.1859, 0.0648], [0.1068, -0.0548, 0.1347, 0.0419]], [[-0.3402, -0.2825, 0.3857, 0.7518], [0.1854, -0.1319, -0.0203, -0.4052], [0.0659, 0.3287, -0.2567, -0.1499], [-0.035, -0.2926, 0.2148, 0.0816]]], "con_mascara": [[[-0.9197, null, null, null], [0.395, 0.0611, null, null], [-0.3408, -0.3556, 0.1859, null], [0.1068, -0.0548, 0.1347, 0.0419]], [[-0.3402, null, null, null], [0.1854, -0.1319, null, null], [0.0659, 0.3287, -0.2567, null], [-0.035, -0.2926, 0.2148, 0.0816]]], "pesos": [[[1.0, 0.0, 0.0, 0.0], [0.5827, 0.4173, 0.0, 0.0], [0.2718, 0.2678, 0.4603, 0.0], [0.262, 0.2229, 0.2695, 0.2456]], [[1.0, 0.0, 0.0, 0.0], [0.5787, 0.4213, 0.0, 0.0], [0.3306, 0.43, 0.2394, 0.0], [0.2392, 0.1849, 0.3071, 0.2688]]], "mezcla": [[[0.701, -0.3835], [-0.2432, -0.5931], [0.8193, 0.0509], [0.4973, 0.1237]], [[-0.9018, 1.2853], [-0.49, 0.1583], [-0.3348, 0.277], [-0.3329, 1.0002]]], "juntas": [[0.701, -0.3835, -0.9018, 1.2853], [-0.2432, -0.5931, -0.49, 0.1583], [0.8193, 0.0509, -0.3348, 0.277], [0.4973, 0.1237, -0.3329, 1.0002]], "salida": [[-0.481, 0.7535, -0.4174, 0.7525], [-0.8506, 0.0502, -0.0827, 0.379], [-0.0814, 0.864, -0.0668, -0.158], [0.3026, 0.2958, -0.313, 0.4646]]};
+const D = {"frase": "Once upon a time", "palabras": ["Once", " upon", " a", " time"], "ids": [427, 437, 259, 396], "d_model": 4, "cabezas": 2, "x": [[1.0628, -0.4603, -1.4663, -0.7131], [0.0668, -1.451, -1.07, 0.8632], [0.5558, 1.2102, 0.9836, -1.1221], [-0.4767, -1.0594, 0.4306, -1.57]], "W_Q": [[0.3316, -0.128, -0.1623, -0.0437], [-0.0604, -0.1101, 0.0737, 0.2675], [-0.5168, -0.2892, 0.1614, -0.0783], [-0.2054, -0.3282, 0.1458, 0.3168]], "W_O": [[-0.0817, 1.1317, 0.5293, 0.3794], [0.8814, 0.0622, -0.7435, -0.3976], [0.0655, -0.0505, 0.0983, -0.3066], [-0.1701, -0.8692, 0.6443, 0.8709]], "Q": [[0.6805, -0.3124, -0.597, -0.5071], [0.3439, 0.3079, 0.1449, 0.58], [-0.0812, -0.3945, -0.3907, -0.7234], [-0.0237, -0.2429, 0.7452, 0.0109]], "K": [[-1.4561, 0.9917, 0.1635, 0.7564], [-0.7036, 1.0663, 0.4044, -0.4226], [0.4034, -0.7494, -0.2696, 0.6475], [-0.1554, -0.229, 0.1299, 1.6985]], "V": [[0.701, -0.3835, -0.9018, 1.2853], [-1.5616, -0.8857, 0.0756, -1.3895], [2.2745, 0.8524, -0.2888, 1.8778], [0.1989, 0.7817, -0.158, 1.3876]], "q": [[[0.6805, -0.3124], [0.3439, 0.3079], [-0.0812, -0.3945], [-0.0237, -0.2429]], [[-0.597, -0.5071], [0.1449, 0.58], [-0.3907, -0.7234], [0.7452, 0.0109]]], "k": [[[-1.4561, 0.9917], [-0.7036, 1.0663], [0.4034, -0.7494], [-0.1554, -0.229]], [[0.1635, 0.7564], [0.4044, -0.4226], [-0.2696, 0.6475], [0.1299, 1.6985]]], "v": [[[0.701, -0.3835], [-1.5616, -0.8857], [2.2745, 0.8524], [0.1989, 0.7817]], [[-0.9018, 1.2853], [0.0756, -1.3895], [-0.2888, 1.8778], [-0.158, 1.3876]]], "angulos": [0.0, 57.3, 114.59, 171.89], "q_girada": [[[0.6805, -0.3124], [-0.0733, 0.4557], [0.3926, 0.0904], [0.0577, 0.2371]], [[-0.597, -0.5071], [-0.4097, 0.4352], [0.8204, -0.0542], [-0.7393, 0.0943]]], "k_girada": [[[-1.4561, 0.9917], [-1.2774, -0.0159], [0.5136, 0.6787], [0.1862, 0.2048]], [[0.1635, 0.7564], [0.5741, 0.1119], [-0.4766, -0.5146], [-0.3683, -1.6632]]], "puntuaciones": [[[-0.9197, -0.6112, 0.0972, 0.0444], [0.395, 0.0611, 0.1921, 0.0563], [-0.3408, -0.3556, 0.1859, 0.0648], [0.1068, -0.0548, 0.1347, 0.0419]], [[-0.3402, -0.2825, 0.3857, 0.7518], [0.1854, -0.1319, -0.0203, -0.4052], [0.0659, 0.3287, -0.2567, -0.1499], [-0.035, -0.2926, 0.2148, 0.0816]]], "con_mascara": [[[-0.9197, null, null, null], [0.395, 0.0611, null, null], [-0.3408, -0.3556, 0.1859, null], [0.1068, -0.0548, 0.1347, 0.0419]], [[-0.3402, null, null, null], [0.1854, -0.1319, null, null], [0.0659, 0.3287, -0.2567, null], [-0.035, -0.2926, 0.2148, 0.0816]]], "pesos": [[[1.0, 0.0, 0.0, 0.0], [0.5827, 0.4173, 0.0, 0.0], [0.2718, 0.2678, 0.4603, 0.0], [0.262, 0.2229, 0.2695, 0.2456]], [[1.0, 0.0, 0.0, 0.0], [0.5787, 0.4213, 0.0, 0.0], [0.3306, 0.43, 0.2394, 0.0], [0.2392, 0.1849, 0.3071, 0.2688]]], "mezcla": [[[0.701, -0.3835], [-0.2432, -0.5931], [0.8193, 0.0509], [0.4973, 0.1237]], [[-0.9018, 1.2853], [-0.49, 0.1583], [-0.3348, 0.277], [-0.3329, 1.0002]]], "juntas": [[0.701, -0.3835, -0.9018, 1.2853], [-0.2432, -0.5931, -0.49, 0.1583], [0.8193, 0.0509, -0.3348, 0.277], [0.4973, 0.1237, -0.3329, 1.0002]], "salida": [[-0.481, 0.7535, -0.4174, 0.7525], [-0.8506, 0.0502, -0.0827, 0.379], [-0.0814, 0.864, -0.0668, -0.158], [0.3026, 0.2958, -0.313, 0.4646]]};
 const W = D.palabras.map(w => w.trim()), N = W.length, LAST = N - 1;
 const fmt = (n, d = 2) => (n === null ? "−∞" : (n >= 0 ? "+" : "") + n.toFixed(d));
 const pct = n => Math.round(n * 100) + " %";
@@ -512,8 +525,51 @@ block({
   },
 });
 
+/* «Cómo se conecta todo»: una cadena de cajitas (fórmula · con los números · qué significa) que se encienden una a una. */
+function chainBlock(b, steps) {
+  return block({ ...b, como: async (stage, alive) => {
+    const chain = el("div", { class: "chain" }); stage.append(chain); const nodes = [], links = [];
+    steps.forEach(([kind, title, value, formula, numbers, meaning], i) => {
+      if (i) { const l = el("div", { class: `link ${kind}` }, "↓"); chain.append(l); links.push(l); }
+      const node = el("div", { class: `node ${kind}` }, el("div", { class: "num" }, String(i + 1)), el("div", {}, el("b", {}, title)), el("div", { class: "value" }, value),
+        el("div", { class: "body" }, el("div", { class: "lab" }, "Fórmula"), el("div", { class: "formula", html: formula }), el("div", { class: "lab" }, "Con los números"), el("div", { class: "nums", html: numbers }), el("div", { class: "lab" }, "Qué significa"), el("div", { html: meaning })));
+      chain.append(node); nodes.push(node);
+    });
+    for (let i = 0; i < nodes.length; i++) { if (!alive()) return; if (i) { links[i - 1].classList.add("on"); nodes[i - 1].classList.replace("on", "done"); } nodes[i].classList.add("on"); await sleep(1500); }
+    nodes[nodes.length - 1].classList.replace("on", "done");
+  } });
+}
+const vec = (a, d = 3) => "[" + a.map(v => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(d)).join(", ") + "]";
+const sgn = (v, d = 3) => (v >= 0 ? "+ " : "− ") + Math.abs(v).toFixed(d);
+const pn = (v, d = 3) => v < 0 ? `(−${Math.abs(v).toFixed(d)})` : v.toFixed(d);
+const nf = n => n.toLocaleString("es-ES");
+
+/* =========================== CÓMO SE CONECTA TODO =========================== */
+part("4. Cómo se conecta todo", "Conectarlo todo");
+{
+  const L = W.length - 1, H0 = 0, ang = L, deg = D.angulos[L];
+  const wq0 = D.W_Q[0], x = D.x[L], q = D.q[H0][L], qr = D.q_girada[H0][L], kr = D.k_girada[H0], v = D.v[H0], s = D.puntuaciones[H0][L], a = D.pesos[H0][L];
+  chainBlock({
+    kicker: "Conectarlo todo", title: `La palabra «${W[L].trim()}», cuenta a cuenta, por la cabeza 0`, map: "Una palabra, entera",
+    que: `<p>Seguimos el vector de «${W[L].trim()}» (posición ${L}) por <b>toda</b> la atención, en la cabeza 0. Cada cajita: la <b>fórmula</b>, la fórmula <b>con los números reales</b> de esta página y <b>qué significa</b>. Azul: preparar; naranja: comparar y repartir; verde: llevarse información y salir. Con la misma semilla, son <b>los mismos números</b> que las cajitas 3–8 de la página del modelo completo.</p>`,
+    porque: `<p>Cada paso de arriba se explicó por separado. Aquí se ve que la salida de cada uno es <b>exactamente</b> la entrada del siguiente.</p>`,
+  }, [
+    ["fwd", "Entrada", "4 números", `<i class="v">x</i> = RMSNorm(Embedding(id))`, `x = ${vec(x)}`, `El vector de la palabra (Paso 0).`],
+    ["fwd", "Consulta, clave y valor", "3 × 4 números", `<i class="v">Q</i> = <i class="v">x</i> · <i class="v">W</i><sub>Q</sub>ᵀ  (igual K con W<sub>K</sub> y V con W<sub>V</sub>)`, `Q₀ = ${x.map((xv, i) => `${pn(xv)}·${pn(wq0[i])}`).join(" + ")} = ${D.Q[L][0].toFixed(4)} → Q = ${vec(D.Q[L])} · K = ${vec(D.K[L])} · V = ${vec(D.V[L])}`, `Cada número de Q es la suma de x por una fila de W<sub>Q</sub> (Paso 1).`],
+    ["fwd", "Partir en cabezas", "2 + 2", `cabeza <i class="v">h</i> = números 2<i class="v">h</i> y 2<i class="v">h</i>+1`, `cabeza 0: q = ${vec(q)}, k = ${vec(D.k[H0][L])}, v = ${vec(v[L])} · cabeza 1: q = ${vec(D.q[1][L])}`, `Cada cabeza busca con su trozo (Paso 2). Seguimos la cabeza 0.`],
+    ["fwd", "RoPE", `${ang} rad = ${deg.toFixed(1)}°`, `α = posición · θ<sup>0</sup> ; <i class="v">q</i>′ = (<i class="v">q</i>₀ cos α − <i class="v">q</i>₁ sen α ,  <i class="v">q</i>₀ sen α + <i class="v">q</i>₁ cos α)`, `cos ${ang} = ${pn(Math.cos(ang), 4)}, sen ${ang} = ${pn(Math.sin(ang), 4)} → q′₀ = ${pn(q[0])}·${pn(Math.cos(ang))} − ${pn(q[1])}·${pn(Math.sin(ang))} = ${qr[0].toFixed(3)} → q′ = ${vec(qr)}`, `La consulta girada según su posición; cada clave k′<sub>j</sub> se gira con su posición j (Paso 3).`],
+    ["bwd", "Puntuaciones", `${L + 1} números`, `<i class="v">s</i><sub><i class="v">j</i></sub> = <i class="v">q</i>′ · <i class="v">k</i>′<sub><i class="v">j</i></sub> ⁄ √2`, kr.slice(0, L + 1).map((k, j) => `«${W[j].trim()}»: (${pn(qr[0])}·${pn(k[0])} + ${pn(qr[1])}·${pn(k[1])}) ⁄ 1,414 = ${s[j].toFixed(4)}`).join("<br>"), `Cuánto encaja lo que busca «${W[L].trim()}» con lo que ofrece cada palabra (Paso 4).`],
+    ["bwd", "Máscara", "−∞ al futuro", `<i class="v">s</i><sub><i class="v">i</i>,<i class="v">j</i></sub> ← −∞  si  <i class="v">j</i> &gt; <i class="v">i</i>`, `«${W[L].trim()}» es la última: no tiene futuro, no se tapa nada. Para «${W[1].trim()}» (posición 1): ${D.con_mascara[H0][1].map(t => t === null ? "−∞" : t.toFixed(4)).join(", ")}`, `Nadie mira palabras posteriores (Paso 5).`],
+    ["bwd", "Porcentajes", "suman 100 %", `<i class="v">a</i><sub><i class="v">j</i></sub> = <i class="v">e</i><sup><i class="v">s<sub>j</sub></i></sup> ⁄ Σ<sub><i class="v">i</i></sub> <i class="v">e</i><sup><i class="v">s<sub>i</sub></i></sup>`, `e^(${s.map(t => t.toFixed(3)).join(", ")}) = ${s.map(t => Math.exp(t).toFixed(3)).join(" + ")} = ${s.reduce((t, u) => t + Math.exp(u), 0).toFixed(3)} → ${a.map((p, j) => `«${W[j].trim()}» ${(p * 100).toFixed(1)} %`).join(" · ")}`, `Cuánta atención presta a cada una (Paso 6).`],
+    ["upd", "Mezcla de valores", "2 números", `<i class="v">m</i> = Σ<sub><i class="v">j</i></sub> <i class="v">a</i><sub><i class="v">j</i></sub> · <i class="v">v</i><sub><i class="v">j</i></sub>`, v.slice(0, L + 1).map((vj, j) => `${a[j].toFixed(3)}·${vec(vj, 2)}`).join(" + ") + ` = ${vec(D.mezcla[H0][L])}`, `Lo que se lleva de cada palabra, según los porcentajes (Paso 7).`],
+    ["upd", "Juntar cabezas", "4 números", `[<i class="v">m</i><sup>(0)</sup>, <i class="v">m</i><sup>(1)</sup>]`, `${vec(D.mezcla[0][L])} y ${vec(D.mezcla[1][L])} → ${vec(D.juntas[L])}`, `Las dos cabezas, una al lado de la otra (Paso 8).`],
+    ["upd", "Proyección de salida", "4 números", `salida = [<i class="v">m</i><sup>(0)</sup>, <i class="v">m</i><sup>(1)</sup>] · <i class="v">W</i><sub>O</sub>ᵀ`, `salida₀ = ${D.juntas[L].map((jv, i) => `${pn(jv)}·${pn(D.W_O[0][i])}`).join(" + ")} = ${D.salida[L][0].toFixed(4)} → salida = ${vec(D.salida[L])}`, `El nuevo vector de «${W[L].trim()}»: misma forma, con información de las anteriores. En el modelo se <b>suma</b> a la entrada (PR #21).`],
+  ]);
+  main.append(el("div", { class: "flow-arrow" }, "↓"));
+}
+
 /* =========================== RESUMEN =========================== */
-part("3. Todo junto", "Resumen");
+part("5. Todo junto", "Resumen");
 block({
   kicker: "Resumen", title: "El camino completo, de un vistazo", map: "Todo junto", arrowAfter: false,
   que: `<p>La atención recibe un vector por palabra y devuelve un vector por palabra de la <b>misma forma</b>, pero en el que cada palabra lleva información de las anteriores.</p>`,

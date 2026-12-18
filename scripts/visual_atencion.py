@@ -72,7 +72,7 @@ def export(text: str) -> dict:
               for p in range(len(words))]
     return {
         "frase": text, "palabras": words, "ids": token_ids, "d_model": D_MODEL, "cabezas": NUM_HEADS,
-        "x": nested(inputs[0]), "W_Q": nested(attention.q_proj.weight),
+        "x": nested(inputs[0]), "W_Q": nested(attention.q_proj.weight), "W_O": nested(attention.output_proj.weight),
         "Q": nested(queries_flat[0]), "K": nested(keys_flat[0]), "V": nested(values_flat[0]),
         "q": nested(queries[0]), "k": nested(keys[0]), "v": nested(values[0]),
         "angulos": [round(angle, 2) for angle in angles],

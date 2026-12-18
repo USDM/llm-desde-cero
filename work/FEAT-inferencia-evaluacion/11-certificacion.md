@@ -1,7 +1,7 @@
 # Certificación — FEAT-inferencia-evaluacion (fase 4: inferencia rápida y evaluación)
 
 needId: NEC-mxt7unqk-lcncfx · Need v1 · Module Spec v1 · Breakdown v1 · PR Plan v1
-Estado: **pendiente de firma de Uriel**
+Estado: **certificada por Uriel** (merge del PR #35, 2026-12-18)
 
 ## Qué podemos hacer ahora
 
@@ -74,4 +74,4 @@ Criterio de éxito de la Need:
 
 ## Firma
 
-- [ ] Uriel certifica que la FEAT cumple la necesidad v1 (o firma los residuales de arriba).
+- [x] Uriel certifica que la FEAT cumple la necesidad v1 (o firma los residuales de arriba).
