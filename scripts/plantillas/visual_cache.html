@@ -189,6 +189,42 @@ block({
     return el("div", { class: "q6 wide how" }, t);
   },
 });
+/* =========================== PREGUNTAS FRECUENTES =========================== */
+part("4. Preguntas frecuentes", "Preguntas");
+const F = D.faq, FW = F.palabras;
+block({
+  kicker: "Pregunta frecuente", title: "¿Qué se guarda exactamente: todo lo del token o los números de la atención?", map: "¿Qué se guarda?",
+  que: `<p><b>Solo sus claves (K) y valores (V), en cada bloque.</b> Ni su consulta, ni sus puntuaciones o porcentajes de atención, ni lo que sale de SwiGLU, ni sus puntuaciones de palabras: todo eso solo servía para predecir <b>su</b> palabra siguiente, y eso ya se hizo.</p>`,
+  porque: `<p>La palabra nueva «toca» a las anteriores en un único sitio, la atención, y de ellas solo usa dos cosas: compara su consulta con sus <b>K</b> y se lleva una mezcla de sus <b>V</b>. Todo lo demás del bloque trabaja con cada palabra por separado. Y por la máscara, la K y la V de una palabra nunca cambian al añadir palabras detrás.</p>`,
+  extra: () => { const t = el("table", { class: "t" }, el("tr", {}, el("th", {}, "lo que calcula el modelo para un token"), el("th", {}, "¿se guarda?")));
+    [["su clave K (ya girada), en cada bloque", "✅ sí"], ["su valor V, en cada bloque", "✅ sí"], ["su consulta Q", "❌ no"], ["sus puntuaciones y porcentajes de atención", "❌ no"], ["SwiGLU, atajos, su vector en cada bloque", "❌ no"], ["sus puntuaciones de las 10.000 palabras", "❌ no"]].forEach(r => t.append(el("tr", {}, el("td", {}, r[0]), el("td", {}, r[1]))));
+    return el("div", { class: "q6 wide how" }, t, el("div", { class: "oneliner" }, el("div", { class: "qt" }, "En una frase"), el("div", { html: "En la caché no se guarda todo lo del token ni los números de la atención: se guardan <b>solo sus claves y valores</b> (una pareja por bloque), porque es lo único que las palabras siguientes necesitan de él." }))); },
+});
+block({
+  kicker: "Pregunta frecuente", title: "¿Qué es un «bloque» y por qué hay una K y una V por bloque?", map: "¿Por qué por bloque?",
+  que: `<p>El modelo hace la atención <b>${C.num_layers} veces seguidas</b>: cada vez es un <b>bloque</b> (RMSNorm → atención → sumar → RMSNorm → SwiGLU → sumar). Como un edificio de ${C.num_layers} plantas: en cada planta las palabras se reúnen (atención) y luego cada una procesa lo que oyó (SwiGLU).</p>`,
+  porque: `<p>Cada bloque tiene <b>sus propias</b> matrices W<sub>K</sub> y W<sub>V</sub>, y la palabra llega a cada planta <b>distinta</b> (ya corregida por las anteriores). Por eso «${FW[3]}» tiene una K y una V diferentes en cada bloque, y la caché tiene ${C.num_layers} cajones. La forma de cada cajón tras leer «${D.comienzo}» es (1, ${C.num_heads}, ${FW.length - 1}, ${HD}) = frase, cabezas, tokens leídos, números por cabeza.</p>`,
+  extra: () => { const t = el("table", { class: "t" }, el("tr", {}, el("th", {}, "bloque"), el("th", {}, `K de «${FW[3]}» (cabeza 0, primeros 4)`), el("th", {}, "V")));
+    F.por_bloque.forEach((b, i) => t.append(el("tr", {}, el("td", {}, String(i + 1)), el("td", { class: "mono" }, JSON.stringify(b.K)), el("td", { class: "mono" }, JSON.stringify(b.V)))));
+    return el("div", { class: "q6 wide how" }, el("div", { class: "qt" }, "Números reales"), t); },
+});
+block({
+  kicker: "Pregunta frecuente", title: "¿Qué representan Q, K y V en términos de información?", map: "¿Qué son Q, K y V?",
+  que: `<p>Como un <b>buscador de biblioteca</b>: <b>Q</b> es lo que escribes en la barra de búsqueda (qué busca la palabra nueva); <b>K</b> es el título y las etiquetas de cada libro (cómo se anuncia cada palabra anterior); <b>V</b> es el contenido del libro (lo que entrega si la eligen).</p>`,
+  porque: `<p>K y V salen de la misma palabra pero son distintas porque <b>cómo te encuentran</b> no es lo mismo que <b>lo que das</b>. Nadie le dice al modelo qué poner: lo aprende al entrenar. En modelos entrenados se ven cabezas que, por ejemplo, hacen que «She» busque «la persona de la que hablamos» y encuentre la K de «Lily».</p>`,
+  paraque: `<p>Por eso la caché es, literalmente, <b>la biblioteca de etiquetas y contenidos</b> de las palabras ya leídas (una por bloque): la búsqueda de cada palabra antigua ya no le sirve a nadie.</p>`,
+});
+block({
+  kicker: "Pregunta frecuente", title: `¿Cómo usa la palabra nueva esas K y V? (con «${FW[FW.length - 1]}», bloque 1, cabeza 0)`, map: "¿Cómo las usa?", arrowAfter: false,
+  que: `<p>1) Calcula su búsqueda <b>Q</b> = ${JSON.stringify(F.q)}… y añade su K y V a la caché. 2) Compara su Q con <b>cada K</b> (parecido q·K/√${HD}). 3) <b>softmax</b> → porcentajes. 4) Se lleva <b>Σ porcentaje × V</b>: la información que toma de las anteriores en esta cabeza.</p>`,
+  paraque: `<p>De las palabras anteriores solo usó su <b>K</b> (paso 2) y su <b>V</b> (paso 4): por eso es lo único que se guarda.</p>`,
+  extra: () => { const t = el("table", { class: "t" }, el("tr", {}, el("th", {}, "palabra"), el("th", {}, "K (de la caché)"), el("th", {}, "q·K/√d"), el("th", {}, "porcentaje"), el("th", {}, "V")));
+    F.filas.forEach((r, i) => t.append(el("tr", {}, el("td", {}, `«${FW[i]}»`), el("td", { class: "mono" }, JSON.stringify(r.K)), el("td", { class: "mono" }, fmt(r.puntuacion, 3)), el("td", { class: "mono", style: { fontWeight: 700 } }, (r.peso * 100).toFixed(1) + " %"), el("td", { class: "mono" }, JSON.stringify(r.V)))));
+    return el("div", { class: "q6 wide how" }, el("div", { class: "qt" }, "Números reales"), t,
+      el("p", { class: "mono" }, `1.er número de la mezcla: ${F.filas.map(r => `${r.peso.toFixed(3)}×${fmt(r.V[0], 2)}`).join(" + ")} = ${fmt(F.mezcla[0], 3)}`),
+      el("div", { class: "oneliner" }, el("div", { class: "qt" }, "En una frase"), el("div", { html: "La palabra nueva calcula su búsqueda (Q), la <b>compara con las claves (K)</b> de todas las palabras anteriores y la suya, convierte esos parecidos en <b>porcentajes</b> y se lleva una <b>mezcla de los valores (V)</b>; se repite en cada cabeza y en cada uno de los bloques, cada uno con su propia caché." }))); },
+});
+
 startObserving();
 </script>
 </body>

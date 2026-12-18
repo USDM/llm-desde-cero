@@ -6,6 +6,7 @@ Uso:  uv run python scripts/fabrica_cache.py [carpeta_del_entrenamiento]
 """
 
 import json
+import math
 import statistics
 import subprocess
 import sys
@@ -15,7 +16,10 @@ from pathlib import Path
 import torch
 
 from llm.generate import load_trained_model
+from einops import rearrange
+
 from llm.model.generation import choose_next_token, generate
+from llm.model.layers import softmax
 from llm.model.transformer import GenerationCache
 from llm.tokenizer.gpt2_format import piece_to_visible_text
 
@@ -55,6 +59,27 @@ def compute(run_dir: Path) -> dict:
     # La ventana: con 160 tokens nuevos, ¿en qué vuelta deja de usarse la caché?
     switch_turn = context_length - len(prompt) + 1
 
+    # Preguntas frecuentes: K y V de «time» en cada bloque, y cómo las usa la palabra nueva.
+    faq_ids = tokenizer.encode(PROMPT + ",")
+    faq_cache = GenerationCache(model.config)
+    with torch.no_grad():
+        model(torch.tensor([faq_ids[:-1]]), cache=faq_cache)
+        per_block = [{"K": [round(v, 2) for v in layer.keys[0, 0, -1, :4].tolist()], "V": [round(v, 2) for v in layer.values[0, 0, -1, :4].tolist()]} for layer in faq_cache.layers]
+        block = model.layers[0]
+        new_input = block.attention_norm(model.token_embeddings(torch.tensor([[faq_ids[-1]]])))
+        query = block.attention.rope(rearrange(block.attention.q_proj(new_input), "b s (h d) -> b h s d", h=model.config.num_heads),
+                                     torch.tensor([len(faq_ids) - 1]))[0, 0, 0]
+        model(torch.tensor([[faq_ids[-1]]]), cache=faq_cache)
+        keys, values = faq_cache.layers[0].keys[0, 0], faq_cache.layers[0].values[0, 0]
+        head_dim = model.config.d_model // model.config.num_heads
+        scores = keys @ query / math.sqrt(head_dim)
+        weights = softmax(scores, dim=-1)
+        mixed = weights @ values
+    faq = {"palabras": [show(t) for t in faq_ids], "por_bloque": per_block, "q": [round(v, 2) for v in query[:4].tolist()],
+           "filas": [{"K": [round(v, 2) for v in keys[i, :4].tolist()], "V": [round(v, 2) for v in values[i, :4].tolist()],
+                      "puntuacion": round(scores[i].item(), 3), "peso": round(weights[i].item(), 4)} for i in range(len(faq_ids))],
+           "mezcla": [round(v, 3) for v in mixed[:4].tolist()]}
+
     benchmark = json.loads(subprocess.run([sys.executable, str(ROOT / "scripts" / "medir_cache.py"), str(run_dir), str(NEW_TOKENS), "9"],
                                           capture_output=True, text=True, check=True).stdout)
     return {
@@ -62,6 +87,7 @@ def compute(run_dir: Path) -> dict:
         "vueltas": traced, "forma_consulta_nueva": query_shape, "nuevos": NEW_TOKENS,
         "trabajo_sin": work_without, "trabajo_con": work_with, "vuelta_cambio": switch_turn, "medida": benchmark,
         # Repetido a mano el 2026-12-18 con otros servicios usando la CPU: la mejora varía con la carga.
+        "faq": faq,
         "rango_observado": "entre 2,0× y 3,8× (mejor tanda de 9, en 4 mediciones distintas)",
     }
 

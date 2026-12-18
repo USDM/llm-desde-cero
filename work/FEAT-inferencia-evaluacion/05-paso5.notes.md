@@ -18,3 +18,4 @@
 - generate(use_cache) por defecto False en la API (los modelos de mentira de los tests no tienen caché);
   el comando llm.generate usa caché por defecto (BEH-generate-opciones).
 - Ficha nueva INF-kv-cache; INF-modelo-transformer v4 y CU-generar-texto v2. 10 fichas, 83 anclas.
+- 2026-12-18: Uriel: «ok haz merge y seguimos» → tomado como A (velocidad como riesgo con nombre, ya en la ficha INF-kv-cache) y sí a las 4 preguntas frecuentes (qué se guarda, qué es un bloque, qué son Q/K/V, cómo las usa la palabra nueva) con números reales generados por la fábrica.
