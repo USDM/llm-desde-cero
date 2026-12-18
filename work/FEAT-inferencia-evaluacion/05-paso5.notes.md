@@ -5,3 +5,4 @@
 - Esqueleto sin romper nada (generate mantiene use_cache=False hasta TK-2). 16 promesas en xfail estricto.
 - Vigilante ampliado a src/llm/evaluation.py. Sin página visual (no transforma datos); el recorrido lo explica.
 - 69 passed, 16 xfailed.
+- Desviación: el esqueleto cambió firmas de funciones ancladas (atención, modelo, generate) aunque el plan decía «no toca piezas». Detectado por el validador tras el commit; corregido en el mismo PR: reanclar, revisar (cambios aditivos, comportamiento por defecto igual), límite de INF-modelo-transformer actualizado (estaba desfasado desde la fase 2), resellado. Avisado a Uriel.
