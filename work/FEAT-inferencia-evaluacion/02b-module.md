@@ -58,4 +58,4 @@ Con caché, **≥ 3× más rápido** para 120 tokens; evaluar un checkpoint **�
 
 ## A.8 — Firma
 
-Pendiente de Uriel.
+Firmado por Uriel el 2026-12-18. Congelada v1.

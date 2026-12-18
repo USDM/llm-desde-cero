@@ -2,7 +2,7 @@
 # needId: NEC-mxt7unqk-lcncfx · Need v1 · Modalidad: automático + ahorro · Camino A · Rigor 1
 id: FEAT-inferencia-evaluacion
 needRef: specs/FEAT-inferencia-evaluacion/01-need-v1.yaml
-lifecycle: borrador
+lifecycle: frozen_v1
 rigor: 1
 camino: A
 
@@ -83,5 +83,5 @@ redteam:
     - {id: RT-4, text: "El examen podría colar palabras imposibles de adivinar (nombres propios). → se aceptan: también miden; se muestran ejemplos para que se vea qué se pregunta."}
 
 gate:
-  estado: pendiente_firma_humana
+  estado: firmado  # Uriel «firmo» 2026-12-18
   firmas: [intención, dominio, ingeniería]

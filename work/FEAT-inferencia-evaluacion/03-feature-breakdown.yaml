@@ -1,0 +1,9 @@
+# Feature Breakdown — FEAT-inferencia-evaluacion · automático + ahorro
+id: FEAT-inferencia-evaluacion
+lifecycle: borrador
+pieces:
+  - {id: P1-suite, title: Suite de pruebas, done: "Todos los AC automáticos en xfail estricto; vigilante ampliado a evaluation.py.", fichas: {crea: [], modifica: [], no_toca_piezas: true}}
+  - {id: P2-cache, title: KV cache, done: "AC-cache-logits, AC-cache-texto y ERR-cache-llena en verde; NFR-cache medido.", fichas: {crea: [INF-kv-cache], modifica: [INF-modelo-transformer, CU-generar-texto], no_toca_piezas: false}}
+  - {id: P3-filtros, title: top-k y top-p, done: "AC-topk, AC-topp y ERR-filtros en verde.", fichas: {crea: [], modifica: [CU-generar-texto], no_toca_piezas: false}}
+  - {id: P4-evaluar, title: Perplejidad, examen y llm.evaluate, done: "AC-perplejidad y AC-examen en verde; ningún xfail; tabla de 5 checkpoints medida (NFR-eval).", fichas: {crea: [CU-evaluar-modelo], modifica: [], no_toca_piezas: false}}
+orden: "P1 → P2 → P3 → P4 (P3 y P4 no dependen entre sí, pero en serie para revisar de uno en uno)."
