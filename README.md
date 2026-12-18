@@ -35,6 +35,10 @@ uv run pytest    # corre los tests
 uv run python -m llm.tokenizer train --input data/TinyStoriesV2-GPT4-valid.txt --vocab-size 10000 --out tokenizers/tinystories-10k
 uv run python -m llm.tokenizer encode --tokenizer tokenizers/tinystories-10k "Once upon a time"
 uv run python -m llm.tokenizer decode --tokenizer tokenizers/tinystories-10k 427 437 259 396
+
+# Transformer (fase 2)
+uv run python -m llm.data prepare --tokenizer tokenizers/tinystories-10k --input data/TinyStoriesV2-GPT4-valid.txt --out data/tinystories-valid
+uv run python -m llm.train --data data/tinystories-valid --out runs/tiny --max-minutes 15
 ```
 
 Cada PR trae un recorrido en `docs/recorridos/` (la fábrica + el código explicado).

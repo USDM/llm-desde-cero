@@ -6,7 +6,7 @@ import sys
 import numpy as np
 import torch
 
-from conftest import FIXTURES, pendiente, pendiente_comando, tiny_model_config
+from conftest import FIXTURES, tiny_model_config
 from llm.model.transformer import TransformerLM
 from llm.tokenizer import Tokenizer, train_bpe
 from llm.training.checkpoint import load_checkpoint, save_checkpoint
@@ -21,7 +21,6 @@ def small_tokenizer_dir(tmp_path):
     return tmp_path / "tok"
 
 
-@pendiente(6)
 def test_prepare_parte_por_cuentos_y_guarda_uint16(tmp_path):
     tokenizer_dir = small_tokenizer_dir(tmp_path)
     train_count, validation_count = prepare_token_files(
@@ -38,7 +37,6 @@ def test_prepare_parte_por_cuentos_y_guarda_uint16(tmp_path):
     assert train_count + validation_count == len(tokenizer.encode(full_text))
 
 
-@pendiente(6)
 def test_get_batch_da_objetivos_desplazados_una_posicion():
     tokens = np.arange(100, dtype=np.uint16)
     inputs, targets = get_batch(tokens, batch_size=4, context_length=8, generator=torch.Generator().manual_seed(0))
@@ -47,7 +45,6 @@ def test_get_batch_da_objetivos_desplazados_una_posicion():
     assert torch.equal(targets, inputs + 1)
 
 
-@pendiente(6)
 def test_retomar_da_exactamente_lo_mismo_que_no_parar(tmp_path):
     """AC-retomar: 10 pasos seguidos = 5 + guardar + cargar + 5."""
     config = tiny_model_config()
@@ -79,7 +76,6 @@ def test_retomar_da_exactamente_lo_mismo_que_no_parar(tmp_path):
         assert torch.equal(straight, resumed)
 
 
-@pendiente_comando(6)
 def test_datos_inexistentes_dan_error_claro(tmp_path):
     """ERR-datos."""
     result = subprocess.run(

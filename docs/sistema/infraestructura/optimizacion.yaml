@@ -4,13 +4,12 @@ id: INF-optimizacion
 version: 1
 estado: vigente
 titulo: Optimización (medir el error y corregir los pesos)
-sellada_en: {commit: "915d0f2c", fecha: 2026-12-18}
+sellada_en: {commit: "1fa68216", fecha: 2026-12-18}
 que_es: >
   Las piezas que hacen aprender al modelo: la pérdida (cuánto se equivoca), el optimizador
   AdamW (cómo mueve cada peso), el programa de learning rate (cuánto los mueve en cada paso)
   y el recorte de gradiente (que ningún paso sea desproporcionado).
-# PROVISIONAL: la usará el caso de uso de entrenar (TK-transformer-6).
-sirve_a: [INF-modelo-transformer]
+sirve_a: [CU-entrenar-modelo]
 decisiones:
   - id: DEC1
     decision: "La pérdida es la entropía cruzada: −log(probabilidad que el modelo dio a la palabra correcta), media de todas las posiciones, en nats."

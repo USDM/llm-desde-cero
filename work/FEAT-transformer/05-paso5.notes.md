@@ -41,3 +41,12 @@
   9,2269 → 0,0073 en 150 pasos; cada palabra correcta 0,01 % → ≈ 99 %. Gráfica de línea añadida a base_visual.js.
 - 2026-12-18: Uriel pidió una sección final que conecte todos los cálculos; añadida («Cómo se conecta todo»: un peso seguido por todo el ciclo + tabla de conexiones) y fijada como regla para todas las páginas.
 - 2026-12-18: Uriel pidió fórmulas en cada cajita de la cadena; añadidas (fórmula · con los números · qué significa), verificadas contra el código: suma de productos = puntuación, e^s/Σ = %, gradiente por regla de la cadena = PyTorch (−0,044760), AdamW paso a paso.
+
+## 2026-12-18 — TK-6
+- Uriel: «ok así mejor, haz el merge y seguimos» → pregunta frecuente añadida a la página del aprendizaje, #22 mergeado, #15 cerrado.
+- Datos: 5.189.519 + 272.228 tokens en 4,5 s. Entrenamiento 15 min en esta CPU: 702 pasos (≈ 2,4 s/paso
+  al principio porque trabajaba en paralelo; ≈ 0,9 s/paso al final), validación 9,2185 → 3,1132, 1,2 GB.
+  NFR-aprende, NFR-memoria y NFR-prepare cumplidos. RT-1 no hizo falta.
+- Tras «Once upon a time, there was a little»: «girl» 42,6 %, «boy» 25,2 %.
+- 4 promesas en verde (64 passed, 4 xfailed). 3 fichas nuevas; sirve_a provisionales resueltos. 8 fichas, 65 anclas.
+- Gráfica de línea con segunda serie (validación) en base_visual.js. Hoja de parada parcial escrita.

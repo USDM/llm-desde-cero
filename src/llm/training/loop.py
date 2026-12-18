@@ -1,4 +1,4 @@
-"""Un paso de entrenamiento y sus ajustes. Pendiente de TK-transformer-6."""
+"""Un paso de entrenamiento, sus ajustes y la medida con cuentos no vistos."""
 
 from dataclasses import dataclass
 
@@ -6,7 +6,11 @@ import numpy as np
 import torch
 from torch import nn
 
-from llm.training.optimizer import AdamW
+from llm.training.data import get_batch
+from llm.training.loss import cross_entropy
+from llm.training.optimizer import AdamW, clip_gradient_norm, cosine_learning_rate
+
+VALIDATION_SEED = 1234  # siempre los mismos lotes de validación: así las medidas se pueden comparar
 
 
 @dataclass(frozen=True)
@@ -33,4 +37,24 @@ def train_one_step(
 
     Devuelve la pérdida del lote.
     """
-    raise NotImplementedError("TK-transformer-6")
+    optimizer.learning_rate = cosine_learning_rate(
+        step, settings.max_learning_rate, settings.min_learning_rate, settings.warmup_steps, settings.total_steps
+    )
+    inputs, targets = get_batch(train_tokens, settings.batch_size, model.context_length, generator)
+    optimizer.zero_grad()
+    loss = cross_entropy(model(inputs), targets)
+    loss.backward()
+    clip_gradient_norm(model.parameters(), settings.grad_clip)
+    optimizer.step()
+    return loss.item()
+
+
+@torch.no_grad()
+def estimate_validation_loss(model: nn.Module, validation_tokens: np.ndarray, batch_size: int, number_of_batches: int = 8) -> float:
+    """Pérdida media en lotes de cuentos que el modelo nunca usa para aprender."""
+    generator = torch.Generator().manual_seed(VALIDATION_SEED)
+    losses = []
+    for _ in range(number_of_batches):
+        inputs, targets = get_batch(validation_tokens, batch_size, model.context_length, generator)
+        losses.append(cross_entropy(model(inputs), targets).item())
+    return sum(losses) / len(losses)

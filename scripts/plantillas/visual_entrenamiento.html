@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entrenar con TinyStories, de principio a fin</title>
+<style>
+__BASE_CSS__
+.strip { display: flex; gap: 2px; flex-wrap: wrap; font: 12px ui-monospace, Menlo, monospace; }
+.tok { border: 1px solid var(--border); border-radius: 4px; padding: 2px 5px; background: var(--surface-0); transition: all .4s; }
+.tok.in { background: #cce3fd; border-color: var(--q); color: #191919; }
+.tok.tg { background: #fde0d0; border-color: var(--k); color: #191919; }
+.storycard { border: 1.5px solid var(--border); border-radius: 8px; padding: 6px 10px; margin: 4px 0; font-size: 13px; transition: all .5s; }
+.storycard.train { border-color: var(--q); } .storycard.val { border-color: var(--k); }
+.hbar { display: grid; grid-template-columns: 200px 1fr 90px; gap: 10px; align-items: center; margin: 5px 0; font-size: 14px; }
+.hbar .track { background: var(--surface-0); border-radius: 4px; height: 18px; border: 1px solid var(--border); }
+.hbar .fill { height: 16px; border-radius: 0 4px 4px 0; background: var(--seq-strong); width: 0; transition: width 1.2s ease; }
+.hbar .val { font: 13px ui-monospace, Menlo, monospace; }
+.kv { display: grid; grid-template-columns: 240px auto; gap: 4px 12px; font-size: 14px; }
+.kv .k { color: var(--text-secondary); text-align: right; } .kv .v { font-family: ui-monospace, Menlo, monospace; }
+.chain { display: flex; flex-direction: column; max-width: 900px; }
+.node { display: grid; grid-template-columns: 44px 1fr 200px; gap: 12px; align-items: center; border: 1.5px solid var(--border); border-radius: 10px; padding: 10px 14px; background: var(--surface-0); opacity: .55; transition: all .45s; }
+.node.on, .node.done { opacity: 1; } .node.on { background: var(--surface-1); box-shadow: 0 0 0 2px var(--edge) inset; }
+.node .num { width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; background: var(--edge); }
+.node .value { font: 600 17px ui-monospace, Menlo, monospace; text-align: right; }
+.node .body { grid-column: 1 / -1; display: grid; grid-template-columns: 150px 1fr; gap: 6px 14px; margin-top: 8px; font-size: 14px; }
+.node .body .lab { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); padding-top: 3px; }
+.node .body .formula { font: 16px "Cambria Math", "STIX Two Math", Georgia, serif; background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; overflow-x: auto; }
+.node .body .nums { font: 12.5px ui-monospace, Menlo, monospace; line-height: 1.7; overflow-x: auto; }
+.link { margin-left: 28px; height: 26px; border-left: 3px solid var(--edge); font-size: 12px; color: var(--text-secondary); padding-left: 12px; display: flex; align-items: center; opacity: .4; transition: opacity .45s; }
+.link.on { opacity: 1; }
+.fwd { --edge: #257de0; } .bwd { --edge: #f47230; } .upd { --edge: #00a888; }
+.legend-chain { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; margin: 8px 0 14px; }
+.legend-chain span::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; background: var(--edge); }
+i.v { font-style: italic; } .ok { color: #0aac23; font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div class="layout">
+<nav class="map" id="map"></nav>
+<main id="main"></main>
+</div>
+</div>
+<script>
+const D = Object.assign(__DATOS__, { palabras: ["x"] });
+__BASE_JS__
+
+const M = D.metricas, P = D.par, A = D.ajustes, T = D.entrenado;
+const nf = n => n.toLocaleString("es-ES");
+const trainPoints = M.filter(r => r.loss !== undefined).map(r => ({ x: r.step, y: r.loss }));
+const valPoints = M.filter(r => r.val_loss !== undefined).map(r => ({ x: r.step, y: r.val_loss }));
+const lastVal = valPoints[valPoints.length - 1], firstVal = valPoints[0];
+const lastStep = M.length ? M[M.length - 1].step : 0;
+const elapsed = M.filter(r => r.elapsed_s !== undefined).map(r => r.elapsed_s).pop() ?? 0;
+const avgSpeed = Math.round(M.filter(r => r.tokens_per_s).reduce((a, r) => a + r.tokens_per_s, 0) / Math.max(1, M.filter(r => r.tokens_per_s).length));
+
+/* =========================== PORTADA =========================== */
+main.append(el("h1", {}, "Entrenar con TinyStories, de principio a fin"),
+  el("p", { class: "lead", html: `Una sola página, de arriba abajo. En el PR anterior el modelo memorizó <b>una frase</b>. Aquí aprende de <b>${nf(D.tokens_train)} tokens</b> de cuentos, con el modelo real (3,4 millones de parámetros), en la CPU, durante 15 minutos, y comprobamos con <b>cuentos que nunca ha visto</b> si de verdad aprende. Todos los números son <b>reales</b>: salen del entrenamiento que se ejecutó en esta máquina (<span class="mono">runs/tiny</span>).` }));
+
+part("0. Qué queremos conseguir", "Objetivo");
+block({
+  kicker: "El objetivo", title: "Aprender el lenguaje de los cuentos, no una frase de memoria", map: "El objetivo",
+  que: `<p>Entrenar el modelo con miles de cuentos para que aprenda <b>cómo suelen seguir</b> las frases: qué palabras van detrás de otras, la gramática y los nombres.</p>`,
+  porque: `<p>Memorizar una frase (PR #22) solo demuestra que las piezas funcionan. Para escribir cuentos nuevos, el modelo tiene que acertar también en frases que <b>no ha visto</b>.</p>`,
+  paraque: `<p>Que la pérdida baje <b>también con cuentos apartados</b> (validación): esa es la prueba de que aprende y no solo memoriza. Objetivo de la especificación: validación por debajo de 5,0 en 15 minutos.</p>`,
+  comoTexto: T ? `<p>Lo que apuesta el modelo tras «${T.frase}», antes y después de entrenar 15 minutos.</p>` : "",
+  como: async (stage, alive) => {
+    if (!T) return;
+    for (const label of ["antes", "despues"]) {
+      if (!alive()) return;
+      stage.append(el("div", { class: "headtitle" }, label === "antes" ? "Antes (pesos al azar)" : `Después (${lastStep} pasos)`));
+      const max = Math.max(...T.predicciones.despues.map(p => p[1]), ...T.predicciones.antes.map(p => p[1]));
+      const fills = T.predicciones[label].map(([w, p]) => { const f = el("div", { class: "fill" }); stage.append(el("div", { class: "hbar" }, el("span", {}, `«${w}»`), el("div", { class: "track" }, f), el("span", { class: "val" }, (p * 100).toFixed(1) + " %"))); return [f, p / max]; });
+      await sleep(150); fills.forEach(([f, r]) => f.style.width = Math.max(.5, r * 100) + "%"); await sleep(1300);
+    }
+  },
+});
+
+/* =========================== DICCIONARIO =========================== */
+part("1. Las ideas que hacen falta (con dibujo)", "Diccionario");
+const dict = el("div", { class: "dict", id: "dict" }); main.append(dict);
+map.append(el("a", { href: "#dict" }, "Las 10 ideas"));
+function card(title, html, visual) { const c = el("div", { class: "card" }, el("h4", {}, title), el("div", { html })); if (visual) c.append(visual); dict.append(c); return c; }
+card("Datos de entrenamiento", `<p>Los cuentos con los que el modelo <b>aprende</b>: de ellos salen los lotes y los gradientes. Aquí, el 95 % de TinyStories (validación de 22 MB): <b>${nf(D.tokens_train)}</b> tokens.</p>`);
+card("Datos de validación", `<p>Cuentos <b>apartados</b> que el modelo <b>nunca</b> usa para aprender: solo para medir. Si la pérdida baja aquí, está aprendiendo el lenguaje; si solo baja en entrenamiento, está memorizando. Aquí, <b>${nf(D.tokens_val)}</b> tokens.</p>`);
+card("Lote (batch)", `<p>Cuántos trozos de texto se procesan a la vez en un paso. Aquí <b>${A.batch_size}</b> trozos de <b>${D.contexto}</b> tokens = ${nf(A.batch_size * D.contexto)} predicciones por paso. Más trozos = un gradiente más fiable, pero cada paso tarda más.</p>`);
+card("Contexto (ventana)", `<p>La longitud de cada trozo: <b>${D.contexto}</b> tokens. Es lo máximo que el modelo puede leer de una vez.</p>`);
+card("Trozo al azar", `<p>Cada trozo empieza en un sitio <b>al azar</b> de los ${nf(D.tokens_train)} tokens. Así cada paso ve cuentos distintos y el modelo no aprende el orden del fichero.</p>`);
+card("Memmap", `<p>Abrir el fichero de tokens <b>sin cargarlo entero</b> en memoria: solo se leen los trozos que se usan. Con 22 MB daría igual; con los 2 GB de la fase 3, no.</p>`);
+card("Paso", `<p>Una vuelta del ciclo del PR #22: lote → pérdida → gradientes → recorte → AdamW. En 15 minutos dimos <b>${lastStep}</b>.</p>`);
+card("Checkpoint", `<p>Un fichero con <b>todo el progreso</b>: pesos, memoria de AdamW, número de paso y estado del azar. Permite parar y seguir otro día exactamente igual.</p>`);
+card("Tokens por segundo", `<p>Cuántos tokens procesa el entrenamiento por segundo: ${A.batch_size} × ${D.contexto} ÷ lo que tarda un paso. En esta CPU, unos <b>${nf(avgSpeed)}</b>.</p>`);
+card("Sobreajuste", `<p>Cuando la pérdida de entrenamiento sigue bajando pero la de validación <b>sube</b>: el modelo empieza a memorizar en vez de generalizar. Se vigila comparando las dos curvas.</p>`);
+main.append(el("div", { class: "flow-arrow" }, "↓"));
+
+/* =========================== LOS PASOS =========================== */
+part("2. Del fichero de cuentos al modelo entrenado", "Los pasos");
+block({
+  kicker: "Paso 1", title: "Partir en cuentos: entrenamiento y validación", map: "1 · Partir en cuentos",
+  que: `<p>El texto se corta después de cada <span class="mono">&lt;|endoftext|&gt;</span> (la marca de fin de cuento) y los <b>últimos cuentos</b> se apartan para validación (<span class="mono">split_into_stories</span>).</p>`,
+  porque: `<p>Hace falta un examen con preguntas que el alumno no haya visto. Cortar por cuentos completos evita que medio cuento esté en cada lado.</p>`,
+  paraque: `<p>Tener dos montones: uno para aprender (95 %) y otro solo para medir (5 %).</p>`,
+  nuevas: `<p><b>Datos de entrenamiento</b>, <b>datos de validación</b> (ver el diccionario).</p>`,
+  comoTexto: `<p>Con un texto pequeño de 3 cuentos (para que se vea entero):</p>`,
+  como: async (stage, alive) => {
+    const cards = D.cuentos.map(c => { const n = el("div", { class: "storycard" }, c.replace(/\n/g, "⏎")); stage.append(n); return n; });
+    await sleep(900); const nVal = 1;
+    cards.forEach((c, i) => { if (!alive()) return; c.classList.add(i < cards.length - nVal - 1 || (i === cards.length - nVal - 1 && cards.length > 2) ? "train" : "val"); });
+    stage.append(el("div", { class: "legend-chain" }, el("span", { class: "fwd" }, "entrenamiento"), el("span", { class: "bwd" }, "validación")));
+  },
+});
+block({
+  kicker: "Paso 2", title: "Convertir en números y guardar", map: "2 · Preparar",
+  que: `<p>Cada montón se pasa por el tokenizador (fase 1) y se guarda como una lista de números de 2 bytes: <span class="mono">train.npy</span> y <span class="mono">val.npy</span> (<span class="mono">prepare_token_files</span>).</p>`,
+  porque: `<p>Tokenizar 22 MB cuesta unos segundos; hacerlo en cada paso sería tirar el tiempo. Se hace <b>una vez</b>.</p>`,
+  paraque: `<p>Tener los cuentos listos como números, para sacar trozos al instante.</p>`,
+  nuevas: `<p><b>Memmap</b> (ver el diccionario).</p>`,
+  input: () => el("div", { class: "row" }, el("span", { class: "chip" }, "TinyStoriesV2-GPT4-valid.txt (22,5 MB de texto)")), inputDesc: "texto",
+  output: () => el("div", { class: "kv" }, el("div", { class: "k" }, "train.npy"), el("div", { class: "v" }, `${nf(D.tokens_train)} tokens (${D.dtype}, ${D.mb_train} MB)`),
+    el("div", { class: "k" }, "val.npy"), el("div", { class: "v" }, `${nf(D.tokens_val)} tokens`), el("div", { class: "k" }, "los primeros"), el("div", { class: "v" }, D.primeros_tokens.slice(0, 8).map(([t, w]) => `${t}=${w}`).join(" "))),
+  outputDesc: "dos ficheros de números",
+});
+block({
+  kicker: "Paso 3", title: "Sacar un lote: trozos al azar", map: "3 · Lote",
+  que: `<p>Se eligen sitios <b>al azar</b> en los ${nf(D.tokens_train)} tokens y se copia un trozo de cada sitio (<span class="mono">get_batch</span>). Las <b>entradas</b> son el trozo; los <b>objetivos</b> son el mismo trozo <b>desplazado una posición</b>: en cada posición, la respuesta es la palabra siguiente.</p>`,
+  porque: `<p>No cabe todo a la vez, y ver siempre el mismo orden haría aprender el orden del fichero.</p>`,
+  paraque: `<p>Tener, en cada paso, ${A.batch_size} trozos de ${D.contexto} tokens con sus respuestas: ${nf(A.batch_size * D.contexto)} predicciones que corregir.</p>`,
+  nuevas: `<p><b>Lote</b>, <b>contexto</b>, <b>trozo al azar</b> (ver el diccionario).</p>`,
+  comoTexto: `<p>Ejemplo pequeño: 2 trozos de 8 tokens. Azul = entrada; naranja = objetivo (la palabra siguiente).</p>`,
+  como: async (stage, alive) => {
+    for (let r = 0; r < D.lote_entradas.length; r++) {
+      if (!alive()) return;
+      const inRow = el("div", { class: "strip" }, ...D.lote_entradas[r].map(w => el("span", { class: "tok" }, w)));
+      const tgRow = el("div", { class: "strip" }, ...D.lote_objetivos[r].map(w => el("span", { class: "tok" }, w)));
+      stage.append(el("div", { class: "headtitle" }, `trozo ${r}`), el("div", { class: "row" }, el("span", { class: "tag" }, "entradas "), inRow), el("div", { class: "row" }, el("span", { class: "tag" }, "objetivos"), tgRow));
+      for (let i = 0; i < inRow.children.length; i++) { if (!alive()) return; inRow.children[i].classList.add("in"); tgRow.children[i].classList.add("tg"); await sleep(180); }
+    }
+  },
+});
+block({
+  kicker: "Paso 4", title: "Un paso de entrenamiento con el modelo real", map: "4 · Un paso",
+  que: `<p>El ciclo del PR #22 con el lote de ${A.batch_size} × ${D.contexto} (<span class="mono">train_one_step</span>): learning rate del paso → lote → pérdida → gradientes → recorte → AdamW.</p>`,
+  porque: `<p>Es la misma receta que memorizó una frase; solo cambian los datos (miles de cuentos) y el tamaño del modelo.</p>`,
+  paraque: `<p>Primeros pasos reales: pérdida <b>${D.perdida_paso1}</b> en el paso 0 (learning rate ${D.lr_paso0}: el calentamiento empieza en 0) y <b>${D.perdida_paso2}</b> en el paso 1 (learning rate ${D.lr_paso1}).</p>`,
+  nuevas: `<p><b>Paso</b> (ver el diccionario). El resto, en la <a href="optimizacion.html">página del aprendizaje</a>.</p>`,
+});
+block({
+  kicker: "Paso 5", title: "Medir con cuentos no vistos", map: "5 · Validación",
+  que: `<p>Cada 100 pasos, la pérdida se mide con <b>8 lotes de validación</b>, siempre los mismos (<span class="mono">estimate_validation_loss</span>), sin aprender de ellos.</p>`,
+  porque: `<p>La pérdida de entrenamiento mide cómo va con lo que ya vio; la de validación, con lo nuevo.</p>`,
+  paraque: `<p>Comparar medidas a lo largo del tiempo: como los lotes de validación son siempre los mismos, cada número es comparable con el anterior. Antes de entrenar: <b>${firstVal ? firstVal.y.toFixed(4) : "—"}</b> (≈ ln 10.000 = 9,21).</p>`,
+  nuevas: `<p><b>Validación</b>, <b>sobreajuste</b> (ver el diccionario).</p>`,
+});
+block({
+  kicker: "Paso 6", title: "Guardar y retomar", map: "6 · Checkpoints",
+  que: `<p>En el paso 0, cada 200 pasos y al terminar se guarda un <b>checkpoint</b> (<span class="mono">save_checkpoint</span>). Con <span class="mono">--resume</span> se carga el último y se sigue.</p>`,
+  porque: `<p>Un entrenamiento largo puede cortarse (apagón, cerrar el portátil). Sin checkpoint se perdería todo.</p>`,
+  paraque: `<p>Retomar dando <b>exactamente</b> lo mismo que si no se hubiera parado (lo comprueba un test).</p>`,
+  nuevas: `<p><b>Checkpoint</b> (ver el diccionario).</p>`,
+  extra: () => el("div", { class: "q6 wide how" }, el("div", { class: "qt" }, "Qué hay dentro"), el("div", { class: "kv" },
+    el("div", { class: "k" }, "claves"), el("div", { class: "v" }, D.checkpoint.claves.join(", ")), el("div", { class: "k" }, "tamaño"), el("div", { class: "v" }, `${D.checkpoint.mb} MB (pesos + las dos medias de AdamW)`),
+    el("div", { class: "k" }, "al cargarlo"), el("div", { class: "v" }, `paso ${D.checkpoint.paso} · ¿pesos idénticos? ${D.checkpoint.pesos_iguales ? "sí ✓" : "no ✗"}`))),
+});
+
+part("3. El entrenamiento real: 15 minutos en esta CPU", "El entrenamiento");
+block({
+  kicker: "El entrenamiento", title: `${lastStep} pasos: la pérdida baja con cuentos no vistos`, map: "La curva", arrowAfter: false,
+  que: `<p>El comando <span class="mono">python -m llm.train</span> corrió ${(elapsed / 60).toFixed(1)} minutos en esta CPU (4 núcleos), a unos ${nf(avgSpeed)} tokens por segundo.</p>`,
+  porque: `<p>Es la prueba de que todas las piezas, juntas y a tamaño real, aprenden.</p>`,
+  paraque: `<p>Validación: <b>${firstVal ? firstVal.y.toFixed(2) : "—"}</b> → <b>${lastVal ? lastVal.y.toFixed(2) : "—"}</b>. Objetivo de la especificación: menos de 5,0 ${lastVal && lastVal.y < 5 ? "→ <b>cumplido ✓</b>" : "→ <b>no alcanzado</b> (ver el PR)"}.</p>`,
+  comoTexto: `<p>Pasa el ratón por la curva. Línea continua: pérdida de cada lote de entrenamiento. Puntos: validación (cuentos no vistos). Si los puntos bajan junto a la línea, aprende sin memorizar.</p>`,
+  como: async (stage, alive) => {
+    const chart = lineChart(trainPoints, { yMin: 0, yMax: 10, xLabel: "paso", yLabel: "pérdida", label: "entrenamiento", second: { points: valPoints, label: "validación" },
+      tooltip: p => `paso ${p.x} → ${p.y.toFixed(3)}` });
+    stage.append(chart.svg); await chart.draw(3500, alive);
+  },
+});
+
+/* =========================== CÓMO SE CONECTA TODO =========================== */
+part("4. Cómo se conecta todo", "Conectarlo todo");
+block({
+  kicker: "Conectarlo todo", title: "Un par de tokens, del fichero a la curva", map: "Un par de tokens", arrowAfter: false,
+  que: `<p>Seguimos <b>un par de tokens reales</b> del primer lote del entrenamiento: la entrada «${P.x[1]}» y su objetivo «${P.y[1]}». Desde el fichero hasta el punto de la curva.</p><p>Cada cajita: la <b>fórmula</b>, la fórmula <b>con los números reales</b> y <b>qué significa</b>.</p>`,
+  comoTexto: `<div class="legend-chain"><span class="fwd">de los datos a la pérdida</span><span class="bwd">aprender (PR #22)</span><span class="upd">medir y guardar</span></div>`,
+  como: async (stage, alive) => {
+    const B = A.batch_size, Tn = D.contexto, Ntr = D.tokens_train;
+    const steps = [
+      ["fwd", "El fichero de tokens", nf(Ntr),
+        `train.npy = [<i class="v">t</i><sub>0</sub>, <i class="v">t</i><sub>1</sub>, …, <i class="v">t</i><sub><i class="v">N</i>−1</sub>]`,
+        `<i class="v">N</i> = ${nf(Ntr)} · alrededor de la posición ${nf(P.inicio)}: ${P.tokens_alrededor.map(([t, w]) => `${t}=${w}`).join(" ")}`,
+        `Todos los cuentos de entrenamiento convertidos en números y puestos uno detrás de otro.`],
+      ["fwd", "Dónde empieza el trozo", nf(P.inicio),
+        `<i class="v">s</i> ~ entero al azar en [0, <i class="v">N</i> − ${Tn})`,
+        `<i class="v">s</i> = ${nf(P.inicio)}  (el generador con semilla 0, en el paso 0)`,
+        `El primer trozo del primer lote empieza en ese sitio. Como el generador va en el checkpoint, retomar elige los mismos sitios.`],
+      ["fwd", "Entrada y objetivo", `«${P.x[1]}» → «${P.y[1]}»`,
+        `<i class="v">x</i><sub><i class="v">i</i></sub> = <i class="v">t</i><sub><i class="v">s</i>+<i class="v">i</i></sub> ;  <i class="v">y</i><sub><i class="v">i</i></sub> = <i class="v">t</i><sub><i class="v">s</i>+<i class="v">i</i>+1</sub>`,
+        `<i class="v">x</i><sub>0</sub> = <i class="v">t</i><sub>${nf(P.inicio)}</sub> = ${P.x[0]} («${P.x[1]}») ; <i class="v">y</i><sub>0</sub> = <i class="v">t</i><sub>${nf(P.inicio + 1)}</sub> = ${P.y[0]} («${P.y[1]}»)`,
+        `La respuesta correcta es simplemente el token siguiente del fichero.`],
+      ["fwd", "Lo que apuesta el modelo", (P.p * 100).toFixed(4) + " %",
+        `<i class="v">p</i> = softmax(modelo(<i class="v">x</i><sub>0…${Tn - 1}</sub>))<sub>0</sub>[<i class="v">y</i><sub>0</sub>]`,
+        `<i class="v">p</i> = ${P.p.toFixed(8)}  (modelo al azar: ≈ 1⁄10.000)`,
+        `El porcentaje que el modelo (PR #21) da al objetivo en la posición 0 de ese trozo.`],
+      ["fwd", "Su error", P.menos_log.toFixed(4),
+        `ℓ = −ln <i class="v">p</i>`, `−ln(${P.p.toFixed(8)}) = <b>${P.menos_log.toFixed(4)}</b>`, `Uno de los ${nf(P.n_terminos)} errores del paso.`],
+      ["fwd", "La pérdida del paso", D.perdida_paso1.toFixed(4),
+        `<i class="v">L</i> = (1⁄(<i class="v">B</i>·<i class="v">T</i>)) · Σ<sub><i class="v">b</i>=1…<i class="v">B</i></sub> Σ<sub><i class="v">i</i>=0…<i class="v">T</i>−1</sub> ℓ<sub><i class="v">b</i>,<i class="v">i</i></sub>`,
+        `<i class="v">B</i>·<i class="v">T</i> = ${B} × ${Tn} = ${nf(B * Tn)} errores · los primeros del trozo 0: ${P.primeros_terminos.join(", ")}, … · media = <b>${P.media.toFixed(4)}</b> (train_one_step dio ${D.perdida_paso1.toFixed(4)} <span class="ok">✓</span>)`,
+        `La misma pérdida del PR #22, pero promediada sobre ${nf(B * Tn)} predicciones en vez de 10.`],
+      ["bwd", "Aprender", "AdamW",
+        `η(<i class="v">t</i>) = coseno ; ∂<i class="v">L</i>⁄∂<i class="v">w</i> → recorte → AdamW`,
+        `paso 0: η = ${D.lr_paso0} (calentamiento: empieza en 0) · paso 1: η = ${D.lr_paso1} · … · paso 100: η = 0,001`,
+        `Exactamente la cadena de la <a href="optimizacion.html">página del aprendizaje</a>, para los 3,4 M parámetros a la vez.`],
+      ["upd", "Medir con cuentos no vistos", lastVal ? lastVal.y.toFixed(4) : "—",
+        `<i class="v">L</i><sub>val</sub> = media de la pérdida en 8 lotes fijos de val.npy`,
+        valPoints.map(p => `paso ${p.x}: ${p.y.toFixed(3)}`).join(" · "),
+        `Cada 100 pasos. Como los lotes son siempre los mismos, cada número es comparable con el anterior.`],
+      ["upd", "Guardar el progreso", "step_*.pt",
+        `si <i class="v">paso</i> mod 200 = 0 → save_checkpoint`,
+        `${D.checkpoint.mb} MB por checkpoint · claves: ${D.checkpoint.claves.join(", ")}`,
+        `Para poder retomar exactamente igual.`],
+    ];
+    const chain = el("div", { class: "chain" }); stage.append(chain); const nodes = [], links = [];
+    steps.forEach(([kind, title, value, formula, numbers, meaning], i) => {
+      if (i) { const l = el("div", { class: `link ${kind}` }, "↓"); chain.append(l); links.push(l); }
+      const n = el("div", { class: `node ${kind}` }, el("div", { class: "num" }, String(i + 1)), el("div", {}, el("b", {}, title)), el("div", { class: "value" }, value),
+        el("div", { class: "body" }, el("div", { class: "lab" }, "Fórmula"), el("div", { class: "formula", html: formula }), el("div", { class: "lab" }, "Con los números"), el("div", { class: "nums", html: numbers }), el("div", { class: "lab" }, "Qué significa"), el("div", { html: meaning })));
+      chain.append(n); nodes.push(n);
+    });
+    chain.append(el("div", { class: "link upd" }, `↺ ${lastStep} veces: cada vuelta añade un punto a la curva`));
+    for (let i = 0; i < nodes.length; i++) { if (!alive()) return; if (i) { links[i - 1].classList.add("on"); nodes[i - 1].classList.replace("on", "done"); } nodes[i].classList.add("on"); await sleep(1800); }
+    nodes[nodes.length - 1].classList.replace("on", "done"); chain.lastChild.classList.add("on");
+  },
+});
+block({
+  kicker: "Conectarlo todo", title: "Qué usa cada cálculo y adónde va su resultado", map: "Tabla de conexiones", arrowAfter: false,
+  extra: () => {
+    const rows = [["split_into_stories", "el texto", "cuentos sueltos", "prepare_token_files"], ["prepare_token_files", "cuentos + tokenizador", "train.npy y val.npy", "load_tokens"],
+      ["get_batch", "train.npy + generador", "entradas y objetivos (32 × 128)", "train_one_step"], ["train_one_step", "lote + modelo + AdamW + paso", "pérdida del paso, pesos nuevos", "la curva y el paso siguiente"],
+      ["estimate_validation_loss", "val.npy + modelo", "pérdida de validación", "la curva (puntos)"], ["save_checkpoint", "modelo + AdamW + paso + generador", "step_*.pt", "--resume y la generación (PR 7)"]];
+    const t = el("table", { class: "t" }, el("tr", {}, el("th", {}, "función"), el("th", {}, "usa"), el("th", {}, "produce"), el("th", {}, "lo usa después")));
+    rows.forEach(r => t.append(el("tr", {}, ...r.map((c, i) => el("td", { class: i === 0 ? "mono" : "" }, c)))));
+    return el("div", { class: "q6 wide how" }, t);
+  },
+});
+startObserving();
+</script>
+</body>
+</html>

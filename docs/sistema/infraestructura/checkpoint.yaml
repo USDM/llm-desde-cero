@@ -4,19 +4,24 @@ id: INF-checkpoint
 version: 1
 estado: vigente
 titulo: Checkpoints (el progreso guardado)
+sellada_en: {commit: "1fa68216", fecha: 2026-12-18}
 que_es: Un fichero con todo lo necesario para retomar un entrenamiento exactamente donde se quedó.
 sirve_a: [CU-entrenar-modelo]
 decisiones:
   - id: DEC1
     decision: Guarda pesos, estado de AdamW, número de paso, configuración y estado del generador de lotes.
     porque: Sin el historial de AdamW o el estado del azar, retomar daría un resultado distinto.
+    en: {archivo: src/llm/training/checkpoint.py, linea: 21, simbolo: '"generator": generator.get_state()', huella: "1757bfae51a0e8"}
   - id: DEC2
     decision: Se carga con weights_only=True.
     porque: Cargar un checkpoint no debe poder ejecutar código.
+    en: {archivo: src/llm/training/checkpoint.py, linea: 33, simbolo: "return torch.load(path, weights_only=True)", huella: "17e10fbf1884ac"}
 estado_guardado:
-  persistente: []
+  persistente:
+    - {que: "step_NNNNNN.pt en la carpeta del entrenamiento", en: {archivo: src/llm/training/checkpoint.py, linea: 25, simbolo: "torch.save(checkpoint, path)", huella: "06dd1af5b92f00"}}
   se_pierde_al_reiniciar: []
 limites: []
-codigo: []
+codigo:
+  - {archivo: src/llm/training/checkpoint.py}
 vigilado_por:
   - comando: uv run pytest tests/test_t6_entrenamiento.py -k retomar
