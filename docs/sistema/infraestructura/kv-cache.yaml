@@ -4,6 +4,7 @@ id: INF-kv-cache
 version: 1
 estado: vigente
 titulo: KV cache (memoria de claves y valores)
+sellada_en: {commit: "0618c9fa", fecha: 2026-12-18}
 que_es: >
   Una memoria, una por bloque, con las claves (ya giradas por RoPE) y los valores de las
   palabras ya leídas, para que al generar solo se calcule la palabra nueva.
@@ -12,19 +13,33 @@ decisiones:
   - id: DEC1
     decision: Se guardan las claves ya giradas.
     porque: Girarlas otra vez en cada vuelta sería trabajo repetido; su giro no cambia.
+    en: {archivo: src/llm/model/attention.py, linea: 151, simbolo: "keys, values = cache.append(keys, values)", huella: "042fe91da46193"}
   - id: DEC2
     decision: Las palabras nuevas toman posiciones a partir de donde acaba la caché.
     porque: RoPE necesita la posición real de cada palabra en el texto.
+    en: {archivo: src/llm/model/attention.py, linea: 134, simbolo: "first_position = cache.length if cache is not None else 0", huella: "02a66f6ffa2220"}
   - id: DEC3
     decision: La palabra nueva en la posición p puede mirar las claves 0…p (máscara clave ≤ consulta).
     porque: Es la misma regla causal de siempre, ahora con la parte guardada.
+    en: {archivo: src/llm/model/attention.py, linea: 155, simbolo: "mask = key_positions[None, :] <= new_positions[:, None]", huella: "1a62e3bdd7735b"}
   - id: DEC4
     decision: Cuando el texto pasa del contexto, se deja de usar la caché y cada palabra se calcula como antes.
     porque: Así el texto sigue siendo idéntico al de sin caché.
+    en: {archivo: src/llm/model/generation.py, linea: 104, simbolo: "cache = None  # se pasó de la ventana", huella: "14397276fee9df"}
+  - id: DEC5
+    decision: El espacio de la caché se reserva una sola vez (para el contexto entero) y cada vuelta escribe sus filas en su sitio.
+    porque: "Copiar todas las tablas en cada vuelta para añadir una fila (torch.cat) se comía casi toda la ganancia: medido 2,2× frente a 3,8×."
+    en: {archivo: src/llm/model/attention.py, linea: 106, simbolo: "self._reserved_keys[:, :, self._length:end] = new_keys", huella: "090d5b7a792d30"}
 estado_guardado:
   persistente: []
-  se_pierde_al_reiniciar: []
-limites: []
-codigo: []
+  se_pierde_al_reiniciar:
+    - {que: "claves y valores guardados (solo viven mientras se genera un texto)", en: {archivo: src/llm/model/transformer.py, linea: 36, simbolo: "self.layers = [KVCache(config.context_length) for _ in range(config.num_layers)]", huella: "10d8404212bb24"}}
+limites:
+  - {limite: "Solo acelera dentro de la ventana de 128 tokens; después, cada vuelta recalcula como sin caché.", en: {archivo: src/llm/model/generation.py, linea: 104, simbolo: "cache = None  # se pasó de la ventana", huella: "14397276fee9df"}}
+  - {limite: "Con un modelo tan pequeño, el coste fijo de cada vuelta pesa mucho: en esta CPU compartida, entre 2,0× y 3,8× más rápido (62 veces menos posiciones procesadas).", en: {archivo: src/llm/model/generation.py, linea: 102, simbolo: "logits = model(torch.tensor([[next_token]]), cache=cache)[0, -1]", huella: "024b6ede7bd375"}}
+codigo:
+  - {archivo: src/llm/model/attention.py, simbolo: "class KVCache", huella: "064aca3ea88243", linea: 75}
+  - {archivo: src/llm/model/transformer.py, simbolo: "class GenerationCache", huella: "127f7986c10fb8", linea: 32}
+  - {archivo: src/llm/model/generation.py, simbolo: "def generate_with_cache", huella: "04e40056e267b5", linea: 74}
 vigilado_por:
   - comando: uv run pytest tests/test_f4_inferencia.py -k cache

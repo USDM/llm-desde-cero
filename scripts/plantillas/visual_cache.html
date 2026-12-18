@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KV cache, de principio a fin</title>
+<style>
+__BASE_CSS__
+.tok { display: inline-block; border: 1px solid var(--border); border-radius: 4px; padding: 2px 6px; margin: 2px; font: 13px ui-monospace, Menlo, monospace; background: var(--surface-0); transition: all .35s; }
+.tok.calc { background: #fde0d0; border-color: var(--k); color: #191919; }
+.tok.saved { background: #cce3fd; border-color: var(--q); color: #191919; }
+.turnrow { display: grid; grid-template-columns: 90px 1fr 70px; gap: 8px; align-items: center; margin: 3px 0; }
+.turnrow .lbl { font-size: 12px; color: var(--text-secondary); text-align: right; }
+.turnrow .cnt { font: 12px ui-monospace, Menlo, monospace; }
+.hbar { display: grid; grid-template-columns: 140px 1fr 150px; gap: 10px; align-items: center; margin: 5px 0; font-size: 14px; }
+.hbar .track { background: var(--surface-0); border-radius: 4px; height: 20px; border: 1px solid var(--border); }
+.hbar .fill { height: 18px; border-radius: 0 4px 4px 0; background: var(--seq-strong); width: 0; transition: width 1s ease; }
+.hbar .val { font: 13px ui-monospace, Menlo, monospace; }
+.memgrid { display: inline-grid; gap: 2px; }
+.memgrid .c { width: 14px; height: 14px; border-radius: 2px; background: var(--masked); transition: background .3s; }
+.memgrid .c.k { background: var(--q); } .memgrid .c.v { background: var(--v); }
+.chain { display: flex; flex-direction: column; max-width: 900px; }
+.node { display: grid; grid-template-columns: 44px 1fr 200px; gap: 12px; align-items: center; border: 1.5px solid var(--border); border-radius: 10px; padding: 10px 14px; background: var(--surface-0); opacity: .55; transition: all .45s; }
+.node.on, .node.done { opacity: 1; } .node.on { background: var(--surface-1); box-shadow: 0 0 0 2px var(--edge) inset; }
+.node .num { width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; background: var(--edge); }
+.node .value { font: 600 16px ui-monospace, Menlo, monospace; text-align: right; }
+.node .body { grid-column: 1 / -1; display: grid; grid-template-columns: 150px 1fr; gap: 6px 14px; margin-top: 8px; font-size: 14px; }
+.node .body .lab { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); padding-top: 3px; }
+.node .body .formula { font: 16px "Cambria Math", "STIX Two Math", Georgia, serif; background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; overflow-x: auto; }
+.node .body .nums { font: 12.5px ui-monospace, Menlo, monospace; line-height: 1.7; overflow-x: auto; }
+.link { margin-left: 28px; height: 26px; border-left: 3px solid var(--edge); font-size: 12px; color: var(--text-secondary); padding-left: 12px; display: flex; align-items: center; opacity: .4; transition: opacity .45s; }
+.link.on { opacity: 1; }
+.fwd { --edge: #257de0; } .bwd { --edge: #f47230; } .upd { --edge: #00a888; }
+i.v { font-style: italic; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div class="layout">
+<nav class="map" id="map"></nav>
+<main id="main"></main>
+</div>
+</div>
+<script>
+const D = Object.assign(__DATOS__, { palabras: ["x"] });
+__BASE_JS__
+
+const V = D.vueltas, M = D.medida, C = D.config, HD = C.d_model / C.num_heads;
+const nf = n => n.toLocaleString("es-ES");
+const memoryKB = Math.round(2 * C.num_layers * D.contexto * C.d_model * 4 / 1024);
+
+/* =========================== PORTADA =========================== */
+main.append(el("h1", {}, "KV cache: el mismo texto, más rápido"),
+  el("p", { class: "lead", html: `Una sola página, de arriba abajo. Hasta ahora, para escribir cada palabra el modelo volvía a calcular <b>todo el texto</b>. Aquí aprende a <b>guardar</b> lo que ya calculó. Números <b>reales</b> del código (<span class="mono">src/llm/model/attention.py</span>, <span class="mono">generation.py</span>) con el modelo entrenado (paso ${D.paso}).` }));
+main.append(el("div", { class: "oneliner" }, el("div", { class: "qt" }, "En una frase"), el("div", { html: `Al escribir, cada palabra nueva necesita las <b>claves y valores</b> de todas las anteriores (la atención); en vez de recalcularlas en cada vuelta, el modelo las <b>guarda en una caché</b> (una por bloque) y en cada vuelta solo calcula la <b>palabra nueva</b>, con su posición, y la compara con todo lo guardado; así hace <b>${Math.round(D.trabajo_sin / D.trabajo_con)} veces menos</b> trabajo y en esta CPU va <b>${M.aceleracion}× más rápido</b>, escribiendo <b>exactamente el mismo texto</b> — mientras el texto quepa en la ventana de ${D.contexto} tokens.` })));
+
+part("0. Qué queremos conseguir", "Objetivo");
+block({
+  kicker: "El objetivo", title: "El mismo texto, más rápido", map: "El objetivo",
+  que: `<p>Generar ${D.nuevos} tokens con el modelo entrenado, con y sin caché, y comparar tiempo y texto.</p>`,
+  porque: `<p>Sin caché, escribir es cada vez más lento: la palabra 100 obliga a recalcular las 99 anteriores.</p>`,
+  paraque: `<p>Escribir rápido sin cambiar nada del resultado. Medido en esta CPU (mejor tanda de ${M.tandas}, con otros programas usando la máquina): <b>${M.aceleracion}×</b>; texto idéntico: <b>${M.texto_identico ? "sí ✓" : "no ✗"}</b>.</p>`,
+  como: async (stage, alive) => {
+    const max = Math.max(M.tokens_por_s.sin, M.tokens_por_s.con);
+    const fills = [["sin caché", M.tokens_por_s.sin, M.mejor_s.sin], ["con caché", M.tokens_por_s.con, M.mejor_s.con]].map(([l, v, s]) => { const f = el("div", { class: "fill" }); stage.append(el("div", { class: "hbar" }, el("span", {}, l), el("div", { class: "track" }, f), el("span", { class: "val" }, `${v} tokens/s (${s} s)`))); return [f, v]; });
+    await sleep(150); fills.forEach(([f, v]) => f.style.width = v / max * 100 + "%");
+    stage.append(el("p", { class: "tag" }, `Mediana de las ${M.tandas} tandas: ${M.aceleracion_mediana}×. En esta máquina, con otros servicios usando la CPU, la mejora varía: ${D.rango_observado}. El texto salió idéntico en todas.`));
+  },
+});
+
+/* =========================== DICCIONARIO =========================== */
+part("1. Las ideas que hacen falta (con dibujo)", "Diccionario");
+const dict = el("div", { class: "dict", id: "dict" }); main.append(dict);
+map.append(el("a", { href: "#dict" }, "Las 8 ideas"));
+function card(title, html, visual) { const c = el("div", { class: "card" }, el("h4", {}, title), el("div", { html })); if (visual) c.append(visual); dict.append(c); return c; }
+card("Clave y valor (repaso)", `<p>En la atención (PR #20) cada palabra calcula una <b>clave</b> («qué ofrezco») y un <b>valor</b> («qué entrego»). La palabra nueva compara su <b>consulta</b> con las claves de todas las anteriores y se lleva una mezcla de sus valores.</p>`);
+card("Vuelta", `<p>Cada vez que el modelo elige una palabra al generar. ${D.nuevos} tokens nuevos = ${D.nuevos} vueltas.</p>`);
+card("Caché", `<p>Una <b>memoria</b> para no repetir cálculos. Aquí guarda, en cada uno de los ${C.num_layers} bloques, las claves y valores de las palabras ya leídas.</p>`,
+  el("div", {}, el("span", { class: "tok saved" }, "guardado"), el("span", { class: "tok calc" }, "se calcula ahora")));
+card("Rellenar el comienzo (prefill)", `<p>La primera vuelta procesa el comienzo entero de una vez («${D.comienzo}», ${D.ids.length} tokens) y llena la caché. Después, una palabra por vuelta.</p>`);
+card("Posición", `<p>El lugar de la palabra en el texto. Con caché, la palabra nueva toma la posición siguiente a las guardadas (la 4, la 5…): RoPE necesita la real para girarla bien.</p>`);
+card("Ventana de contexto", `<p>El modelo solo puede tener ${D.contexto} tokens a la vez. Si el texto crece más, la caché ya no sirve (habría que olvidar el principio y eso cambia todo lo calculado después), así que se vuelve a calcular como sin caché.</p>`);
+card("Trabajo", `<p>Aquí, contamos cuántas <b>posiciones</b> pasan por el modelo. Sin caché, en la vuelta n pasan n; con caché, 1. Para ${D.nuevos} tokens: <b>${nf(D.trabajo_sin)}</b> frente a <b>${nf(D.trabajo_con)}</b>.</p>`);
+card("Error de redondeo", `<p>Hacer las mismas cuentas en otro orden puede cambiar la 6.ª cifra decimal (≈ 0,00001). Es normal en los ordenadores; aquí no llega a cambiar ninguna palabra elegida.</p>`);
+main.append(el("div", { class: "flow-arrow" }, "↓"));
+
+/* =========================== LOS PASOS =========================== */
+part("2. Vuelta a vuelta: sin caché y con caché", "Los pasos");
+block({
+  kicker: "Paso 1", title: "Sin caché: cada vuelta recalcula todo", map: "1 · Sin caché",
+  que: `<p>En cada vuelta entra <b>todo el texto</b> en el modelo: el comienzo y todas las palabras ya escritas. Solo se usa la última posición.</p>`,
+  porque: `<p>Es lo más sencillo (lo que hacíamos en la fase 2), pero repite casi todo el trabajo de la vuelta anterior.</p>`,
+  paraque: `<p>Verlo para entender qué se ahorra. Naranja = se calcula en esta vuelta.</p>`,
+  como: async (stage, alive) => {
+    for (const t of V) { if (!alive()) return; stage.append(el("div", { class: "turnrow" }, el("span", { class: "lbl" }, `vuelta ${t.vuelta}`), el("div", {}, ...t.entra_sin_cache.map(w => el("span", { class: "tok calc" }, w))), el("span", { class: "cnt" }, `${t.entra_sin_cache.length} pos.`))); await sleep(550); }
+  },
+});
+block({
+  kicker: "Paso 2", title: "Con caché: solo la palabra nueva", map: "2 · Con caché",
+  que: `<p>La primera vuelta procesa el comienzo y llena la caché. Desde la segunda, entra <b>una sola palabra</b>, en su posición; lo de antes sale de la caché.</p>`,
+  porque: `<p>Las claves y valores de las palabras ya leídas <b>no cambian</b> al añadir otra palabra detrás (la máscara impide que miren al futuro): recalcularlas es tirar el trabajo.</p>`,
+  paraque: `<p>Hacer solo lo nuevo. Azul = sale de la caché; naranja = se calcula ahora.</p>`,
+  nuevas: `<p><b>Caché</b>, <b>rellenar el comienzo</b>, <b>posición</b> (ver el diccionario).</p>`,
+  como: async (stage, alive) => {
+    for (const t of V) {
+      if (!alive()) return;
+      const saved = t.vuelta === 1 ? [] : t.entra_sin_cache.slice(0, -1);
+      stage.append(el("div", { class: "turnrow" }, el("span", { class: "lbl" }, `vuelta ${t.vuelta}`), el("div", {}, ...saved.map(w => el("span", { class: "tok saved" }, w)), ...t.entra_con_cache.map(w => el("span", { class: "tok calc" }, w))), el("span", { class: "cnt" }, `${t.entra_con_cache.length} pos.`)));
+      await sleep(550);
+    }
+  },
+});
+block({
+  kicker: "Paso 3", title: "Qué hay dentro de la caché", map: "3 · Qué se guarda",
+  que: `<p>En cada bloque, dos tablas que crecen una fila por vuelta: las <b>claves</b> (ya giradas por RoPE) y los <b>valores</b>. Forma de cada una: (lote, cabezas, posiciones guardadas, números por cabeza) = (1, ${C.num_heads}, n, ${HD}).</p>`,
+  porque: `<p>Es justo lo que la palabra nueva necesita de las anteriores en la atención: con qué comparar (claves) y qué llevarse (valores).</p>`,
+  paraque: `<p>Ocupa poco: con la ventana llena (${D.contexto} posiciones), ${C.num_layers} bloques × 2 tablas × ${D.contexto} × ${C.d_model} números × 4 bytes ≈ <b>${memoryKB} KB</b>.</p>`,
+  como: async (stage, alive) => {
+    stage.append(el("div", { class: "tag" }, `bloque 0, vuelta a vuelta: forma de las claves`));
+    for (const t of V) { if (!alive()) return; stage.append(el("div", { class: "mono" }, `vuelta ${t.vuelta}: claves ${JSON.stringify(t.forma_claves_bloque0)} · valores ${JSON.stringify(t.forma_claves_bloque0)}`)); await sleep(450); }
+  },
+});
+block({
+  kicker: "Paso 4", title: "La palabra nueva mira a todo lo guardado", map: "4 · La atención con caché",
+  que: `<p>La consulta de la palabra nueva, forma ${JSON.stringify(D.forma_consulta_nueva)}, se compara con <b>todas</b> las claves guardadas más la suya, forma (1, ${C.num_heads}, n, ${HD}): sale una fila de n puntuaciones por cabeza, (1, ${C.num_heads}, 1, n).</p>`,
+  porque: `<p>Es la misma atención de siempre; solo que en vez de una tabla de n × n puntuaciones, se calcula <b>una fila</b> (la de la palabra nueva). Las demás filas ya se calcularon en vueltas anteriores.</p>`,
+  paraque: `<p>Que el resultado sea el mismo: la diferencia máxima de puntuaciones con y sin caché en estas vueltas es ${V.slice(1).map(t => t.diferencia_maxima.toExponential(1)).join(", ")} (error de redondeo).</p>`,
+  nuevas: `<p><b>Error de redondeo</b> (ver el diccionario). La máscara deja mirar las posiciones 0…p, que con caché son todas las guardadas.</p>`,
+});
+block({
+  kicker: "Paso 5", title: "La ventana: hasta dónde ayuda la caché", map: "5 · La ventana",
+  que: `<p>Con ${D.ids.length} tokens de comienzo y ${D.contexto} de contexto, la caché se usa hasta la vuelta ${D.vuelta_cambio}. A partir de ahí, cada vuelta recalcula los últimos ${D.contexto} tokens, como sin caché.</p>`,
+  porque: `<p>Para seguir con caché habría que olvidar las palabras más antiguas, pero lo que se calculó después «las había visto»: el resultado cambiaría. Preferimos texto idéntico.</p>`,
+  paraque: `<p>Con modelos de contexto más largo (fase 3) la caché ayudará durante mucho más texto.</p>`,
+  nuevas: `<p><b>Ventana de contexto</b> (ver el diccionario).</p>`,
+});
+block({
+  kicker: "Paso 6", title: `${Math.round(D.trabajo_sin / D.trabajo_con)} veces menos trabajo… y ${M.aceleracion}× más rápido. ¿Por qué no más?`, map: "6 · Cuánto se ahorra",
+  que: `<p>Para ${D.nuevos} tokens, sin caché pasan por el modelo <b>${nf(D.trabajo_sin)}</b> posiciones; con caché, <b>${nf(D.trabajo_con)}</b>.</p>`,
+  porque: `<p>Pero cada vuelta tiene además un <b>coste fijo</b> que no depende de cuántas posiciones entren: preparar las operaciones, recorrer los ${C.num_layers} bloques, la capa de salida de ${nf(C.vocab_size)} palabras, elegir la palabra… Con un modelo tan pequeño y frases tan cortas, ese coste fijo pesa mucho. En modelos grandes y textos largos, la caché ahorra muchísimo más.</p>`,
+  paraque: `<p>Pasa el ratón: posiciones que entran en cada vuelta, sin caché (línea) y con caché (puntos).</p>`,
+  como: async (stage, alive) => {
+    const n0 = D.ids.length, without = [], withc = [];
+    for (let i = 0; i < D.nuevos; i++) { without.push({ x: i + 1, y: Math.min(n0 + i, D.contexto) }); withc.push({ x: i + 1, y: i === 0 ? n0 : 1 }); }
+    const chart = lineChart(without, { yMin: 0, xLabel: "vuelta", yLabel: "posiciones que entran", label: "sin caché", second: { points: withc.filter((p, i) => i % 6 === 0), label: "con caché" }, tooltip: p => `vuelta ${p.x}: ${p.y} posiciones` });
+    stage.append(chart.svg); await chart.draw(2000, alive);
+  },
+});
+
+/* =========================== CÓMO SE CONECTA TODO =========================== */
+part("3. Cómo se conecta todo", "Conectarlo todo");
+const T2 = V[1];
+block({
+  kicker: "Conectarlo todo", title: `Una vuelta con caché: la palabra «${T2.entra_con_cache[0]}» en la posición ${T2.posiciones_con_cache[0]}`, map: "Una vuelta, entera", arrowAfter: false,
+  que: `<p>Seguimos la vuelta 2: entra solo «${T2.entra_con_cache[0]}» y sale la puntuación de la palabra siguiente. Cada cajita: la <b>fórmula</b>, la fórmula <b>con los números reales</b> y <b>qué significa</b>.</p>`,
+  como: async (stage, alive) => {
+    const p = T2.posiciones_con_cache[0], n = p + 1;
+    const steps = [
+      ["fwd", "Entra la palabra nueva", "(1, 1)", `<i class="v">x</i> = [id de «${T2.entra_con_cache[0]}»]`, `una sola posición, la ${p}`, `Lo demás ya está en la caché.`],
+      ["fwd", "Embedding + RMSNorm", `(1, 1, ${C.d_model})`, `<i class="v">h</i> = RMSNorm(Embedding(<i class="v">x</i>))`, `1 vector de ${C.d_model} números (en vez de ${n})`, `El mismo Embedding de siempre, para una palabra.`],
+      ["fwd", "Consulta, clave y valor nuevos", `(1, ${C.num_heads}, 1, ${HD})`, `<i class="v">q</i> = <i class="v">W</i><sub>Q</sub><i class="v">h</i>, <i class="v">k</i> = <i class="v">W</i><sub>K</sub><i class="v">h</i>, <i class="v">v</i> = <i class="v">W</i><sub>V</sub><i class="v">h</i>`, `partidos en ${C.num_heads} cabezas de ${HD}`, `Solo para la palabra nueva.`],
+      ["fwd", "Girar con su posición", `pos ${p}`, `<i class="v">q</i>, <i class="v">k</i> ← RoPE(<i class="v">q</i>, <i class="v">k</i>; posición = longitud de la caché = ${p})`, `ángulo de la 1.ª pareja: ${p} × 57,3° = ${(p * 57.2958).toFixed(1)}°`, `La posición sigue a las guardadas: por eso hay que saber cuántas hay.`],
+      ["upd", "Añadir a la caché", `(1, ${C.num_heads}, ${n}, ${HD})`, `<i class="v">K</i> ← [<i class="v">K</i><sub>guardadas</sub> ; <i class="v">k</i>] , <i class="v">V</i> ← [<i class="v">V</i><sub>guardados</sub> ; <i class="v">v</i>]`, `${p} guardadas + 1 nueva = ${n} posiciones (en cada uno de los ${C.num_layers} bloques)`, `La caché crece una fila por vuelta.`],
+      ["fwd", "Puntuar contra todo lo guardado", `(1, ${C.num_heads}, 1, ${n})`, `puntuaciones = <i class="v">q</i> · <i class="v">K</i><sup>T</sup> ⁄ √${HD}`, `(1, ${C.num_heads}, 1, ${HD}) @ (1, ${C.num_heads}, ${HD}, ${n}) → (1, ${C.num_heads}, 1, ${n})`, `Una sola fila de la tabla de atención; las otras ${p} filas se calcularon en vueltas anteriores.`],
+      ["fwd", "Máscara, porcentajes y mezcla", `(1, ${C.num_heads}, 1, ${HD})`, `pesos = softmax(puntuaciones, máscara clave ≤ ${p}) ; salida = pesos · <i class="v">V</i>`, `la máscara deja las ${n} posiciones (0…${p}): todas son pasado o presente`, `La misma atención de siempre.`],
+      ["fwd", "Resto del bloque y bloques siguientes", `× ${C.num_layers}`, `bloque: + atención ; + SwiGLU (cada bloque con su propia caché)`, `${C.num_layers} bloques, una posición cada uno`, `Todo el modelo, para una palabra.`],
+      ["bwd", "Puntuaciones de la palabra siguiente", `(1, 1, ${nf(C.vocab_size)})`, `<i class="v">s</i> = capa de salida(RMSNorm(<i class="v">h</i>))`, `diferencia máxima con «sin caché»: ${T2.diferencia_maxima.toExponential(1)} → elige «${T2.elegido}» igual que sin caché`, `Mismo resultado, con una fracción del trabajo.`],
+    ];
+    const chain = el("div", { class: "chain" }); stage.append(chain); const nodes = [], links = [];
+    steps.forEach(([kind, title, value, formula, numbers, meaning], i) => {
+      if (i) { const l = el("div", { class: `link ${kind}` }, "↓"); chain.append(l); links.push(l); }
+      const node = el("div", { class: `node ${kind}` }, el("div", { class: "num" }, String(i + 1)), el("div", {}, el("b", {}, title)), el("div", { class: "value" }, value),
+        el("div", { class: "body" }, el("div", { class: "lab" }, "Fórmula"), el("div", { class: "formula", html: formula }), el("div", { class: "lab" }, "Con los números"), el("div", { class: "nums", html: numbers }), el("div", { class: "lab" }, "Qué significa"), el("div", { html: meaning })));
+      chain.append(node); nodes.push(node);
+    });
+    chain.append(el("div", { class: "link upd" }, "↺ la palabra elegida entra en la vuelta siguiente, en la posición " + (p + 1)));
+    for (let i = 0; i < nodes.length; i++) { if (!alive()) return; if (i) { links[i - 1].classList.add("on"); nodes[i - 1].classList.replace("on", "done"); } nodes[i].classList.add("on"); await sleep(1600); }
+    nodes[nodes.length - 1].classList.replace("on", "done"); chain.lastChild.classList.add("on");
+  },
+});
+block({
+  kicker: "Conectarlo todo", title: "Qué usa cada pieza y adónde va su resultado", map: "Tabla de conexiones", arrowAfter: false,
+  extra: () => {
+    const rows = [["GenerationCache", "la configuración del modelo", "una KVCache vacía por bloque", "TransformerLM.forward"], ["TransformerLM.forward(…, cache)", "tokens nuevos + caché", "posiciones a partir de la caché; puntuaciones", "generate_with_cache"],
+      ["MultiHeadSelfAttention.forward(…, cache)", "vectores nuevos + KVCache del bloque", "q, k, v nuevos; atención contra todo lo guardado", "el resto del bloque"], ["KVCache.append", "claves y valores nuevos", "todas las claves y valores (guardados + nuevos)", "la atención"],
+      ["generate_with_cache", "comienzo + ajustes", "tokens nuevos (idénticos a sin caché)", "llm.generate (por defecto con caché)"]];
+    const t = el("table", { class: "t" }, el("tr", {}, el("th", {}, "pieza"), el("th", {}, "usa"), el("th", {}, "produce"), el("th", {}, "lo usa después")));
+    rows.forEach(r => t.append(el("tr", {}, ...r.map((c, i) => el("td", { class: i === 0 ? "mono" : "" }, c)))));
+    return el("div", { class: "q6 wide how" }, t);
+  },
+});
+startObserving();
+</script>
+</body>
+</html>

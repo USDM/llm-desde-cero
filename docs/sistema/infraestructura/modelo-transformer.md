@@ -33,8 +33,9 @@ Así ninguna pieza borra lo que ya había, y se pueden apilar bloques sin perder
 [[13]](#ref-13) Todos los bloques comparten la misma tabla de giros. [[14]](#ref-14) Si la frase
 es más larga que el contexto, el modelo avisa con un error claro. [[15]](#ref-15)
 
-Cada vez que se le llama, el modelo recalcula toda la secuencia: todavía no guarda lo ya
-calculado (la caché llega en la fase 4; hoy el parámetro existe pero solo dice «pendiente»). [[7]](#ref-7)
+Al generar, el modelo puede recibir una caché con lo ya calculado y procesar solo las palabras
+nuevas ([KV cache](kv-cache.md)); si lo guardado más lo nuevo no cabe en el contexto, avisa con un
+error claro. [[7]](#ref-7)
 
 ## Referencias al código
 
@@ -46,12 +47,12 @@ calculado (la caché llega en la fase 4; hoy el parámetro existe pero solo dice
 | <a id="ref-4"></a>4 | Multiplicación sin sesgo | `src/llm/model/layers.py:42` | [abrir](../../../src/llm/model/layers.py#L42) |
 | <a id="ref-5"></a>5 | Normalizar en precisión completa | `src/llm/model/layers.py:74` | [abrir](../../../src/llm/model/layers.py#L74) |
 | <a id="ref-6"></a>6 | Restar el máximo | `src/llm/model/layers.py:87` | [abrir](../../../src/llm/model/layers.py#L87) |
-| <a id="ref-7"></a>7 | El modelo completo (aún sin caché) | `src/llm/model/transformer.py:74` | [abrir](../../../src/llm/model/transformer.py#L74) |
+| <a id="ref-7"></a>7 | Error si con la caché no cabe | `src/llm/model/transformer.py:98` | [abrir](../../../src/llm/model/transformer.py#L98) |
 | <a id="ref-8"></a>8 | Velocidades de giro de RoPE | `src/llm/model/attention.py:29` | [abrir](../../../src/llm/model/attention.py#L29) |
 | <a id="ref-9"></a>9 | Giros calculados una vez | `src/llm/model/attention.py:34` | [abrir](../../../src/llm/model/attention.py#L34) |
 | <a id="ref-10"></a>10 | Dividir por la raíz | `src/llm/model/attention.py:62` | [abrir](../../../src/llm/model/attention.py#L62) |
 | <a id="ref-11"></a>11 | Máscara: el futuro a −∞ | `src/llm/model/attention.py:65` | [abrir](../../../src/llm/model/attention.py#L65) |
-| <a id="ref-12"></a>12 | Repartir en cabezas | `src/llm/model/attention.py:119` | [abrir](../../../src/llm/model/attention.py#L119) |
+| <a id="ref-12"></a>12 | Repartir en cabezas | `src/llm/model/attention.py:140` | [abrir](../../../src/llm/model/attention.py#L140) |
 | <a id="ref-13"></a>13 | Bloque: sumar la corrección | `src/llm/model/transformer.py:70` | [abrir](../../../src/llm/model/transformer.py#L70) |
 | <a id="ref-14"></a>14 | Una tabla de giros para todos | `src/llm/model/transformer.py:87` | [abrir](../../../src/llm/model/transformer.py#L87) |
-| <a id="ref-15"></a>15 | Error si no cabe en el contexto | `src/llm/model/transformer.py:96` | [abrir](../../../src/llm/model/transformer.py#L96) |
+| <a id="ref-15"></a>15 | Error si no cabe en el contexto | `src/llm/model/transformer.py:95` | [abrir](../../../src/llm/model/transformer.py#L95) |

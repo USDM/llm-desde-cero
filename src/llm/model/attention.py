@@ -75,20 +75,40 @@ def causal_mask(sequence_length: int, device: torch.device | None = None) -> tor
 class KVCache:
     """Las claves (ya giradas) y los valores de las palabras ya leídas, en un bloque.
 
-    keys, values: (lote, cabezas, posiciones guardadas, d_cabeza). Pendiente de TK-inferencia-2.
+    El espacio se reserva una sola vez para `capacity` posiciones y cada vuelta escribe sus filas
+    en su sitio: copiar todas las tablas en cada vuelta para añadir una fila (torch.cat) costaba
+    casi tanto como lo que la caché ahorraba (medido: 2,2× frente a 3,8×).
+
+    keys, values: (lote, cabezas, posiciones guardadas, d_cabeza) — vistas de la parte ya escrita.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, capacity: int) -> None:
+        self.capacity = capacity
         self.keys: torch.Tensor | None = None
         self.values: torch.Tensor | None = None
+        self._reserved_keys: torch.Tensor | None = None
+        self._reserved_values: torch.Tensor | None = None
+        self._length = 0
 
     @property
     def length(self) -> int:
-        return 0 if self.keys is None else self.keys.shape[-2]
+        return self._length
 
     def append(self, new_keys: torch.Tensor, new_values: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         """Añade las claves y valores nuevos y devuelve todos (los guardados + los nuevos)."""
-        raise NotImplementedError("TK-inferencia-2")
+        batch, heads, new_positions, head_dim = new_keys.shape
+        if self._length + new_positions > self.capacity:
+            raise ValueError(f"La caché tiene sitio para {self.capacity} posiciones y ya hay {self._length}")
+        if self._reserved_keys is None:  # primera vez: reservar el espacio completo
+            self._reserved_keys = torch.empty(batch, heads, self.capacity, head_dim, dtype=new_keys.dtype, device=new_keys.device)
+            self._reserved_values = torch.empty_like(self._reserved_keys)
+        end = self._length + new_positions
+        self._reserved_keys[:, :, self._length:end] = new_keys  # escribir las filas nuevas en su sitio
+        self._reserved_values[:, :, self._length:end] = new_values
+        self._length = end
+        self.keys = self._reserved_keys[:, :, :end]  # vista: sin copiar nada
+        self.values = self._reserved_values[:, :, :end]
+        return self.keys, self.values
 
 
 class MultiHeadSelfAttention(nn.Module):
@@ -109,11 +129,12 @@ class MultiHeadSelfAttention(nn.Module):
         self.rope = rope
 
     def forward(self, inputs: torch.Tensor, positions: torch.Tensor | None = None, cache: KVCache | None = None) -> torch.Tensor:
-        if cache is not None:
-            raise NotImplementedError("TK-inferencia-2")
         sequence_length = inputs.shape[-2]
+        # Con caché, las palabras nuevas van detrás de las guardadas: sus posiciones empiezan ahí.
+        first_position = cache.length if cache is not None else 0
+        new_positions = torch.arange(first_position, first_position + sequence_length, device=inputs.device)
         if positions is None:
-            positions = torch.arange(sequence_length, device=inputs.device)
+            positions = new_positions
 
         # (b, s, d_model) → (b, h, s, d): cada cabeza trabaja con su trozo del vector.
         queries = rearrange(self.q_proj(inputs), "b s (h d) -> b h s d", h=self.num_heads)
@@ -126,6 +147,12 @@ class MultiHeadSelfAttention(nn.Module):
             queries = self.rope(queries, positions)
             keys = self.rope(keys, positions)
 
-        mixed = scaled_dot_product_attention(queries, keys, values, causal_mask(sequence_length, inputs.device))
+        if cache is not None:
+            keys, values = cache.append(keys, values)  # las guardadas + las nuevas (ya giradas)
+
+        # Cada consulta nueva (en su posición) puede mirar las claves de su posición o anteriores.
+        key_positions = torch.arange(keys.shape[-2], device=inputs.device)
+        mask = key_positions[None, :] <= new_positions[:, None]  # (nuevas, todas)
+        mixed = scaled_dot_product_attention(queries, keys, values, mask)
         # (b, h, s, d) → (b, s, d_model): se vuelven a juntar las cabezas una al lado de otra.
         return self.output_proj(rearrange(mixed, "b h s d -> b s (h d)"))

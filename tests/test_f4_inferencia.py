@@ -19,7 +19,6 @@ torch.manual_seed(0)
 
 
 # ------------------------------------------------------------------ TK-inferencia-2: KV cache
-@pendiente_f4(2)
 def test_con_cache_salen_las_mismas_puntuaciones():
     """AC-cache-logits: de una vez = token a token con caché."""
     model = TransformerLM(tiny_model_config())
@@ -33,7 +32,6 @@ def test_con_cache_salen_las_mismas_puntuaciones():
     assert torch.allclose(torch.cat(pieces, dim=1), all_at_once, atol=1e-5)
 
 
-@pendiente_f4(2)
 @pytest.mark.parametrize("temperature", [0.0, 1.0])
 def test_con_y_sin_cache_el_mismo_texto_incluso_pasando_la_ventana(temperature):
     """AC-cache-texto: contexto 16, 3 de comienzo + 40 nuevos → se pasa de la ventana."""
@@ -43,7 +41,6 @@ def test_con_y_sin_cache_el_mismo_texto_incluso_pasando_la_ventana(temperature):
     assert with_cache == without_cache
 
 
-@pendiente_f4(2)
 def test_pasarse_del_contexto_con_cache_da_error():
     """ERR-cache-llena."""
     model = TransformerLM(tiny_model_config())
