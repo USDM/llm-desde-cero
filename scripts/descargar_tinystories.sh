@@ -1,16 +1,24 @@
 #!/usr/bin/env bash
-# Descarga la parte de validación de TinyStories (V2, generada con GPT-4) a data/.
-# ~22,5 MB. Es la que usamos para entrenar el tokenizador en la fase 1.
+# Descarga TinyStories (V2, generada con GPT-4) a data/.
+#   ./scripts/descargar_tinystories.sh           → solo validación (~22,5 MB): la de las fases 1, 2 y 4
+#   ./scripts/descargar_tinystories.sh --train   → además el fichero de entrenamiento completo (~2,2 GB, fase 3)
 set -euo pipefail
 
-DESTINO="$(dirname "$0")/../data/TinyStoriesV2-GPT4-valid.txt"
-URL="https://huggingface.co/datasets/roneneldan/TinyStories/resolve/main/TinyStoriesV2-GPT4-valid.txt"
-BYTES_ESPERADOS=22502601
+DATA="$(dirname "$0")/../data"
+BASE="https://huggingface.co/datasets/roneneldan/TinyStories/resolve/main"
 
-if [[ -f "$DESTINO" && "$(stat -c %s "$DESTINO")" == "$BYTES_ESPERADOS" ]]; then
-  echo "Ya está descargado: $DESTINO"
-  exit 0
+descargar() {  # nombre, bytes esperados (vacío = no comprobar el tamaño exacto)
+  local nombre="$1" esperados="$2" destino="$DATA/$1"
+  if [[ -f "$destino" && ( -z "$esperados" || "$(stat -c %s "$destino")" == "$esperados" ) ]]; then
+    echo "Ya está descargado: $destino ($(stat -c %s "$destino") bytes)"
+    return
+  fi
+  # -C - : si se cortó, sigue donde iba en vez de empezar de cero
+  curl -fL -C - --progress-bar -o "$destino" "$BASE/$nombre"
+  echo "Descargado: $destino ($(stat -c %s "$destino") bytes)"
+}
+
+descargar TinyStoriesV2-GPT4-valid.txt 22502601
+if [[ "${1:-}" == "--train" ]]; then
+  descargar TinyStoriesV2-GPT4-train.txt ""
 fi
-
-curl -fL --progress-bar -o "$DESTINO" "$URL"
-echo "Descargado: $DESTINO ($(stat -c %s "$DESTINO") bytes)"

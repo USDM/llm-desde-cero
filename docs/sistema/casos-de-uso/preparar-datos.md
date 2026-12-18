@@ -14,12 +14,17 @@ Antes de entrenar, los cuentos se convierten en números una sola vez y se guard
 
 Con TinyStories (22 MB) salen 5.189.519 tokens de entrenamiento y 272.228 de validación, en unos 5 segundos.
 
+**Todos los cuentos (fase 3).** Con `--validation-from`, el fichero entero va a entrenamiento y la validación de siempre se copia tal cual. [[6]](#ref-6) El trabajo se reparte entre procesos en trozos que acaban justo después de un fin de cuento [[7]](#ref-7), y cada proceso lee su trozo del disco; `map` los devuelve en orden, así que el resultado es idéntico al de un solo proceso. [[8]](#ref-8) Los 2,2 GB de TinyStories se convierten en 541,6 M tokens en 141 s con 4 procesos.
+
 ## Referencias al código
 
 | # | Qué es | Ruta | Enlace |
 |---|---|---|---|
-| <a id="ref-1"></a>1 | El comando prepare | `src/llm/data.py:14` | [abrir](../../../src/llm/data.py#L14) |
-| <a id="ref-2"></a>2 | Cortar en cuentos | `src/llm/training/data.py:21` | [abrir](../../../src/llm/training/data.py#L21) |
-| <a id="ref-3"></a>3 | Los últimos cuentos a validación | `src/llm/training/data.py:51` | [abrir](../../../src/llm/training/data.py#L51) |
-| <a id="ref-4"></a>4 | Codificar y guardar en 2 bytes | `src/llm/training/data.py:57` | [abrir](../../../src/llm/training/data.py#L57) |
-| <a id="ref-5"></a>5 | Abrir sin cargar entero | `src/llm/training/data.py:68` | [abrir](../../../src/llm/training/data.py#L68) |
+| <a id="ref-1"></a>1 | El comando prepare | `src/llm/data.py:20` | [abrir](../../../src/llm/data.py#L20) |
+| <a id="ref-2"></a>2 | Cortar en cuentos | `src/llm/training/data.py:23` | [abrir](../../../src/llm/training/data.py#L23) |
+| <a id="ref-3"></a>3 | Los últimos cuentos a validación | `src/llm/training/data.py:70` | [abrir](../../../src/llm/training/data.py#L70) |
+| <a id="ref-4"></a>4 | Codificar y guardar en 2 bytes | `src/llm/training/data.py:101` | [abrir](../../../src/llm/training/data.py#L101) |
+| <a id="ref-5"></a>5 | Abrir sin cargar entero | `src/llm/training/data.py:171` | [abrir](../../../src/llm/training/data.py#L171) |
+| <a id="ref-6"></a>6 | Copiar la validación de siempre | `src/llm/training/data.py:63` | [abrir](../../../src/llm/training/data.py#L63) |
+| <a id="ref-7"></a>7 | Cortar después de un fin de cuento | `src/llm/training/data.py:121` | [abrir](../../../src/llm/training/data.py#L121) |
+| <a id="ref-8"></a>8 | Procesos en paralelo, en orden | `src/llm/training/data.py:149` | [abrir](../../../src/llm/training/data.py#L149) |
