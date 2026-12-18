@@ -17,6 +17,8 @@ misma proporción, para que un ejemplo raro no estropee lo aprendido. [[5]](#ref
 El historial de AdamW vive en memoria; a partir del entrenamiento real se guardará con el
 resto del progreso. [[6]](#ref-6) De momento solo se ha probado memorizando una frase. [[7]](#ref-7)
 
+Desde la fase 3, el recorte se calcula sin salir de la GPU y pide el número una sola vez; da exactamente lo mismo que antes. [[5]](#ref-5)
+
 ## Referencias al código
 
 | # | Qué es | Ruta | Enlace |
@@ -25,6 +27,6 @@ resto del progreso. [[6]](#ref-6) De momento solo se ha probado memorizando una 
 | <a id="ref-2"></a>2 | Sin desbordarse | `src/llm/training/loss.py:21` | [abrir](../../../src/llm/training/loss.py#L21) |
 | <a id="ref-3"></a>3 | Encoger los pesos | `src/llm/training/optimizer.py:49` | [abrir](../../../src/llm/training/optimizer.py#L49) |
 | <a id="ref-4"></a>4 | Bajada en coseno | `src/llm/training/optimizer.py:85` | [abrir](../../../src/llm/training/optimizer.py#L85) |
-| <a id="ref-5"></a>5 | Recorte | `src/llm/training/optimizer.py:94` | [abrir](../../../src/llm/training/optimizer.py#L94) |
+| <a id="ref-5"></a>5 | Recorte | `src/llm/training/optimizer.py:100` | [abrir](../../../src/llm/training/optimizer.py#L100) |
 | <a id="ref-6"></a>6 | Historial de AdamW | `src/llm/training/optimizer.py:33` | [abrir](../../../src/llm/training/optimizer.py#L33) |
 | <a id="ref-7"></a>7 | AdamW | `src/llm/training/optimizer.py:9` | [abrir](../../../src/llm/training/optimizer.py#L9) |

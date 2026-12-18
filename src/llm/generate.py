@@ -15,6 +15,7 @@ from pathlib import Path
 
 import torch
 
+from llm.device import pick_device
 from llm.model.generation import generate
 from llm.model.transformer import ModelConfig, TransformerLM
 from llm.tokenizer import Tokenizer
@@ -35,7 +36,8 @@ def find_checkpoint(run_dir: Path, step: int | None) -> Path:
     return checkpoints[-1]
 
 
-def load_trained_model(run_dir: Path, step: int | None) -> tuple[TransformerLM, Tokenizer, int]:
+def load_trained_model(run_dir: Path, step: int | None, device: torch.device | str = "cpu") -> tuple[TransformerLM, Tokenizer, int]:
+    """El modelo del checkpoint pedido (con su tamaño, de run.json/checkpoint), ya en `device`."""
     run_file = run_dir / "run.json"
     if not run_file.is_file():
         raise FileNotFoundError(f"No existe {run_file}: ¿es la carpeta de un entrenamiento?")
@@ -43,11 +45,11 @@ def load_trained_model(run_dir: Path, step: int | None) -> tuple[TransformerLM, 
     checkpoint = read_checkpoint(find_checkpoint(run_dir, step))
     model = TransformerLM(ModelConfig(**checkpoint["config"]))
     model.load_state_dict(checkpoint["model"])
-    return model, Tokenizer.from_dir(run["tokenizer"]), checkpoint["step"]
+    return model.to(device), Tokenizer.from_dir(run["tokenizer"]), checkpoint["step"]
 
 
 def run_generate(arguments: argparse.Namespace) -> None:
-    model, tokenizer, step = load_trained_model(Path(arguments.run), arguments.step)
+    model, tokenizer, step = load_trained_model(Path(arguments.run), arguments.step, pick_device(arguments.device))
     generator = torch.Generator().manual_seed(arguments.seed)
     end_of_text_id = tokenizer.id_by_piece[END_OF_TEXT.encode("utf-8")]
     started_at = time.perf_counter()
@@ -73,6 +75,7 @@ def build_argument_parser() -> argparse.ArgumentParser:
     parser.add_argument("--top-p", type=float, default=None, help="elegir solo entre las más probables hasta sumar p (0-1)")
     parser.add_argument("--no-cache", action="store_true", help="recalcular todo el texto en cada palabra (para comparar)")
     parser.add_argument("--timing", action="store_true", help="mostrar cuántos tokens por segundo")
+    parser.add_argument("--device", default="auto", choices=["auto", "cpu", "cuda"], help="auto = la GPU si hay")
     return parser
 
 

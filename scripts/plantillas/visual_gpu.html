@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>El mismo código en la CPU y en la GPU</title>
+<style>
+__BASE_CSS__
+.code { font: 12.5px ui-monospace, Menlo, monospace; background: var(--surface-0); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; white-space: pre; overflow-x: auto; margin: 4px 0; }
+.code .add { background: #d6f5e3; color: #0b5d2a; display: block; } .code .del { background: #fde3d6; color: #8a2d07; display: block; }
+.cols { display: flex; gap: 18px; flex-wrap: wrap; } .cols > div { flex: 1 1 340px; min-width: 0; }
+.flow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+.flow .st { border: 1.5px solid var(--border); border-radius: 8px; padding: 6px 10px; background: var(--surface-0); font-size: 13px; opacity: .3; transition: all .35s; }
+.flow .st.on { opacity: 1; border-color: #257de0; box-shadow: 0 0 0 2px #257de0 inset; }
+.flow .st small { display: block; font: 11px ui-monospace, Menlo, monospace; color: var(--text-secondary); }
+.flow .ar { color: var(--text-secondary); }
+.op { display: grid; grid-template-columns: 220px 120px 1fr; gap: 10px; align-items: center; margin: 3px 0; font-size: 13.5px; opacity: .2; transition: opacity .3s; }
+.op.in { opacity: 1; }
+.badge { display: inline-block; border-radius: 6px; padding: 1px 8px; font: 600 12px ui-monospace, Menlo, monospace; color: #fff; }
+.b32 { background: #257de0; } .b16 { background: #00a888; }
+.hbar { display: grid; grid-template-columns: 110px 1fr 150px; gap: 10px; align-items: center; margin: 4px 0; font-size: 13.5px; }
+.hbar .track { background: var(--surface-0); border-radius: 4px; height: 18px; border: 1px solid var(--border); }
+.hbar .fill { height: 16px; border-radius: 0 4px 4px 0; background: var(--seq-strong); width: 0; transition: width .7s ease; }
+.hbar .val { font: 12px ui-monospace, Menlo, monospace; }
+.chain { display: flex; flex-direction: column; max-width: 920px; }
+.node { display: grid; grid-template-columns: 44px 1fr 230px; gap: 12px; align-items: center; border: 1.5px solid var(--border); border-radius: 10px; padding: 10px 14px; background: var(--surface-0); opacity: .55; transition: all .45s; }
+.node.on, .node.done { opacity: 1; } .node.on { background: var(--surface-1); box-shadow: 0 0 0 2px var(--edge) inset; }
+.node .num { width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; background: var(--edge); }
+.node .value { font: 600 14px ui-monospace, Menlo, monospace; text-align: right; }
+.node .body { grid-column: 1 / -1; display: grid; grid-template-columns: 150px 1fr; gap: 6px 14px; margin-top: 8px; font-size: 14px; }
+.node .body .lab { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); padding-top: 3px; }
+.node .body .formula { font: 16px "Cambria Math", "STIX Two Math", Georgia, serif; background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; overflow-x: auto; }
+.node .body .nums { font: 12.5px ui-monospace, Menlo, monospace; line-height: 1.7; overflow-x: auto; }
+.link { margin-left: 28px; height: 26px; border-left: 3px solid var(--edge); font-size: 12px; color: var(--text-secondary); padding-left: 12px; display: flex; align-items: center; opacity: .4; transition: opacity .45s; }
+.link.on { opacity: 1; }
+.fwd { --edge: #257de0; } .bwd { --edge: #f47230; } .upd { --edge: #00a888; }
+i.v { font-style: italic; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div class="layout">
+<nav class="map" id="map"></nav>
+<main id="main"></main>
+</div>
+</div>
+<script>
+const D = __DATOS__;
+__BASE_JS__
+
+const nf = (n, d = 0) => n.toLocaleString("es-ES", { minimumFractionDigits: d, maximumFractionDigits: d });
+const PL = D.perdidas, ST = D.paso, R = D.redondeo, V = D.velocidad_cpu, WN = D.ventanas;
+function code(lines) { const box = el("div", { class: "code" }); lines.forEach(([kind, text]) => box.append(el("span", { class: kind || "" }, text + "\n"))); return box; }
+
+/* =========================== PORTADA =========================== */
+main.append(el("h1", {}, "El mismo código en la CPU y en la GPU"),
+  el("p", { class: "lead", html: `PR 2 de la fase 3. Ninguna fórmula cambia: el código aprende a decir <b>dónde</b> calcular (CPU o GPU) y <b>con qué precisión</b> (32 o 16 bits). Aquí no hay GPU, así que todo se mide en la CPU (${D.aqui.torch}), también el camino de 16 bits. Números <b>reales</b> de <span class="mono">scripts/fabrica_gpu.py</span> con el modelo de <span class="mono">runs/tiny</span>.` }));
+main.append(el("div", { class: "oneliner" }, el("div", { class: "qt" }, "En una frase"), el("div", { html: `Un solo sitio (<span class="mono">device.py</span>) elige la <b>GPU si hay</b> y, en ella, <b>bfloat16</b>; el modelo viaja allí <b>antes</b> de crear AdamW, cada lote viaja en cada paso, las multiplicaciones van en 16 bits dentro de <b>autocast</b> mientras los pesos, AdamW y la pérdida siguen en 32, el recorte ya no espera a la GPU 30 veces por paso, los checkpoints se leen en la CPU de casa, y en la CPU los 10 pasos de prueba dan <b>exactamente</b> los mismos números que antes (${PL.identicas ? "comprobado ✓" : "✗"}).` })));
+
+part("0. Qué queremos conseguir", "Objetivo");
+block({
+  kicker: "El objetivo", title: "Un comando que sirva igual en casa y en la máquina alquilada", map: "El objetivo",
+  que: `<p>El camino de un paso de entrenamiento, con lo que decide cada parte. Aquí sale <b>${D.aqui.device}</b> y <b>${D.aqui.precision}</b>; en la GPU alquilada saldrá <b>cuda</b> y <b>bfloat16</b> sin tocar nada.</p>`,
+  porque: `<p>Si hubiera un código para la CPU y otro para la GPU, lo que probamos en casa no garantizaría nada en la GPU, y cada error allí cuesta dinero.</p>`,
+  paraque: `<p>Probar en casa todo lo posible y que en la GPU solo cambie la respuesta de «¿dónde estoy?».</p>`,
+  como: async (stage, alive) => {
+    const steps = [["pick_device", `→ ${D.aqui.device}`], ["pick_precision", `→ ${D.aqui.precision}`], ["modelo.to(device)", "pesos a su sitio"], ["AdamW", "m y v junto a cada peso"], ["lote.to(device)", `${nf(ST.bytes_lote)} bytes por paso`], ["autocast", "multiplicaciones en 16"], ["pérdida en 32", "logits.float()"], ["recorte", "una sola espera"], ["AdamW.step", "en 32 bits"]];
+    const f = el("div", { class: "flow" }); stage.append(f);
+    const nodes = steps.map(([t, s], i) => { if (i) f.append(el("span", { class: "ar" }, "→")); const n = el("div", { class: "st" }, el("b", {}, t), el("small", {}, s)); f.append(n); return n; });
+    for (const n of nodes) { if (!alive()) return; n.classList.add("on"); await sleep(450); }
+  },
+});
+
+/* =========================== DICCIONARIO =========================== */
+part("1. Las ideas que hacen falta (con dibujo)", "Diccionario");
+const dict = el("div", { class: "dict", id: "dict" }); main.append(dict);
+map.append(el("a", { href: "#dict" }, "Las 6 ideas"));
+function card(title, html, drawing) { const c = el("div", { class: "card" }, el("h4", {}, title), el("div", { html })); if (drawing) c.append(el("div", { class: "code" }, drawing)); dict.append(c); }
+card("device", `<p>Dónde vive un tensor y dónde se calcula con él: <span class="mono">cpu</span> o <span class="mono">cuda</span> (la GPU). Dos tensores solo se pueden operar si están en el mismo sitio.</p>`, `torch.device("cuda")`);
+card("dtype (tipo de número)", `<p>Cómo se guarda cada número: <span class="mono">float32</span> (4 bytes) o <span class="mono">bfloat16</span> (2 bytes, menos cifras, mismo rango).</p>`, `tensor.dtype → torch.float32`);
+card("autocast", `<p>Dentro de <span class="mono">with autocast(...)</span>, PyTorch hace las multiplicaciones de matrices en bfloat16 y deja en 32 bits lo delicado. Al salir, todo vuelve a la normalidad.</p>`, `with autocast(device, torch.bfloat16):\n    logits = model(inputs)`);
+card("Esperar a la GPU", `<p><span class="mono">.item()</span> trae un número de la GPU a la CPU: la CPU tiene que esperar a que la GPU termine todo lo pendiente.</p>`, `norma.item()   ← una sola vez`);
+card("map_location", `<p>Al leer un checkpoint, en qué memoria poner sus tensores. Por defecto, ahora, la CPU.</p>`, `torch.load(…, map_location="cpu")`);
+card("Ventana de evaluación", `<p>Cuántos tokens ve cada predicción al medir la perplejidad. Para comparar modelos de contexto distinto, la misma ventana.</p>`, `--window 128`);
+main.append(el("div", { class: "flow-arrow" }, "↓"));
+
+/* =========================== BLOQUES =========================== */
+part("2. Cada cambio, por dentro", "Los cambios");
+block({
+  kicker: "Cambio 1", title: "Elegir dónde y con qué precisión, en un solo sitio", map: "1 · Elegir",
+  que: `<p><span class="mono">pick_device("auto")</span>: la GPU si <span class="mono">torch.cuda.is_available()</span>; si no, la CPU. <span class="mono">pick_precision("auto", device)</span>: bfloat16 en una GPU que lo soporte; float32 en la CPU.</p>`,
+  porque: `<p>Si cada archivo decidiera por su cuenta, uno podría acabar en la GPU y otro en la CPU.</p>`,
+  paraque: `<p>Errores claros antes de gastar. Si pides la GPU aquí: <span class="mono">«${D.error_sin_gpu}»</span>.</p>`,
+  nuevas: `<p><b>device</b>, <b>dtype</b>.</p>`,
+  extra: () => el("div", { class: "q6 wide how" }, code([["", "device = pick_device(arguments.device)            # --device auto|cpu|cuda"], ["", "precision = pick_precision(arguments.precision, device)  # --precision auto|fp32|bf16"]])),
+});
+block({
+  kicker: "Cambio 2", title: "Mover el modelo antes de crear AdamW, y cada lote en cada paso", map: "2 · Mover",
+  que: `<p>El modelo viaja <b>una vez</b> (sus pesos); cada lote, en cada paso (${nf(ST.bytes_lote)} bytes con 32 × 128 tokens).</p>`,
+  porque: `<p>AdamW crea sus memorias con <span class="mono">zeros_like(peso)</span>: nacen donde esté el peso. Creado antes de mover, se quedarían en la CPU.</p>`,
+  paraque: `<p>Que todo esté en el mismo sitio y no haya copias en cada paso.</p>`,
+  extra: () => el("div", { class: "q6 wide how" }, el("div", { class: "cols" },
+    el("div", {}, el("div", { class: "qt" }, "train.py"), code([["del", "model = TransformerLM(config)"], ["add", "model = TransformerLM(config).to(device)"], ["", "optimizer = AdamW(model.parameters(), ...)"]])),
+    el("div", {}, el("div", { class: "qt" }, "training/loop.py"), code([["", "inputs, targets = get_batch(...)"], ["add", "inputs, targets = inputs.to(device), targets.to(device)"]])))),
+});
+block({
+  kicker: "Cambio 3", title: "autocast: en qué va cada número, en un paso real", map: "3 · autocast",
+  que: `<p>Un paso del modelo de <span class="mono">runs/tiny</span> dentro de autocast bf16, mirando el tipo de cada resultado.</p>`,
+  porque: `<p>No todo aguanta 16 bits: sumar 10.000 exponenciales para la pérdida o calcular la RMS de un vector necesitan precisión.</p>`,
+  paraque: `<p>Ver que la pérdida apenas cambia: <b>${ST.perdida_bf16}</b> con bf16 frente a <b>${ST.perdida_fp32}</b> con todo en 32 bits.</p>`,
+  nuevas: `<p><b>autocast</b>.</p>`,
+  como: async (stage, alive) => {
+    const b = t => el("span", { class: "badge " + (t.includes("bfloat16") ? "b16" : "b32") }, t.replace("torch.", ""));
+    const ops = [["Embedding (leer una fila)", ST.tipo_embedding, "leer no es multiplicar: se queda en 32"], ["x · Wᵀ (una multiplicación)", ST.tipo_multiplicacion, "lo que acelera la GPU"], ["RMSNorm por dentro", "torch.float32", "lo pasamos a 32 a propósito (fase 2)"], ["puntuaciones (logits)", ST.tipo_logits, "salen de una multiplicación"], ["logits.float() → pérdida", "torch.float32", `${ST.perdida_bf16} (en 32 bits)`], ["pesos y AdamW", "torch.float32", "nunca se guardan en 16"]];
+    const rows = ops.map(([name, type, why]) => { const r = el("div", { class: "op" }, el("span", {}, name), b(type), el("span", { class: "tag" }, why)); stage.append(r); return r; });
+    for (const r of rows) { if (!alive()) return; r.classList.add("in"); await sleep(500); }
+    stage.append(el("p", { class: "tag" }, `La puntuación que más cambió entre bf16 y fp32, de las ${nf(32 * 128 * 10000)}: ${ST.max_logit_diferencia}.`));
+  },
+});
+block({
+  kicker: "Cambio 3b", title: "Cuánto se redondea un peso real", map: "3b · Redondeo",
+  que: `<p>Los 6 primeros números de W<sub>Q</sub> del bloque 1, en float32 y en bfloat16.</p>`,
+  porque: `<p>bfloat16 guarda unas 3 cifras significativas; float32, unas 7.</p>`,
+  paraque: `<p>Error medio en W<sub>Q</sub>: <b>${R.error_medio} %</b> (máximo ${R.error_max} %). Solo dura lo que dura la multiplicación: el peso guardado sigue en 32 bits.</p>`,
+  extra: () => { const t = el("table", { class: "t" }, el("tr", {}, ...["float32", "bfloat16", "error"].map(h => el("th", {}, h))));
+    R.ejemplos.forEach(([a, b2]) => t.append(el("tr", {}, el("td", { class: "mono" }, a.toFixed(7)), el("td", { class: "mono" }, b2.toFixed(7)), el("td", { class: "mono" }, (Math.abs(b2 - a) / Math.abs(a) * 100).toFixed(3) + " %"))));
+    return el("div", { class: "q6 wide how" }, t); },
+});
+block({
+  kicker: "Guardia", title: "En la CPU, los mismos números exactos que antes", map: "4 · Mismos números",
+  que: `<p>Los 10 pasos de prueba: las pérdidas apuntadas <b>antes</b> de la fase 3, las de <b>ahora</b> en fp32, y las de <b>bf16</b>.</p>`,
+  porque: `<p>Hemos tocado el bucle, el recorte y la carga de checkpoints. La igualdad exacta demuestra que, para la CPU, nada cambió.</p>`,
+  paraque: `<p>fp32: <b>idénticas hasta la última cifra</b>. bf16: a lo sumo ${PL.max_diferencia_bf16.toFixed(4)} de diferencia (la promesa pedía menos de 0,05).</p>`,
+  como: async (stage, alive) => {
+    const c = lineChart(PL.fp32.map((y, i) => ({ x: i + 1, y })), { yMin: 5.68, yMax: 5.85, xLabel: "paso", yLabel: "pérdida", label: "fp32 (= antes)", yFormat: v => v.toFixed(2),
+      second: { label: "bf16", color: "#00a888", points: PL.bf16.map((y, i) => ({ x: i + 1, y })) }, tooltip: p => `paso ${p.x}: antes ${PL.antes[p.x - 1].toFixed(10)} · ahora ${PL.fp32[p.x - 1].toFixed(10)} · bf16 ${PL.bf16[p.x - 1].toFixed(4)}` });
+    stage.append(c.svg); await c.draw(1500, alive);
+    const t = el("table", { class: "t" }, el("tr", {}, ...["paso", "antes", "ahora (fp32)", "bf16"].map(h => el("th", {}, h))));
+    PL.antes.forEach((a, i) => t.append(el("tr", {}, el("td", {}, String(i + 1)), el("td", { class: "mono" }, a.toFixed(10)), el("td", { class: "mono" }, PL.fp32[i].toFixed(10)), el("td", { class: "mono" }, PL.bf16[i].toFixed(4)))));
+    stage.append(t);
+  },
+});
+block({
+  kicker: "Cambio 4", title: "El recorte, sin esperar a la GPU", map: "5 · Recorte",
+  que: `<p>La misma cuenta, pero toda en el dispositivo y con un factor <span class="mono">min(1, 1 ⁄ norma)</span> en vez de un <span class="mono">if</span>. Solo se pide el número al final.</p>`,
+  porque: `<p>Antes: un <span class="mono">.item()</span> por cada tensor de pesos (≈ 30 esperas por paso).</p>`,
+  paraque: `<p>Con el modelo de runs/tiny: norma de antes <span class="mono">${ST.norma_antes}</span>, de ahora <span class="mono">${ST.norma_ahora}</span>: iguales. Las sumas van en float64, como antes.</p>`,
+  nuevas: `<p><b>Esperar a la GPU</b>.</p>`,
+  extra: () => el("div", { class: "q6 wide how" }, code([["del", "total_norm = math.sqrt(sum(g.pow(2).sum().item() for g in gradients))"], ["add", "total_norm = torch.sqrt(sum(g.pow(2).sum().double() for g in gradients))"], ["del", "if scale < 1: ..."], ["add", "scale = torch.clamp(max_norm / (total_norm + 1e-6), max=1.0)"], ["add", "return total_norm.item()   # la única espera"]])),
+});
+block({
+  kicker: "Medido", title: "Y en esta CPU, ¿bf16 también acelera?", map: "6 · Velocidad aquí",
+  que: `<p>Tokens por segundo hacia delante con el modelo de runs/tiny (lote 32 × 128), en float32 y en bfloat16.</p>`,
+  porque: `<p>Esta máquina es un AMD EPYC (Zen 4) con instrucciones <span class="mono">avx512_bf16</span>: sabe multiplicar en bf16 por hardware, como una GPU en pequeño.</p>`,
+  paraque: `<p>Aquí bf16 fue <b>${nf(V.bf16 / V.fp32, 1)} veces</b> más rápido. Entrenaremos en casa igualmente en fp32 (los números de referencia); en la GPU, bf16.</p>`,
+  como: async (stage, alive) => {
+    const max = Math.max(V.fp32, V.bf16);
+    const rows = [["float32", V.fp32], ["bfloat16", V.bf16]].map(([n, v]) => { const f = el("div", { class: "fill" }); stage.append(el("div", { class: "hbar" }, el("b", {}, n), el("div", { class: "track" }, f), el("span", { class: "val" }, `${nf(v)} tokens/s`))); return [f, v]; });
+    await sleep(200); if (!alive()) return; rows.forEach(([f, v]) => f.style.width = v / max * 100 + "%");
+  },
+});
+block({
+  kicker: "Cambio 5", title: "Checkpoints que se leen en casa, y comparar con la misma ventana", map: "7 · Usar en casa",
+  que: `<p><span class="mono">read_checkpoint</span> pone los tensores en la CPU (aquí: <b>${D.checkpoint.device}</b>). Y <span class="mono">llm.evaluate --window</span> mide con ventanas del largo pedido.</p>`,
+  porque: `<p>Los modelos nuevos leerán 256 tokens; el de la CPU, 128. Con más texto delante, cada predicción es más fácil: la perplejidad baja aunque el modelo sea el mismo.</p>`,
+  paraque: `<p>El mismo modelo de runs/tiny, medido con ventanas de 32, 64 y 128: cuanto más largas, menor perplejidad. Por eso compararemos todos con <b>128</b>.</p>`,
+  nuevas: `<p><b>map_location</b>, <b>ventana de evaluación</b>.</p>`,
+  como: async (stage, alive) => {
+    const max = Math.max(...Object.values(WN).map(w => w.perplejidad));
+    const rows = Object.entries(WN).map(([w, v]) => { const f = el("div", { class: "fill" }); stage.append(el("div", { class: "hbar" }, el("b", {}, `ventana ${w}`), el("div", { class: "track" }, f), el("span", { class: "val" }, `perplejidad ${nf(v.perplejidad, 2)}`))); return [f, v.perplejidad]; });
+    await sleep(200); if (!alive()) return; rows.forEach(([f, v]) => f.style.width = v / max * 100 + "%");
+  },
+});
+block({
+  kicker: "Cambio 6", title: "El tamaño del modelo, con flags", map: "8 · Tamaño", arrowAfter: false,
+  que: `<p><span class="mono">--d-model --layers --heads --d-ff --context</span>. Lo que no se diga, el tamaño de siempre. Todo queda en <span class="mono">run.json</span>, y generar y evaluar lo reconstruyen solos.</p>`,
+  paraque: `<p>Los 4 tamaños de la ley de escala salen del mismo comando.</p>`,
+  extra: () => el("div", { class: "q6 wide how" }, code([["", "uv run python -m llm.train --data data/tinystories-full --out runs/L \\"], ["", "    --d-model 384 --layers 6 --heads 6 --d-ff 1024 --context 256 --max-minutes 70"], ["", "Dispositivo cuda · precisión bfloat16 · 18.301.824 parámetros   ← lo que imprimirá en la GPU"]])),
+});
+
+/* =========================== CÓMO SE CONECTA TODO =========================== */
+part("3. Cómo se conecta todo", "Conectarlo todo");
+block({
+  kicker: "Conectarlo todo", title: "Un paso real con autocast bf16, de los bytes del lote al peso corregido", map: "Un paso, entero", arrowAfter: false,
+  que: `<p>El paso medido arriba (modelo de runs/tiny, lote 32 × 128). Cada cajita: la <b>fórmula</b>, <b>con los números</b> y <b>qué significa</b>.</p>`,
+  como: async (stage, alive) => {
+    const steps = [
+      ["fwd", "Elegir", `${D.aqui.device} · ${D.aqui.precision}`, `device = cuda si hay ; precisión = bf16 si GPU con bf16, si no fp32`, `aquí: ¿GPU? ${D.aqui.cuda} → ${D.aqui.device} · ${D.aqui.precision} (para medir bf16 se fuerza --precision bf16)`, `Cambio 1.`],
+      ["fwd", "Lote → dispositivo", `${nf(ST.bytes_lote)} bytes`, `bytes = lote × contexto × 8`, `32 × 128 × 8 = ${nf(ST.bytes_lote)}`, `Lo único que viaja en cada paso (cambio 2).`],
+      ["fwd", "Multiplicar en 16 bits", ST.tipo_multiplicacion.replace("torch.", ""), `<i class="v">y</i> = bf16(<i class="v">x</i>) · bf16(<i class="v">W</i>)ᵀ`, `error de redondeo de W<sub>Q</sub>: ${R.error_medio} % de media`, `Lo que acelera la GPU (cambio 3).`],
+      ["bwd", "Pérdida en 32 bits", nf(ST.perdida_bf16, 4), `ℓ = media(logΣexp(<i class="v">s</i>) − <i class="v">s</i><sub>correcta</sub>) con <i class="v">s</i> = logits.float()`, `bf16: ${ST.perdida_bf16} · todo en fp32: ${ST.perdida_fp32}`, `La diferencia es de una diezmilésima.`],
+      ["bwd", "Gradientes", "backward", `<i class="v">g</i> = ∂ℓ ⁄ ∂<i class="v">w</i>  (en 32 bits: los pesos son float32)`, `${nf(3413120)} gradientes`, `autocast solo afecta a las cuentas de ida.`],
+      ["upd", "Recorte sin esperas", `× ${ST.escala.toFixed(4)}`, `‖<i class="v">g</i>‖ = √Σ <i class="v">g</i>² (float64) ;  <i class="v">g</i> ← <i class="v">g</i> · min(1, 1 ⁄ ‖<i class="v">g</i>‖)`, `‖g‖ = ${ST.norma_ahora.toFixed(6)} &lt; 1 → factor 1 (no recorta) · antes: ${ST.norma_antes.toFixed(6)}`, `Misma cuenta, una sola espera (cambio 4).`],
+      ["upd", "AdamW en 32 bits", "pesos nuevos", `<i class="v">w</i> ← <i class="v">w</i>(1 − lr·λ) − lr·<i class="v">m</i> ⁄ √<i class="v">v</i>`, `m y v nacieron junto a cada peso (modelo movido antes de crear AdamW)`, `Igual que en la fase 2.`],
+      ["upd", "Resultado en CPU fp32", PL.identicas ? "idéntico ✓" : "✗", `pérdidas(ahora) = pérdidas(antes)`, `${PL.fp32.slice(0, 3).map(x => x.toFixed(10)).join(" · ")} …`, `La guardia AC-cpu-identico, en verde.`],
+    ];
+    const chain = el("div", { class: "chain" }); stage.append(chain); const nodes = [], links = [];
+    steps.forEach(([kind, title, value, formula, numbers, meaning], i) => {
+      if (i) { const l = el("div", { class: `link ${kind}` }, "↓"); chain.append(l); links.push(l); }
+      const node = el("div", { class: `node ${kind}` }, el("div", { class: "num" }, String(i + 1)), el("div", {}, el("b", {}, title)), el("div", { class: "value" }, value),
+        el("div", { class: "body" }, el("div", { class: "lab" }, "Fórmula"), el("div", { class: "formula", html: formula }), el("div", { class: "lab" }, "Con los números"), el("div", { class: "nums", html: numbers }), el("div", { class: "lab" }, "Qué significa"), el("div", { html: meaning })));
+      chain.append(node); nodes.push(node);
+    });
+    for (let i = 0; i < nodes.length; i++) { if (!alive()) return; if (i) { links[i - 1].classList.add("on"); nodes[i - 1].classList.replace("on", "done"); } nodes[i].classList.add("on"); await sleep(1400); }
+    nodes[nodes.length - 1].classList.replace("on", "done");
+  },
+});
+startObserving();
+</script>
+</body>
+</html>

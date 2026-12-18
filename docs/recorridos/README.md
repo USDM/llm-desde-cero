@@ -20,3 +20,4 @@ producto final) y **el código explicado** función por función.
 | #34 Perplejidad y examen | [f4-4-evaluar.md](f4-4-evaluar.md) · 🎬 [visual](../visual/evaluar.html) |
 | #37 **Recorrido global** (todo junto) | [global.md](global.md) · 🎬 [visual](../visual/global.html) |
 | #45 Suite de la fase 3 (GPU) | [f3-1-suite.md](f3-1-suite.md) · 🎬 [visual](../visual/fase3-promesas.html) |
+| #46 El mismo código en CPU y GPU | [f3-2-gpu.md](f3-2-gpu.md) · 🎬 [visual](../visual/gpu.html) |

@@ -1,17 +1,17 @@
 schema_version: 1
 tipo: caso_de_uso
 id: CU-evaluar-modelo
-version: 1
+version: 2
 estado: vigente
 titulo: Evaluar el modelo
-sellada_en: {commit: "3ffe39b3", fecha: 2026-12-18}
+sellada_en: {commit: "cdf74baa", fecha: 2026-12-18}
 que_hace: >
   Para cada checkpoint de un entrenamiento, mide con cuentos de validación la perplejidad (entre
   cuántas palabras duda el modelo, de media) y la nota de un examen de completar la palabra.
 decide:
   agente: el código mide; los números son deterministas
   persona: elige qué entrenamiento y qué checkpoints evaluar, y qué conclusiones sacar
-entrada: python -m llm.evaluate --run DIR
+entrada: python -m llm.evaluate --run DIR [--window 128] [--device auto|cpu|cuda]
 reglas:
   - id: R1
     regla: "Perplejidad = e^(pérdida media) en las primeras 512 ventanas de 128 tokens de validación, sin solaparse."
@@ -22,6 +22,9 @@ reglas:
   - id: R3
     regla: "Acierto top-1 = la palabra tapada es la más probable; top-5 = está entre las 5 más probables."
     porque: "Con un modelo pequeño, top-1 es muy exigente; top-5 muestra si «va por buen camino»."
+  - id: R4
+    regla: "--window fija el largo de las ventanas (≤ contexto del modelo): con 128, un modelo de contexto 256 se compara con uno de 128."
+    porque: "Con más contexto, cada predicción ve más texto y acierta más: para comparar de forma justa, ventanas iguales."
 antes: [Hay un entrenamiento con checkpoints y datos preparados]
 despues: [Tabla impresa y evaluation.json en la carpeta del entrenamiento]
 contrato:
@@ -31,21 +34,22 @@ contrato:
   rechazos: ["carpeta inexistente → error con la ruta"]
 recorrido:
   pasos:
-    - {paso: 1, archivo: src/llm/evaluate.py, linea: 30, simbolo: 'raise FileNotFoundError(f"No existe {run_file}', huella: "024edd7fd36afd", que_hace: "Sin run.json, error claro con la ruta."}
-    - {paso: 2, archivo: src/llm/evaluate.py, linea: 41, simbolo: "if exam is None:  # el mismo examen para todos los checkpoints", huella: "19454dcfed7ece", que_hace: "El examen se construye una vez y se usa en todos los checkpoints.", regla: [R2]}
-    - {paso: 3, archivo: src/llm/evaluation.py, linea: 32, simbolo: "windows = min(number_of_windows, available_windows)", huella: "1d8bb6943a8ee3", que_hace: "Las primeras 512 ventanas (o las que haya), sin solaparse.", regla: [R1]}
-    - {paso: 4, archivo: src/llm/evaluation.py, linea: 42, simbolo: "return mean_loss, math.exp(mean_loss)", huella: "140244ae29e2c2", que_hace: "Perplejidad = e^(pérdida media).", regla: [R1]}
-    - {paso: 5, archivo: src/llm/evaluation.py, linea: 50, simbolo: 'if text.startswith(" ") and text[1:].isalpha()', huella: "15d92020527a7f", que_hace: "Solo se tapan palabras enteras de 3 letras o más.", regla: [R2]}
-    - {paso: 6, archivo: src/llm/evaluation.py, linea: 67, simbolo: "same_story = end_of_text_so_far[positions]", huella: "0e7e2a300f20a2", que_hace: "El contexto no cruza un fin de cuento.", regla: [R2]}
-    - {paso: 7, archivo: src/llm/evaluation.py, linea: 71, simbolo: "chosen = np.sort(np.random.default_rng(seed)", huella: "145569574adcea", que_hace: "Semilla fija: siempre las mismas preguntas.", regla: [R2]}
-    - {paso: 8, archivo: src/llm/evaluation.py, linea: 81, simbolo: "best_five = last_scores.topk(5, dim=-1).indices", huella: "0a786d50f62dd0", que_hace: "Las 5 favoritas tras el contexto; top-1 es la primera.", regla: [R3]}
-    - {paso: 9, archivo: src/llm/evaluate.py, linea: 49, simbolo: "(run_dir / RESULTS_FILENAME).write_text(", huella: "1954cc29d792cb", que_hace: "Guarda la tabla en evaluation.json."}
-usa: [CU-entrenar-modelo, CU-preparar-datos, INF-checkpoint, INF-modelo-transformer, INF-optimizacion]
+    - {paso: 1, archivo: src/llm/evaluate.py, linea: 31, simbolo: 'raise FileNotFoundError(f"No existe {run_file}', huella: "024edd7fd36afd", que_hace: "Sin run.json, error claro con la ruta."}
+    - {paso: 2, archivo: src/llm/evaluate.py, linea: 43, simbolo: "if exam is None:  # el mismo examen para todos los checkpoints", huella: "19454dcfed7ece", que_hace: "El examen se construye una vez y se usa en todos los checkpoints.", regla: [R2]}
+    - {paso: 3, archivo: src/llm/evaluation.py, linea: 39, simbolo: "windows = min(number_of_windows, available_windows)", huella: "1d8bb6943a8ee3", que_hace: "Las primeras 512 ventanas (o las que haya), sin solaparse.", regla: [R1]}
+    - {paso: 4, archivo: src/llm/evaluation.py, linea: 50, simbolo: "return mean_loss, math.exp(mean_loss)", huella: "140244ae29e2c2", que_hace: "Perplejidad = e^(pérdida media).", regla: [R1]}
+    - {paso: 5, archivo: src/llm/evaluation.py, linea: 58, simbolo: 'if text.startswith(" ") and text[1:].isalpha()', huella: "15d92020527a7f", que_hace: "Solo se tapan palabras enteras de 3 letras o más.", regla: [R2]}
+    - {paso: 6, archivo: src/llm/evaluation.py, linea: 75, simbolo: "same_story = end_of_text_so_far[positions]", huella: "0e7e2a300f20a2", que_hace: "El contexto no cruza un fin de cuento.", regla: [R2]}
+    - {paso: 7, archivo: src/llm/evaluation.py, linea: 79, simbolo: "chosen = np.sort(np.random.default_rng(seed)", huella: "145569574adcea", que_hace: "Semilla fija: siempre las mismas preguntas.", regla: [R2]}
+    - {paso: 8, archivo: src/llm/evaluation.py, linea: 90, simbolo: "best_five = last_scores.topk(5, dim=-1).indices", huella: "0a786d50f62dd0", que_hace: "Las 5 favoritas tras el contexto; top-1 es la primera.", regla: [R3]}
+    - {paso: 9, archivo: src/llm/evaluate.py, linea: 51, simbolo: "(run_dir / RESULTS_FILENAME).write_text(", huella: "044d9a94fe815e", que_hace: "Guarda la tabla en evaluation.json."}
+    - {paso: 10, archivo: src/llm/evaluation.py, linea: 34, simbolo: "context_length = window or model.context_length", huella: "0e77d9f642ae4f", que_hace: "Ventanas del largo pedido (por defecto, el contexto del modelo).", regla: [R4]}
+usa: [CU-entrenar-modelo, CU-preparar-datos, INF-checkpoint, INF-modelo-transformer, INF-optimizacion, INF-dispositivo]
 codigo:
-  - {archivo: src/llm/evaluation.py, simbolo: "def perplexity", huella: "104d5442041a7c", linea: 24}
-  - {archivo: src/llm/evaluation.py, simbolo: "def build_cloze_exam", huella: "0920e0560da8db", linea: 55}
-  - {archivo: src/llm/evaluation.py, simbolo: "def score_cloze_exam", huella: "04efea7316183f", linea: 76}
-  - {archivo: src/llm/evaluate.py, simbolo: "def run_evaluate", huella: "000d790abb8aec", linea: 26}
+  - {archivo: src/llm/evaluation.py, simbolo: "def perplexity", huella: "16a7601f632b05", linea: 25}
+  - {archivo: src/llm/evaluation.py, simbolo: "def build_cloze_exam", huella: "0920e0560da8db", linea: 63}
+  - {archivo: src/llm/evaluation.py, simbolo: "def score_cloze_exam", huella: "1286f80232e7be", linea: 84}
+  - {archivo: src/llm/evaluate.py, simbolo: "def run_evaluate", huella: "17cd0b323b6962", linea: 27}
 vigilado_por:
   - comando: uv run pytest tests/test_f4_inferencia.py -k "perplejidad or examen or evaluate"
 medido:

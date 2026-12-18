@@ -20,17 +20,20 @@ Medido: con la misma semilla, el modelo sin entrenar escribe palabras al azar y 
 9. Con top-p quedan las mejores hasta sumar p: pocas si el modelo está seguro, muchas si duda. [[9]](#ref-9)
 10. Valores sin sentido (k menor que 1, p fuera de 0–1) dan un error claro. [[10]](#ref-10)
 
+Si hay GPU, el modelo se pone en ella: los tokens viajan allí y las puntuaciones vuelven a la CPU para elegir, así que el texto es el mismo en cualquier dispositivo. [[11]](#ref-11)
+
 ## Referencias al código
 
 | # | Qué es | Ruta | Enlace |
 |---|---|---|---|
-| <a id="ref-1"></a>1 | Cargar el entrenamiento | `src/llm/generate.py:38` | [abrir](../../../src/llm/generate.py#L38) |
-| <a id="ref-2"></a>2 | La ventana | `src/llm/model/generation.py:84` | [abrir](../../../src/llm/model/generation.py#L84) |
-| <a id="ref-3"></a>3 | Temperatura y porcentajes | `src/llm/model/generation.py:56` | [abrir](../../../src/llm/model/generation.py#L56) |
-| <a id="ref-4"></a>4 | Lanzar el azar | `src/llm/model/generation.py:59` | [abrir](../../../src/llm/model/generation.py#L59) |
-| <a id="ref-5"></a>5 | Parar en el fin de cuento | `src/llm/model/generation.py:89` | [abrir](../../../src/llm/model/generation.py#L89) |
-| <a id="ref-6"></a>6 | Caché por defecto | `src/llm/generate.py:55` | [abrir](../../../src/llm/generate.py#L55) |
-| <a id="ref-7"></a>7 | Aplicar los filtros | `src/llm/model/generation.py:55` | [abrir](../../../src/llm/model/generation.py#L55) |
-| <a id="ref-8"></a>8 | top-k | `src/llm/model/generation.py:26` | [abrir](../../../src/llm/model/generation.py#L26) |
-| <a id="ref-9"></a>9 | top-p | `src/llm/model/generation.py:33` | [abrir](../../../src/llm/model/generation.py#L33) |
-| <a id="ref-10"></a>10 | Error de top-p | `src/llm/model/generation.py:23` | [abrir](../../../src/llm/model/generation.py#L23) |
+| <a id="ref-1"></a>1 | Cargar el entrenamiento | `src/llm/generate.py:39` | [abrir](../../../src/llm/generate.py#L39) |
+| <a id="ref-2"></a>2 | La ventana | `src/llm/model/generation.py:86` | [abrir](../../../src/llm/model/generation.py#L86) |
+| <a id="ref-3"></a>3 | Temperatura y porcentajes | `src/llm/model/generation.py:57` | [abrir](../../../src/llm/model/generation.py#L57) |
+| <a id="ref-4"></a>4 | Lanzar el azar | `src/llm/model/generation.py:60` | [abrir](../../../src/llm/model/generation.py#L60) |
+| <a id="ref-5"></a>5 | Parar en el fin de cuento | `src/llm/model/generation.py:91` | [abrir](../../../src/llm/model/generation.py#L91) |
+| <a id="ref-6"></a>6 | Caché por defecto | `src/llm/generate.py:57` | [abrir](../../../src/llm/generate.py#L57) |
+| <a id="ref-7"></a>7 | Aplicar los filtros | `src/llm/model/generation.py:56` | [abrir](../../../src/llm/model/generation.py#L56) |
+| <a id="ref-8"></a>8 | top-k | `src/llm/model/generation.py:27` | [abrir](../../../src/llm/model/generation.py#L27) |
+| <a id="ref-9"></a>9 | top-p | `src/llm/model/generation.py:34` | [abrir](../../../src/llm/model/generation.py#L34) |
+| <a id="ref-10"></a>10 | Error de top-p | `src/llm/model/generation.py:24` | [abrir](../../../src/llm/model/generation.py#L24) |
+| <a id="ref-11"></a>11 | Ida y vuelta a la GPU | `src/llm/model/generation.py:87` | [abrir](../../../src/llm/model/generation.py#L87) |

@@ -87,12 +87,17 @@ def cosine_learning_rate(
 
 
 def clip_gradient_norm(parameters: Iterable[torch.nn.Parameter], max_norm: float) -> float:
-    """Si la norma global de los gradientes supera max_norm, los escala. Devuelve la norma original."""
+    """Si la norma global de los gradientes supera max_norm, los escala. Devuelve la norma original.
+
+    Todo se calcula donde están los gradientes (también en la GPU) y solo se pide el número al
+    final: una espera en vez de una por tensor (D-clip-sin-esperas). Las sumas van en float64,
+    como antes, para que en CPU el resultado sea idéntico al de la fase 2.
+    """
     gradients = [parameter.grad for parameter in parameters if parameter.grad is not None]
     # Norma global: como si todos los gradientes fueran un único vector gigante.
-    total_norm = math.sqrt(sum(gradient.pow(2).sum().item() for gradient in gradients))
-    scale = max_norm / (total_norm + 1e-6)
-    if scale < 1:
-        for gradient in gradients:
-            gradient.mul_(scale)
-    return total_norm
+    total_norm = torch.sqrt(sum(gradient.pow(2).sum().double() for gradient in gradients))
+    # Factor ≤ 1: si la norma ya es pequeña, se multiplica por 1 y no cambia nada (sin «if»).
+    scale = torch.clamp(max_norm / (total_norm + 1e-6), max=1.0)
+    for gradient in gradients:
+        gradient.mul_(scale)
+    return total_norm.item()
