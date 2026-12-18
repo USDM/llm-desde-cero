@@ -1,0 +1,38 @@
+schema_version: 1
+tipo: caso_de_uso
+id: CU-generar-texto
+version: 1
+estado: vigente
+titulo: Generar texto
+que_hace: >
+  A partir de un comienzo («Once upon a time»), el modelo elige la palabra siguiente, la añade
+  y repite, hasta escribir la marca de fin de cuento o llegar al máximo de palabras.
+decide:
+  agente: el modelo propone porcentajes y el código elige según la temperatura
+  persona: elige el comienzo, cuánto escribir, la temperatura y qué checkpoint usar
+entrada: python -m llm.generate --run DIR --prompt TEXTO [--temperature T] [--max-tokens N] [--step S]
+reglas:
+  - id: R1
+    regla: "Cada palabra se elige muestreando de softmax(puntuaciones / temperatura); con temperatura 0, siempre la más probable."
+    porque: "Temperatura baja = texto seguro pero repetitivo; alta = variado pero con más errores."
+  - id: R2
+    regla: El modelo solo ve los últimos tokens que caben en su contexto (128).
+    porque: Es lo máximo que puede leer de una vez; así se puede escribir más largo que el contexto.
+  - id: R3
+    regla: Para al escribir <|endoftext|> o al llegar al máximo de tokens.
+    porque: La marca de fin de cuento es la forma del modelo de decir «he terminado».
+  - id: R4
+    regla: Con la misma semilla, el mismo texto.
+    porque: Para poder repetir y comparar (por ejemplo, el antes y el después).
+antes: [Hay un entrenamiento con checkpoints (CU-entrenar-modelo)]
+despues: [Texto impreso en la terminal]
+contrato:
+  entradas:
+    run: {tipo: carpeta del entrenamiento, obligatorio: true}
+    prompt: {tipo: texto, obligatorio: true}
+  devuelve: el comienzo seguido del texto generado
+  rechazos: ["carpeta o checkpoint inexistente → error con la ruta"]
+codigo: []
+vigilado_por:
+  - comando: uv run pytest tests/test_t7_generacion.py
+divergencias: []
