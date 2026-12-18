@@ -15,6 +15,7 @@ ejecuta el modelo; no hay números escritos a mano).
 | KV cache (PR #32) | [cache.html](cache.html) | `uv run python scripts/visual_cache.py` |
 | top-k y top-p (PR #33) | [filtros.html](filtros.html) | `uv run python scripts/visual_filtros.py` |
 | Perplejidad y examen (PR #34) | [evaluar.html](evaluar.html) | `uv run python scripts/visual_evaluar.py` |
+| **La fábrica entera, con un mismo texto (PR #37)** | [global.html](global.html) | `uv run python scripts/visual_global.py` |
 | Atención y RoPE (PR #20) · en diapositivas | [atencion-diapositivas.html](atencion-diapositivas.html) | (el mismo comando genera las dos) |
 
 Para verla: abre el `.html` en el navegador (doble clic), o sírvela con

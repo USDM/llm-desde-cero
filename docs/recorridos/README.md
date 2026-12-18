@@ -18,3 +18,4 @@ producto final) y **el código explicado** función por función.
 | #32 KV cache | [f4-2-cache.md](f4-2-cache.md) · 🎬 [visual](../visual/cache.html) |
 | #33 top-k y top-p | [f4-3-filtros.md](f4-3-filtros.md) · 🎬 [visual](../visual/filtros.html) |
 | #34 Perplejidad y examen | [f4-4-evaluar.md](f4-4-evaluar.md) · 🎬 [visual](../visual/evaluar.html) |
+| #37 **Recorrido global** (todo junto) | [global.md](global.md) · 🎬 [visual](../visual/global.html) |
