@@ -150,9 +150,14 @@ def recorta(t: str, n: int = 320) -> str:
     return t[: corte + 1] if corte > n * 0.5 else t[:n].rsplit(" ", 1)[0] + "…"
 
 
+def absolutos(h: str) -> str:
+    """En el papel no hay «páginas vecinas»: los enlaces relativos de la web (codigo-bpe.html…) pasan a model.urielsdm.com."""
+    return re.sub(r'href="(?!https?:|#|mailto:)([^"]+)"', lambda m: f'href="{WEB}{m.group(1)}"', h)
+
+
 def web(contenido: str, color: str) -> str:
     c, cs = COLORES[color]
-    return f'<div class="web" style="--c:{c};--cs:{cs}">{contenido}</div>'
+    return f'<div class="web" style="--c:{c};--cs:{cs}">{absolutos(contenido)}</div>'
 
 
 def ficha(b) -> str:
