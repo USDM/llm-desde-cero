@@ -154,21 +154,24 @@ svg .lin { fill: none; stroke: var(--c); stroke-width: 1.6; } svg .vp { fill: va
 .bloque + .bloque { border-top: 1px solid var(--linea); }
 .bloque .ceja { color: var(--c); font-size: 12.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .bloque h2 { font-size: 30px; letter-spacing: -.02em; line-height: 1.15; margin: 6px 0 8px; }
-.dibujo { padding: 16px 18px 14px; }
+.dibujo { padding: 16px 18px 0; }
 .selector { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; color: var(--gris); font-size: 13.5px; }
 .selector button { border: 1.5px solid var(--linea); background: #fff; border-radius: 999px; padding: 4px 13px; font: 13px var(--mono); }
 .selector button.sel { background: var(--cs); border-color: var(--c); font-weight: 700; }
 .escena { position: relative; overflow-x: auto; }
 .fijate { margin: 12px 0 4px; background: var(--naranja-s); border-left: 4px solid var(--naranja); border-radius: 0 10px 10px 0; padding: 11px 16px; font-size: 14.5px; animation: aparece .4s both; max-width: 680px; }
 .fijate::before { content: "Fíjate: "; font-weight: 700; }
-.ctl { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--linea); padding-top: 12px; margin-top: 10px; }
+.ctl { position: sticky; bottom: 0; z-index: 6; display: flex; align-items: center; gap: 10px; margin: 10px -18px 0; padding: 9px 18px; padding-bottom: calc(9px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--linea); border-radius: 0 0 16px 16px; box-shadow: 0 -8px 18px -10px rgba(0,0,0,.18); }
+.ctl .sigp { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctl .sigp.salta { background: var(--c); box-shadow: none; }
+.escena .on, .escena .fijate { scroll-margin: 110px 0 96px; }
 .ctl .ant { background: var(--chip); border: none; border-radius: 999px; padding: 9px 16px; font-weight: 500; }
 .ctl .sigp { background: var(--boton); color: #fff; border: none; border-radius: 999px; padding: 9px 20px; font-weight: 600; box-shadow: 0 3px 10px rgba(31,95,196,.25); }
 .ctl button:disabled { opacity: .4; cursor: default; box-shadow: none; }
 .ctl .cnt { font-size: 13px; color: var(--gris); white-space: nowrap; min-width: 70px; }
 .ctl .prog { flex: 1; height: 5px; background: var(--chip); border-radius: 3px; overflow: hidden; }
 .ctl .prog i { display: block; height: 100%; background: var(--c); border-radius: 3px; transition: width .35s; }
-.ctl .otra { background: #fff; border: 1.5px solid var(--linea); border-radius: 999px; padding: 7px 14px; font-size: 13.5px; font-weight: 500; white-space: nowrap; }
+.cab-como .otra { margin-left: auto; background: #fff; border: 1.5px solid var(--linea); border-radius: 999px; padding: 7px 14px; font-size: 13.5px; font-weight: 500; white-space: nowrap; }
 .q { display: grid; grid-template-columns: 96px 1fr; gap: 12px; align-items: baseline; margin: 0 0 6px; max-width: 900px; }
 .q p { margin: 0; font-size: 16px; color: #3a3a3c; }
 .q.prob p { font-size: 16.5px; font-weight: 600; color: var(--tinta); }
@@ -223,8 +226,12 @@ footer a { text-decoration: none; font-weight: 500; }
   .cta { margin-left: 0; flex-direction: column; align-items: stretch; width: 100%; } .cta .x { text-align: left; }
   .bloque h2 { font-size: 24px; }
   .q { grid-template-columns: 1fr; gap: 2px; } .es { grid-template-columns: 1fr; gap: 6px; } .es .fl { transform: rotate(90deg); width: 22px; }
-  .dibujo { padding: 12px; }
-  .ctl { flex-wrap: wrap; } .ctl .prog { order: 5; flex-basis: 100%; } .ctl .otra { margin-left: auto; }
+  .dibujo { padding: 12px 12px 0; }
+  .ctl { margin: 10px -12px 0; padding: 8px 12px; padding-bottom: calc(8px + env(safe-area-inset-bottom)); gap: 8px; }
+  .ctl .prog { display: none; } .ctl .ant { padding: 12px 15px; } .ctl .ant .t { display: none; }
+  .ctl .sigp { flex: 1; padding: 13px 16px; font-size: 16px; } .ctl .cnt { min-width: 0; order: -1; font-size: 12px; }
+  .cab-como .otra { padding: 5px 10px; }
+  .ctl .sigp.salta { white-space: normal; font-size: 14px; line-height: 1.25; padding: 9px 14px; min-height: 48px; }
   .barra .marca { display: none; }
   .br { grid-template-columns: auto 1fr; } .br .bv { grid-column: 1 / -1; }
   .nav .sig { margin-left: 0; width: 100%; justify-content: center; white-space: normal; text-align: center; }
@@ -314,8 +321,8 @@ D.bloques.forEach((b, k) => {
     <div class="q prob"><span class="lb">Problema</span><p>${b.problema}</p></div>
     <div class="q"><span class="lb">Qué</span><p>${b.que}</p></div>
     ${es}
-    <div class="card dibujo"><div class="cab-como"><span class="lb">Cómo</span>${selector}</div><div class="escena"><div class="cuadro"></div></div>
-      <div class="ctl"><button class="ant">‹ Anterior</button><button class="sigp">Siguiente ›</button><span class="cnt"></span><div class="prog"><i></i></div><button class="otra">↻ Ver de nuevo</button></div></div>
+    <div class="card dibujo"><div class="cab-como"><span class="lb">Cómo</span>${selector}<button class="otra">↻ Ver de nuevo</button></div><div class="escena"><div class="cuadro"></div></div>
+      <div class="ctl"><button class="ant" aria-label="Anterior">‹<span class="t"> Anterior</span></button><button class="sigp">Siguiente ›</button><span class="cnt"></span><div class="prog"><i></i></div></div></div>
     <div class="q paraque"><span class="lb">Para qué</span><p>${b.para_que}</p></div>
     <div class="nav">${ant ? `<a class="prev" href="#${ant.id}">← ${esc(nombreB(ant))}</a>` : `<a class="prev" href="#inicio">← Inicio</a>`}
       <button class="vmd" aria-expanded="false">+ Ver más detalle</button>
@@ -331,7 +338,10 @@ D.bloques.forEach((b, k) => {
     cuadro.innerHTML = p.html + (p.fijate ? `<div class="fijate">${p.fijate}</div>` : '');
     $('.cnt', sec).textContent = `Paso ${st.i + 1} de ${n}`;
     $('.prog i', sec).style.width = ((st.i + 1) / n * 100) + '%';
-    $('.ant', sec).disabled = st.i === 0; $('.sigp', sec).disabled = st.i === n - 1;
+    $('.ant', sec).disabled = st.i === 0;
+    const sp = $('.sigp', sec), ultimo = st.i === n - 1;
+    sp.classList.toggle('salta', ultimo);
+    sp.textContent = ultimo ? (sig ? `Siguiente: ${nombreB(sig)} →` : 'Siguiente: preguntas y diccionario →') : 'Siguiente ›';
   };
   // alto fijo: el del paso más alto de todas las variantes, para que la página no salte
   st.medir = () => {
@@ -340,8 +350,19 @@ D.bloques.forEach((b, k) => {
     for (const v of nombres) for (let i = 0; i < b.variantes[v].length; i++) { st.v = v; st.i = i; st.render(); alto = Math.max(alto, cuadro.offsetHeight); }
     [st.v, st.i] = guarda; st.render(); cuadro.style.minHeight = alto + 'px';
   };
-  $('.ant', sec).onclick = () => { if (st.i > 0) { st.i--; st.render(); } };
-  $('.sigp', sec).onclick = () => { if (st.i < pasos().length - 1) { st.i++; st.render(); } };
+  // si lo que cambia queda fuera de la vista, se desplaza lo justo para verlo
+  st.mostrar = () => {
+    const t = cuadro.querySelector('.fijate') || [...cuadro.querySelectorAll('.on')].pop();
+    if (t) t.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+  st.mueve = d => {
+    const n = pasos().length;
+    if (d > 0 && st.i === n - 1) { document.getElementById(sig ? sig.id : 'preguntas').scrollIntoView({ behavior: 'smooth' }); return; }
+    const j = Math.max(0, Math.min(n - 1, st.i + d)); if (j === st.i) return;
+    st.i = j; st.render(); st.mostrar();
+  };
+  $('.ant', sec).onclick = () => st.mueve(-1);
+  $('.sigp', sec).onclick = () => st.mueve(1);
   $('.otra', sec).onclick = () => { st.i = 0; st.render(); };
   sec.querySelectorAll('.selector button').forEach(btn => btn.onclick = () => {
     sec.querySelectorAll('.selector button').forEach(x => x.classList.toggle('sel', x === btn));
@@ -409,7 +430,18 @@ document.addEventListener('click', ev => {
   if (a) { cierra(); const c = document.getElementById(a.getAttribute('href').slice(1)); setTimeout(() => { c.classList.add('brilla'); setTimeout(() => c.classList.remove('brilla'), 1600); }, 400); return; }
   if (!ev.target.closest('.pop')) cierra();
 });
-addEventListener('keydown', ev => { if (ev.key === 'Escape') cierra(); });
+addEventListener('keydown', ev => {
+  if (ev.key === 'Escape') return cierra();
+  if (!['ArrowRight', 'ArrowLeft'].includes(ev.key) || ev.altKey || ev.ctrlKey || ev.metaKey || ev.target.closest('input, textarea, select')) return;
+  // el bloque cuya barra de controles está a la vista (pegada abajo o en su sitio): la más cercana al borde inferior
+  let mejor = null, dist = Infinity;
+  for (const st of ESTADO) {
+    const r = $('.ctl', st.sec).getBoundingClientRect();
+    if (r.top >= 0 && r.bottom <= innerHeight + 1 && innerHeight - r.bottom < dist) { dist = innerHeight - r.bottom; mejor = st; }
+  }
+  if (!mejor) return;
+  ev.preventDefault(); mejor.mueve(ev.key === 'ArrowRight' ? 1 : -1);
+});
 </script>
 </body>
 </html>
