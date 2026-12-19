@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>El código paso a paso: aprender las fusiones (learn_merges_naive)</title>
+<style>
+:root { --azul: #257de0; --naranja: #f47230; --aqua: #00a888; --amarillo: #f2a600; --tinta: #1e1e1c; --gris: #6b6b66; --borde: #dcdcd6; --suave: #f6f6f3; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--tinta); background: #fff; }
+main { max-width: 1240px; margin: 0 auto; padding: 18px 20px 60px; }
+h1 { font-size: 26px; margin: 4px 0 6px; }
+.lead { color: #3a3a37; max-width: 900px; }
+.mono, code { font-family: ui-monospace, Menlo, Consolas, monospace; }
+code { background: var(--suave); padding: 0 4px; border-radius: 4px; font-size: 13px; }
+.frase { border: 2px solid var(--azul); background: #f2f7fd; border-radius: 10px; padding: 10px 14px; margin: 12px 0; max-width: 980px; }
+.frase .qt { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--azul); }
+.barra { position: sticky; top: 0; z-index: 5; background: rgba(255,255,255,.96); border-bottom: 1px solid var(--borde); padding: 10px 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.barra button { border: 1px solid var(--borde); background: #fff; border-radius: 8px; padding: 6px 11px; font-size: 14px; cursor: pointer; }
+.barra button.prim { background: var(--azul); color: #fff; border-color: var(--azul); min-width: 96px; }
+.barra input[type=range] { flex: 1; min-width: 180px; }
+.barra .cuenta { font: 13px ui-monospace, Menlo, monospace; color: var(--gris); min-width: 110px; text-align: right; }
+.barra select { border: 1px solid var(--borde); border-radius: 8px; padding: 5px; }
+.efecto { margin: 14px 0 4px; }
+.efecto .qt, .panel .qt { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--gris); margin-bottom: 6px; }
+.texto { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; padding: 10px; background: var(--suave); border-radius: 10px; }
+.palabra-txt { display: inline-flex; gap: 1px; }
+.pz { display: inline-block; font: 15px ui-monospace, Menlo, monospace; padding: 2px 5px; border: 1.5px solid #c9c9c3; border-radius: 5px; background: #fff; transition: all .35s; white-space: pre; }
+.pz.nueva { background: #dff5ee; border-color: var(--aqua); }
+.pz.par { background: #fde7d9; border-color: var(--naranja); }
+.cols { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 18px; margin-top: 14px; }
+@media (max-width: 900px) { .cols { grid-template-columns: 1fr; } }
+.codigo { background: #1f2430; color: #e6e6e1; border-radius: 10px; padding: 10px 0; font: 13.5px/1.65 ui-monospace, Menlo, monospace; overflow-x: auto; }
+.codigo .ln { display: grid; grid-template-columns: 52px 1fr; padding-right: 12px; transition: background .25s; border-left: 4px solid transparent; }
+.codigo .ln > span:last-child { white-space: pre; }
+.codigo .ln .n { color: #6f7889; text-align: right; padding-right: 12px; user-select: none; }
+.codigo .ln.on { background: #33405c; border-left-color: var(--amarillo); }
+.codigo .ln.on .n { color: var(--amarillo); font-weight: 700; }
+.codigo .ln.hecha { background: #262c3a; }
+.codigo .com { color: #9fb6a0; } .codigo .kw { color: #8fc3ff; }
+.archivo { font: 12px ui-monospace, Menlo, monospace; color: var(--gris); margin-bottom: 4px; }
+.explica { margin-top: 10px; border: 1.5px solid var(--amarillo); background: #fff9ea; border-radius: 10px; padding: 10px 14px; min-height: 92px; }
+.explica .t { font-weight: 700; margin-bottom: 3px; }
+.panel { border: 1px solid var(--borde); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; background: #fff; }
+.vars { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font: 13.5px ui-monospace, Menlo, monospace; }
+.vars .k { color: var(--gris); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+td, th { padding: 4px 6px; border-bottom: 1px solid #ededE8; text-align: left; }
+th { font-size: 12px; color: var(--gris); font-weight: 600; }
+td.n { text-align: right; font-family: ui-monospace, Menlo, monospace; }
+tr.on { background: #eef5fd; }
+tr.sumada { background: #fde7d9; }
+tr.mejor { background: #dff5ee; font-weight: 700; }
+.pulso { animation: pulso .6s ease; }
+@keyframes pulso { 0% { transform: scale(1.35); color: var(--naranja); } 100% { transform: scale(1); } }
+.fus { display: inline-block; margin: 3px 6px 3px 0; font: 14px ui-monospace, Menlo, monospace; border: 1.5px solid var(--aqua); background: #f0faf7; border-radius: 6px; padding: 2px 8px; }
+.conteo { max-height: 330px; overflow-y: auto; }
+.leyenda { font-size: 12.5px; color: var(--gris); margin-top: 6px; }
+.leyenda span { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin: 0 4px 0 10px; }
+</style>
+</head>
+<body>
+<main>
+<h1>El código, paso a paso: aprender las fusiones del tokenizador</h1>
+<p class="lead">Esta página ejecuta, línea a línea, la función <code>learn_merges_naive</code> del proyecto (la versión «de libro» de cómo el tokenizador aprende sus fusiones) con un texto de ejemplo. A la izquierda, el código real con la línea que se está ejecutando; a la derecha, cómo quedan las variables; arriba, el efecto sobre el texto entero. Todo lo calcularon las funciones reales de <span class="mono">src/llm/tokenizer/bpe.py</span>.</p>
+<div class="frase"><div class="qt">En una frase</div><div>En cada ronda se recorren todas las palabras, se cuenta cuántas veces aparece cada pareja de piezas vecinas (sumando lo que se repite cada palabra), se elige la pareja más frecuente, se apunta como fusión y se reescriben todas las palabras con esa pareja ya unida; tras varias rondas, las palabras frecuentes quedan en una sola pieza.</div></div>
+<div class="barra">
+  <button id="inicio" title="al principio">« inicio</button>
+  <button id="atras" title="paso anterior (←)">◀ paso</button>
+  <button id="play" class="prim">▶ Reproducir</button>
+  <button id="adelante" title="paso siguiente (→)">paso ▶</button>
+  <button id="ronda" title="hasta la siguiente fusión">siguiente fusión »</button>
+  <select id="vel"><option value="1400">lento</option><option value="700" selected>normal</option><option value="250">rápido</option></select>
+  <input type="range" id="barra" min="0" value="0">
+  <span class="cuenta" id="cuenta"></span>
+</div>
+<div class="efecto"><div class="qt">El efecto: cómo va quedando el texto entero</div><div class="texto" id="texto"></div>
+<div class="leyenda"><span style="background:#fde7d9;border:1.5px solid #f47230"></span>la pareja que se está contando o fusionando<span style="background:#dff5ee;border:1.5px solid #00a888"></span>piezas nuevas (fusiones ya aprendidas)</div></div>
+<div class="cols">
+  <div>
+    <div class="archivo" id="archivo"></div>
+    <div class="codigo" id="codigo"></div>
+    <div class="explica"><div class="t" id="et"></div><div id="ex"></div></div>
+    <div class="panel" style="margin-top:12px"><div class="qt">merges · las fusiones aprendidas, en orden</div><div id="fusiones"></div></div>
+  </div>
+  <div>
+    <div class="panel"><div class="qt">Variables ahora</div><div class="vars" id="vars"></div></div>
+    <div class="panel"><div class="qt">pair_counts · el contador de parejas de esta ronda</div><div class="conteo"><table id="conteo"></table></div></div>
+    <div class="panel"><div class="qt">words · las palabras, en piezas, y cuántas veces aparecen</div><table id="palabras"></table></div>
+  </div>
+</div>
+</main>
+<script>
+const D = __DATOS__;
+const E = D.eventos;
+const $ = id => document.getElementById(id);
+const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const KW = /\b(def|for|in|if|not|return|break|dict|list|Counter)\b/g;
+function colorea(line) {
+  const h = line.indexOf("#");
+  const body = h >= 0 ? line.slice(0, h) : line, com = h >= 0 ? line.slice(h) : "";
+  return esc(body).replace(KW, '<span class="kw">$1</span>') + (com ? `<span class="com">${esc(com)}</span>` : "");
+}
+$("archivo").textContent = `${D.archivo}:${D.primera_linea} · learn_merges_naive`;
+const lineas = D.codigo.map((l, i) => { const d = document.createElement("div"); d.className = "ln"; d.innerHTML = `<span class="n">${D.primera_linea + i}</span><span>${colorea(l) || " "}</span>`; $("codigo").append(d); return d; });
+$("barra").max = E.length - 1;
+
+let paso = 0, timer = null, anteriorConteo = {};
+function chip(p, cls = "") { return `<span class="pz ${cls}">${esc(p)}</span>`; }
+function pinta(i) {
+  const ev = E[i], f = ev.foco || {};
+  lineas.forEach((l, k) => { l.classList.toggle("on", k === ev.linea); });
+  $("et").textContent = ev.titulo; $("ex").innerHTML = ev.texto;
+  $("cuenta").textContent = `paso ${i + 1} / ${E.length}`; $("barra").value = i;
+  const nuevas = new Set(ev.fusiones.map(x => x[2]));
+  const parL = f.pareja ? f.pareja.split("+") : null;
+  // el efecto en el texto
+  $("texto").innerHTML = ev.texto_piezas.map(ps => `<span class="palabra-txt">${ps.map((p, k) => {
+    let cls = nuevas.has(p) ? "nueva" : "";
+    if (f.nueva && p === f.nueva) cls = "par";
+    if (f.pareja && f.palabra && ps.join("|") === f.palabra.join("|") && (k === f.posicion || k === f.posicion + 1)) cls = "par";
+    if (f.mejor && !f.nueva) { const [a, b] = f.mejor.split("+"); if ((p === a && ps[k + 1] === b) || (p === b && ps[k - 1] === a)) cls = "par"; }
+    return chip(p, cls);
+  }).join("")}</span>`).join("");
+  // variables
+  const v = [["ronda", f.ronda ?? "—"], ["word", f.palabra ? f.palabra.join(" · ") : "—"], ["frequency", f.frecuencia ?? "—"], ["pair", f.pareja ?? "—"], ["best_pair", f.mejor ?? "—"], ["len(merges)", ev.fusiones.length]];
+  $("vars").innerHTML = v.map(([k, x]) => `<span class="k">${k}</span><span>${esc(String(x))}</span>`).join("");
+  // palabras
+  $("palabras").innerHTML = "<tr><th>palabra (en piezas)</th><th>veces</th></tr>" + ev.palabras.map(([ps, n]) => {
+    const esta = f.palabra && ps.join("|") === f.palabra.join("|");
+    const piezas = ps.map((p, k) => chip(p, esta && f.posicion !== undefined && (k === f.posicion || k === f.posicion + 1) ? "par" : (nuevas.has(p) ? "nueva" : ""))).join("");
+    return `<tr class="${esta ? "on" : ""}"><td>${piezas}</td><td class="n">${n}</td></tr>`;
+  }).join("");
+  // conteo
+  const actual = Object.fromEntries(ev.conteo);
+  $("conteo").innerHTML = "<tr><th>pareja</th><th>veces</th></tr>" + (ev.conteo.length ? ev.conteo.map(([k, n]) => {
+    const cls = f.mejor === k ? "mejor" : (f.sumada === k ? "sumada" : "");
+    const late = f.sumada === k && anteriorConteo[k] !== n ? "pulso" : "";
+    return `<tr class="${cls}"><td class="mono">${esc(k)}</td><td class="n"><span class="${late}" style="display:inline-block">${n}</span></td></tr>`;
+  }).join("") : `<tr><td colspan="2" style="color:#999">(vacío)</td></tr>`);
+  anteriorConteo = actual;
+  // fusiones
+  $("fusiones").innerHTML = ev.fusiones.length ? ev.fusiones.map(([a, b, c], k) => `<span class="fus">${k}: ${esc(a)} + ${esc(b)} → ${esc(c)}</span>`).join("") : '<span style="color:#999">(ninguna todavía)</span>';
+}
+function ir(i) { paso = Math.max(0, Math.min(E.length - 1, i)); pinta(paso); }
+function parar() { clearInterval(timer); timer = null; $("play").textContent = "▶ Reproducir"; }
+function reproducir() {
+  if (timer) return parar();
+  if (paso >= E.length - 1) ir(0);
+  $("play").textContent = "⏸ Pausa";
+  timer = setInterval(() => { if (paso >= E.length - 1) return parar(); ir(paso + 1); }, +$("vel").value);
+}
+$("play").onclick = reproducir;
+$("adelante").onclick = () => { parar(); ir(paso + 1); };
+$("atras").onclick = () => { parar(); ir(paso - 1); };
+$("inicio").onclick = () => { parar(); ir(0); };
+$("ronda").onclick = () => { parar(); let i = paso + 1; while (i < E.length - 1 && D.codigo[E[i].linea].indexOf("merges.append") < 0) i++; ir(i); };
+$("barra").oninput = e => { parar(); ir(+e.target.value); };
+$("vel").onchange = () => { if (timer) { parar(); reproducir(); } };
+document.addEventListener("keydown", e => { if (e.key === "ArrowRight") { parar(); ir(paso + 1); } if (e.key === "ArrowLeft") { parar(); ir(paso - 1); } if (e.key === " ") { e.preventDefault(); reproducir(); } });
+ir(0);
+</script>
+</body>
+</html>
