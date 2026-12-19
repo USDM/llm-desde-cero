@@ -78,10 +78,10 @@ def trace() -> dict:
                      {"ronda": round_number + 1, "palabra": [show(p) for p in word], "frecuencia": frequency})
             for index, pair in enumerate(adjacent_pairs(word)):
                 key = show(pair[0]) + "+" + show(pair[1])
-                snapshot("for_pair", f"Pareja {key}", f"Pareja vecina número {index + 1} de «{name}»: <b>{key}</b>.", words, counts, merges,
+                snapshot("for_pair", f"Mirar la pareja {key}", f"Pareja vecina número {index + 1} de «{name}»: <b>{key}</b>.", words, counts, merges,
                          {"ronda": round_number + 1, "palabra": [show(p) for p in word], "frecuencia": frequency, "posicion": index, "pareja": key})
                 counts[pair] = counts.get(pair, 0) + frequency
-                snapshot("count", f"{key} += {frequency}", f"Sumamos la frecuencia de la palabra ({frequency}) al contador de <b>{key}</b>: ahora vale <b>{counts[pair]}</b>.", words, counts, merges,
+                snapshot("count", f"Contar {key}: van {counts[pair]}", f"Sumamos la frecuencia de la palabra ({frequency}) al contador de <b>{key}</b>: ahora vale <b>{counts[pair]}</b>.", words, counts, merges,
                          {"ronda": round_number + 1, "palabra": [show(p) for p in word], "frecuencia": frequency, "posicion": index, "pareja": key, "sumada": key})
         snapshot("if_empty", "¿Queda algo que contar?", f"Hay {len(counts)} parejas distintas: seguimos (si no hubiera ninguna, todas las palabras serían ya una sola pieza y se pararía).", words, counts, merges, {"ronda": round_number + 1})
         best = pick_most_frequent_pair(counts)
