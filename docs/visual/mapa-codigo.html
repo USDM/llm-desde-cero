@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mapa del código · La fábrica entera</title>
+<style>
+:root { --azul: #0a66e4; --tinta: #1d1d1f; --gris: #6e6e73; --linea: #ececf0; --fondo: #f5f5f7;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Helvetica Neue", "Segoe UI", Roboto, sans-serif;
+  --mono: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 var(--sans); color: var(--tinta); background: var(--fondo); -webkit-font-smoothing: antialiased; }
+main { max-width: 900px; margin: 0 auto; padding: 56px 22px 80px; }
+.volver { color: var(--azul); text-decoration: none; font-weight: 500; font-size: 15px; }
+h1 { font-size: 40px; letter-spacing: -.02em; margin: 14px 0 8px; }
+.lead { color: var(--gris); font-size: 19px; margin: 0 0 32px; }
+.lista { background: #fff; border-radius: 18px; box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 4px 16px rgba(0,0,0,.05); }
+.fila { display: flex; gap: 16px; padding: 18px 22px; border-bottom: 1px solid var(--linea); }
+.fila:last-child { border-bottom: none; }
+.n { flex: 0 0 28px; height: 28px; border-radius: 50%; color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; font-size: 14px; }
+.e1, .e2 { background: #7c4dcc; } .e3, .e4, .e5 { background: #1f5fc4; } .e6 { background: #ef6c00; } .e7 { background: #2e7d32; } .e8, .e9 { background: #c99a06; }
+.fila b { font-size: 17px; } .fila code { display: block; font: 13px var(--mono); color: var(--gris); margin: 2px 0 6px; }
+.fn { font: 13.5px var(--mono); } .ln { font-size: 14px; color: var(--gris); margin-top: 6px; }
+.ln a { color: var(--azul); text-decoration: none; font-weight: 500; }
+footer { color: #86868b; font-size: 13px; margin-top: 32px; }
+</style>
+</head>
+<body>
+<main>
+  <a class="volver" href="global.html">‹ La fábrica entera</a>
+  <h1>Mapa del código</h1>
+  <p class="lead">Para quien programa: en qué archivo y en qué función vive cada estación de la fábrica, y la página que la recorre línea a línea.</p>
+  <div class="lista"><div class="fila"><span class="n e1">1</span><div><b>Partir</b><code>src/llm/tokenizer/bpe.py · tokenizer.py</code><div class="fn">train_bpe · learn_merges · pretokenize · Tokenizer.encode / decode · apply_merges</div><div class="ln">Paso a paso: <a href="codigo-bpe.html">aprender las fusiones</a> · <a href="codigo-apply-merges.html">partir una palabra</a></div></div></div><div class="fila"><span class="n e2">2</span><div><b>Preparar</b><code>src/llm/training/data.py · src/llm/data.py</code><div class="fn">prepare_token_files · encode_file_in_parallel · get_batch</div><div class="ln">Paso a paso: <a href="codigo-get-batch.html">sacar un lote</a></div></div></div><div class="fila"><span class="n e3">3</span><div><b>Significado</b><code>src/llm/model/layers.py</code><div class="fn">Embedding · Linear</div><div class="ln">Paso a paso: <a href="codigo-embedding.html">Embedding</a> · <a href="codigo-linear.html">Linear</a></div></div></div><div class="fila"><span class="n e4">4</span><div><b>Contexto</b><code>src/llm/model/attention.py · layers.py · transformer.py</code><div class="fn">MultiHeadSelfAttention · scaled_dot_product_attention · RoPE · RMSNorm · SwiGLU · TransformerBlock</div><div class="ln">Paso a paso: <a href="codigo-atencion.html">atención</a> · <a href="codigo-atencion-cabezas.html">cabezas</a> · <a href="codigo-rmsnorm.html">RMSNorm</a> · <a href="codigo-swiglu.html">SwiGLU</a> · <a href="codigo-bloque.html">bloque</a></div></div></div><div class="fila"><span class="n e5">5</span><div><b>Apostar</b><code>src/llm/model/transformer.py · layers.py</code><div class="fn">TransformerLM.forward · softmax</div><div class="ln">Paso a paso: <a href="codigo-modelo.html">el modelo</a> · <a href="codigo-softmax.html">softmax</a></div></div></div><div class="fila"><span class="n e6">6</span><div><b>Nota</b><code>src/llm/training/loss.py</code><div class="fn">cross_entropy</div><div class="ln">Paso a paso: <a href="codigo-perdida.html">la pérdida</a></div></div></div><div class="fila"><span class="n e7">7</span><div><b>Aprender</b><code>src/llm/training/optimizer.py · loop.py · train.py</code><div class="fn">AdamW · cosine_learning_rate · clip_gradient_norm · train_one_step</div><div class="ln">Paso a paso: <a href="codigo-adamw.html">AdamW</a> · <a href="codigo-learning-rate.html">learning rate</a> · <a href="codigo-recorte.html">recorte</a> · <a href="codigo-paso-entrenamiento.html">un paso</a></div></div></div><div class="fila"><span class="n e8">8</span><div><b>Escribir</b><code>src/llm/model/generation.py · attention.py</code><div class="fn">choose_next_token · filter_logits · generate · KVCache</div><div class="ln">Paso a paso: <a href="codigo-elegir-palabra.html">elegir</a> · <a href="codigo-filtros.html">filtros</a> · <a href="codigo-cache.html">caché</a></div></div></div><div class="fila"><span class="n e9">9</span><div><b>Examen</b><code>src/llm/evaluation.py · evaluate.py</code><div class="fn">perplexity · build_cloze_exam · score_cloze_exam</div><div class="ln">Paso a paso: <a href="codigo-perplejidad.html">perplejidad</a></div></div></div></div>
+  <footer>Modelo de runs/tiny · paso 702 · generado con scripts/visual_global.py</footer>
+</main>
+</body>
+</html>

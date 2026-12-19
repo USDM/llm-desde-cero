@@ -11,3 +11,7 @@ __pycache__/
 *.py[cod]
 .venv/
 .pytest_cache/
+
+# Libro: el HTML intermedio y las fuentes copiadas se regeneran
+docs/libro/libro.html
+docs/libro/fuentes/

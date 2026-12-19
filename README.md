@@ -50,3 +50,8 @@ Cada PR trae un recorrido en `docs/recorridos/` (la fábrica + el código explic
 - `tests/` — tests de cada pieza.
 - `docs/notas/` — notas de aprendizaje por clase.
 - `data/` — datasets descargados (ignorado por git).
+
+## Licencia
+
+- El código: [MIT](LICENSE).
+- El libro, las páginas visuales y la documentación: [CC BY 4.0](LICENSE-CONTENIDO.md).
