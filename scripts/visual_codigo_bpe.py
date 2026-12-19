@@ -4,6 +4,10 @@ La traza (qué línea se ejecuta y cómo quedan las variables) se produce con la
 src/llm/tokenizer/bpe.py sobre un texto de ejemplo, y se comprueba que las fusiones que salen son
 exactamente las que devuelve learn_merges_naive.
 
+Cada paso lleva, además del estado, dos resúmenes para avanzar más rápido:
+  - «palabra»: en el último recuento de cada palabra, cuánto sumó cada una de sus parejas;
+  - «ronda»: al reescribir las palabras, qué pareja ganó la ronda y en qué se convirtió.
+
 Uso:  uv run python scripts/visual_codigo_bpe.py
 """
 
@@ -21,82 +25,114 @@ from llm.tokenizer.bpe import (  # noqa: E402
 TEXT = "the cat sat on the mat. the cat ate the hat."
 ROUNDS = 4
 OUTPUT = ROOT / "docs" / "visual" / "codigo-bpe.html"
+LINES = {
+    "def": "def learn_merges_naive", "words": "words = dict(word_frequencies)", "merges": "merges: list[Merge] = []",
+    "for_round": "for _ in range(number_of_merges)", "counter": "pair_counts: Counter[Merge] = Counter()",
+    "for_word": "        for word, frequency in words.items():", "for_pair": "for pair in adjacent_pairs(word)",
+    "count": "pair_counts[pair] += frequency", "if_empty": "if not pair_counts", "best": "best_pair = pick_most_frequent_pair",
+    "append": "merges.append(best_pair)", "rewrite": "words = {merge_pair_in_word", "return": "return merges",
+}
+PHASE = {"def": "Preparación", "words": "Preparación", "merges": "Preparación", "for_round": "Empieza la ronda", "counter": "Contando parejas",
+         "for_word": "Contando parejas", "for_pair": "Contando parejas", "count": "Contando parejas", "if_empty": "Eligiendo la ganadora",
+         "best": "Eligiendo la ganadora", "append": "Eligiendo la ganadora", "rewrite": "Fusionando", "return": "Terminado"}
 
 
 def show(piece: bytes) -> str:
     return piece.decode("utf-8", errors="replace").replace(" ", "␣")
 
 
-def line_of(code_lines: list[str], fragment: str) -> int:
-    hits = [i for i, line in enumerate(code_lines) if fragment in line]
-    assert len(hits) == 1, (fragment, hits)
-    return hits[0]
+def pair_text(pair) -> str:
+    return f"{show(pair[0])} {show(pair[1])}"
+
+
+def veces(n: int) -> str:
+    return f"{n} {'vez' if n == 1 else 'veces'}"
 
 
 def trace() -> dict:
     code, first_line = fuente("src/llm/tokenizer/bpe.py", "learn_merges_naive")
     lines = code.split("\n")
-    L = {name: line_of(lines, fragment) for name, fragment in {
-        "def": "def learn_merges_naive", "words": "words = dict(word_frequencies)", "merges": "merges: list[Merge] = []",
-        "for_round": "for _ in range(number_of_merges)", "counter": "pair_counts: Counter[Merge] = Counter()",
-        "for_word": "        for word, frequency in words.items():", "for_pair": "for pair in adjacent_pairs(word)",
-        "count": "pair_counts[pair] += frequency", "if_empty": "if not pair_counts", "best": "best_pair = pick_most_frequent_pair",
-        "append": "merges.append(best_pair)", "rewrite": "words = {merge_pair_in_word", "return": "return merges"}.items()}
+    L = {}
+    for name, fragment in LINES.items():
+        hits = [i for i, line in enumerate(lines) if fragment in line]
+        assert len(hits) == 1, (fragment, hits)
+        L[name] = hits[0]
 
     word_frequencies = count_word_frequencies(TEXT, ["<|endoftext|>"])
     pretokens = pretokenize(TEXT)
     events = []
 
-    def snapshot(line, title, text, words, counts=None, merges=(), focus=None):
-        events.append({
-            "linea": L[line], "titulo": title, "texto": text,
-            "palabras": [[[show(p) for p in w], n] for w, n in words.items()],
-            "conteo": [[show(a) + "+" + show(b), n] for (a, b), n in sorted((counts or {}).items(), key=lambda kv: (-kv[1], kv[0]))],
-            "fusiones": [[show(a), show(b), show(a + b)] for a, b in merges],
-            "foco": focus or {},
-            # Cómo queda el texto entero con las piezas actuales (el efecto):
-            "texto_piezas": [[show(p) for p in segment(pt, words)] for pt in pretokens],
-        })
-
     def segment(pretoken: str, words) -> tuple:
-        target = tuple(bytes([b]) for b in pretoken.encode())
-        joined = b"".join(target)
+        joined = pretoken.encode()
         return next(w for w in words if b"".join(w) == joined)
 
-    snapshot("def", "Entrada", "Empezamos con las palabras del texto ya contadas y partidas en bytes sueltos (eso lo hizo <code>count_word_frequencies</code>). Cada palabra lleva su espacio delante (␣).", word_frequencies)
+    def snapshot(kind, title, text, words, counts=None, merges=(), focus=None, **extra):
+        events.append({
+            "tipo": kind, "linea": L[kind], "fase": PHASE[kind], "titulo": title, "texto": text,
+            "palabras": [[[show(p) for p in w], n] for w, n in words.items()],
+            "conteo": [[[show(a), show(b)], n] for (a, b), n in sorted((counts or {}).items(), key=lambda kv: (-kv[1], kv[0]))],
+            "fusiones": [[show(a), show(b), show(a + b)] for a, b in merges],
+            "foco": focus or {},
+            "texto_piezas": [[show(p) for p in segment(pt, words)] for pt in pretokens],
+            **extra,
+        })
+
+    snapshot("def", "Empieza con las palabras ya contadas",
+             f"El texto se partió en palabras (cada una con su espacio delante, «␣») y cada palabra en letras sueltas. Hay {len(word_frequencies)} palabras distintas; cada una sabe cuántas veces aparece.",
+             word_frequencies)
     words = dict(word_frequencies)
-    snapshot("words", "Copiar las palabras", f"<code>words</code> es una copia: {len(words)} palabras distintas, cada una con cuántas veces aparece.", words)
+    snapshot("words", "Copia las palabras", f"<code>words</code> es una copia de esas {len(words)} palabras, con sus veces. El programa la irá cambiando.", words)
     merges = []
-    snapshot("merges", "Lista de fusiones vacía", "<code>merges</code> guardará las fusiones aprendidas, en orden. Ahora está vacía.", words)
-    for round_number in range(ROUNDS):
-        snapshot("for_round", f"Ronda {round_number + 1} de {ROUNDS}", f"Empieza la ronda {round_number + 1}. En cada ronda se aprende UNA fusión.", words, merges=merges, focus={"ronda": round_number + 1})
+    snapshot("merges", "Prepara la lista de fusiones", "<code>merges</code> guardará, en orden, las parejas que aprenda a juntar. Empieza vacía.", words)
+    for round_number in range(1, ROUNDS + 1):
+        ronda = {"ronda": round_number}
+        snapshot("for_round", f"Empieza la ronda {round_number}", f"En cada ronda el programa aprende <b>una</b> fusión: la pareja de piezas vecinas que más se repite.", words, merges=merges, focus=ronda)
         counts = {}
-        snapshot("counter", "Contador vacío", "<code>pair_counts</code> empieza vacío: vamos a contar todas las parejas vecinas de todas las palabras.", words, counts, merges, {"ronda": round_number + 1})
-        for word, frequency in words.items():
+        snapshot("counter", "Pone el recuento a cero", "<code>pair_counts</code> empieza vacío: ahora va a recorrer todas las palabras y contar sus parejas.", words, counts, merges, ronda)
+        for word_index, (word, frequency) in enumerate(words.items()):
             name = "".join(show(p) for p in word)
-            snapshot("for_word", f"Palabra «{name}»", f"Miramos la palabra «{name}», que aparece {frequency} {'vez' if frequency == 1 else 'veces'} en el texto.", words, counts, merges,
-                     {"ronda": round_number + 1, "palabra": [show(p) for p in word], "frecuencia": frequency})
-            for index, pair in enumerate(adjacent_pairs(word)):
-                key = show(pair[0]) + "+" + show(pair[1])
-                snapshot("for_pair", f"Mirar la pareja {key}", f"Pareja vecina número {index + 1} de «{name}»: <b>{key}</b>.", words, counts, merges,
-                         {"ronda": round_number + 1, "palabra": [show(p) for p in word], "frecuencia": frequency, "posicion": index, "pareja": key})
-                counts[pair] = counts.get(pair, 0) + frequency
-                snapshot("count", f"Contar {key}: van {counts[pair]}", f"Sumamos la frecuencia de la palabra ({frequency}) al contador de <b>{key}</b>: ahora vale <b>{counts[pair]}</b>.", words, counts, merges,
-                         {"ronda": round_number + 1, "palabra": [show(p) for p in word], "frecuencia": frequency, "posicion": index, "pareja": key, "sumada": key})
-        snapshot("if_empty", "¿Queda algo que contar?", f"Hay {len(counts)} parejas distintas: seguimos (si no hubiera ninguna, todas las palabras serían ya una sola pieza y se pararía).", words, counts, merges, {"ronda": round_number + 1})
+            pieces = [show(p) for p in word]
+            pairs = adjacent_pairs(word)
+            base = {**ronda, "palabra": pieces, "indice_palabra": word_index, "frecuencia": frequency}
+            snapshot("for_word", f"Lee la palabra «{name}»",
+                     f"Aparece {veces(frequency)} en el texto y tiene {len(word)} piezas, así que tiene {len(pairs)} {'pareja vecina' if len(pairs) == 1 else 'parejas vecinas'} que contar.",
+                     words, counts, merges, base)
+            sums = []
+            for index, pair in enumerate(pairs):
+                key = [show(pair[0]), show(pair[1])]
+                focus = {**base, "posicion": index, "pareja": key}
+                snapshot("for_pair", f"Mira la pareja «{pair_text(pair)}»",
+                         f"Es la pareja {index + 1} de {len(pairs)} de «{name}»: las piezas <b>{show(pair[0])}</b> y <b>{show(pair[1])}</b>, una al lado de la otra.",
+                         words, counts, merges, focus)
+                before = counts.get(pair, 0)
+                counts[pair] = before + frequency
+                sums.append(f"{pair_text(pair)} ({before} → {counts[pair]})")
+                extra = {}
+                if index == len(pairs) - 1:
+                    extra["resumen_palabra"] = {
+                        "titulo": f"Cuenta las parejas de «{name}»",
+                        "texto": f"«{name}» aparece {veces(frequency)}, así que cada una de sus {len(pairs)} parejas suma {frequency}: " + ", ".join(sums) + "."}
+                snapshot("count", f"Suma {frequency} a la pareja «{pair_text(pair)}»",
+                         f"La palabra «{name}» aparece {veces(frequency)} en el texto, así que su pareja <b>{pair_text(pair)}</b> gana {frequency} {'punto' if frequency == 1 else 'puntos'}: pasa de {before} a {counts[pair]}.",
+                         words, counts, merges, {**focus, "sumada": key, "antes": before}, **extra)
+        snapshot("if_empty", "¿Queda algo por juntar?", f"Contó {len(counts)} parejas distintas, así que sigue. (Si no hubiera ninguna, todo serían ya piezas sueltas y pararía.)", words, counts, merges, ronda)
         best = pick_most_frequent_pair(counts)
-        key = show(best[0]) + "+" + show(best[1])
-        ties = [show(a) + "+" + show(b) for (a, b), n in counts.items() if n == counts[best] and (a, b) != best]
-        tie_text = f" Empata con {', '.join(ties)}: gana la mayor comparando los bytes, para que el resultado sea siempre el mismo." if ties else ""
-        snapshot("best", f"La más frecuente: {key}", f"La pareja que más aparece es <b>{key}</b> ({counts[best]} veces).{tie_text}", words, counts, merges, {"ronda": round_number + 1, "mejor": key})
+        key = [show(best[0]), show(best[1])]
+        ties = [pair_text(p) for p, n in counts.items() if n == counts[best] and p != best]
+        tie_text = f" Empata con {', '.join(ties)}: en un empate gana la que va después comparando las letras, para que el resultado sea siempre el mismo." if ties else ""
+        snapshot("best", f"Gana la pareja «{pair_text(best)}»", f"Es la que más se repite: {veces(counts[best])}.{tie_text}", words, counts, merges, {**ronda, "mejor": key})
         merges.append(best)
-        snapshot("append", f"Fusión {len(merges)}: {key} → {show(best[0] + best[1])}", f"Se apunta la fusión: a partir de ahora <b>{key}</b> se escribe <b>{show(best[0] + best[1])}</b> (rango {len(merges) - 1}).", words, counts, merges, {"ronda": round_number + 1, "mejor": key})
-        before = words
+        new = show(best[0] + best[1])
+        snapshot("append", f"Aprende la fusión {pair_text(best)} → {new}", f"La apunta en la lista: a partir de ahora, <b>{pair_text(best)}</b> juntas se escriben <b>{new}</b>. Es la fusión número {len(merges)}.", words, counts, merges, {**ronda, "mejor": key})
+        before_words = words
         words = {merge_pair_in_word(word, best): frequency for word, frequency in words.items()}
-        changed = [["".join(show(p) for p in w)] for w, w2 in zip(before, words) if w != w2]
-        snapshot("rewrite", "Rehacer las palabras", f"Cada palabra se reescribe con <b>{key}</b> ya fusionada ({len(changed)} palabras cambian). Mira el texto de arriba: hay menos piezas.", words, counts, merges,
-                 {"ronda": round_number + 1, "mejor": key, "nueva": show(best[0] + best[1])})
-    snapshot("return", "Fin", f"Después de {ROUNDS} rondas, la función devuelve las {len(merges)} fusiones en orden. El tokenizador real hace lo mismo 9.743 veces con 22,5 MB de cuentos.", words, None, merges, {"nueva": show(merges[-1][0] + merges[-1][1])})
+        changed = sum(1 for a, b in zip(before_words, words) if a != b)
+        snapshot("rewrite", f"Junta «{pair_text(best)}» en todo el texto",
+                 f"Reescribe las palabras con la pareja ya unida: cambian {changed} de {len(words)}. Mira el texto de arriba: hay menos piezas.",
+                 words, counts, merges, {**ronda, "mejor": key, "nueva": new},
+                 resumen_ronda={"titulo": f"Ronda {round_number}: gana «{pair_text(best)}» → {new}",
+                                "texto": f"Contó {len(counts)} parejas distintas en las {len(words)} palabras. La más repetida fue <b>{pair_text(best)}</b> ({veces(counts[best])}), así que ahora se escribe <b>{new}</b> en las {changed} palabras donde aparece."})
+    snapshot("return", "Terminado: devuelve las fusiones", f"Tras {ROUNDS} rondas devuelve sus {len(merges)} fusiones, en orden. El tokenizador real hace lo mismo 9.743 veces con 22,5 MB de cuentos.", words, None, merges, {"nueva": new})
 
     assert merges == learn_merges_naive(word_frequencies, ROUNDS), "la traza no coincide con el código"
     return {"codigo": lines, "primera_linea": first_line, "archivo": "src/llm/tokenizer/bpe.py", "texto": TEXT, "eventos": events, "rondas": ROUNDS}
