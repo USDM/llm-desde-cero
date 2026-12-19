@@ -13,7 +13,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from contenido_global import ESTACIONES, GLOSARIO, MAPA, PREGUNTAS, E, bloques, vis  # noqa: E402
-from fabrica_global import compute  # noqa: E402
+from contenido_detalle import MATES, NUEVAS, capas  # noqa: E402
+from fabrica_detalle import compute  # noqa: E402
 
 TEMPLATES = Path(__file__).parent / "plantillas"
 SALIDA = Path(__file__).parent.parent / "docs" / "visual"
@@ -52,15 +53,24 @@ def mapa_codigo(version):
 
 
 if __name__ == "__main__":
-    d = compute()
+    todo = compute()
+    d = todo["global"]
+    # El diccionario: «Matemáticas mínimas» primero, y las ideas de la versión original que faltaban.
+    GLOSARIO[:0] = [g[:5] for g in MATES]
+    GLOSARIO.extend(NUEVAS)
+    dibujos = {g[0]: g[5] for g in MATES}
     lista = bloques(d)
     etiquetas(lista)
+    por_bloque = capas(d, todo["juguete"], todo["real"])
+    for b in lista:
+        b["capa"] = por_bloque.get(b["id"], "")
+    assert all(b["capa"] for b in lista if b["id"] != "conecta"), "falta la capa de algún bloque"
     z = {i + k for i, t in enumerate(d["tokens"]) if t == " Z" for k in range(4)}
     datos = {
         "tokens": [vis(t) for t in d["tokens"]], "raras": sorted(z),
         "estaciones": [dict(zip(("n", "corto", "nombre", "pieza", "color", "resumen", "momento"), e)) for e in ESTACIONES],
         "bloques": lista,
-        "glosario": [dict(zip(("id", "cat", "termino", "def", "ej"), g)) for g in GLOSARIO],
+        "glosario": [{**dict(zip(("id", "cat", "termino", "def", "ej"), g)), "dibujo": dibujos.get(g[0], "")} for g in GLOSARIO],
         "preguntas": [list(p) for p in PREGUNTAS],
         "traduccion": TRADUCCION,
         "paso": d["paso"],
