@@ -25,30 +25,34 @@ from pypdf import PdfReader
 
 AQUI = Path(__file__).parent
 sys.path.insert(0, str(AQUI))
-import cap_1  # noqa: E402
-import cap_2  # noqa: E402
-import cap_3  # noqa: E402
-import cap_4  # noqa: E402
 import cap_5  # noqa: E402
 import figuras  # noqa: E402
 from componentes import css, e  # noqa: E402
+from estaciones import Libro, css_libro, css_web  # noqa: E402
 
 ROOT = AQUI.parent.parent
 SALIDA = ROOT / "docs" / "libro"
 FUENTES = SALIDA / "fuentes"
 
-PARTES = [
-    ("I", "La idea", "Qué es un modelo de lenguaje y el recorrido completo de un texto.", [cap_1.que_es, cap_1.fabrica]),
-    ("II", "Las piezas", "Del texto a los porcentajes: tokenizador, datos, vectores, capas, atención y el Transformer.",
-     [cap_1.tokenizador, cap_1.datos, cap_1.vectores, cap_1.capas, cap_2.atencion, cap_2.transformer]),
-    ("III", "Aprender", "Cómo se mide el error y cómo se corrigen 3,4 millones de números para equivocarse menos.",
-     [cap_3.perdida, cap_3.adamw, cap_3.entrenamiento]),
-    ("IV", "Usar el modelo", "Escribir, elegir bien la palabra siguiente, hacerlo rápido y medir lo bueno que es.",
-     [cap_4.generar, cap_4.filtros, cap_4.cache, cap_4.evaluar, cap_4.todo_junto]),
-    ("V", "Escalar y lo que queda", "La fase 3 en GPU, preparada y ensayada, y el camino hasta un chat.", [cap_5.fase3, cap_5.pendiente]),
-    ("VI", "Cómo lo hicimos", "El método: promesas primero, fichas, páginas visuales y certificaciones.", [cap_5.metodologia]),
-]
-APENDICES = [cap_5.comandos, cap_5.mapa, cap_5.glosario]
+LIBRO = None  # se crea en main(): carga el modelo una vez y prepara los bloques de la web
+
+
+def partes():
+    L = LIBRO
+    return [
+        ("I", "La idea", "Qué hace un modelo de lenguaje, el texto que vamos a seguir y las matemáticas mínimas.", [L.que_es, L.matematicas]),
+        ("II", "Leer un texto", "Estaciones 1 a 6: del texto a una nota. Lo que pasa cada vez que el modelo lee.",
+         [L.estacion(n) for n in range(1, 7)]),
+        ("III", "Aprender", "Estación 7: corregir 3,4 millones de números, 702 veces.", [L.estacion(7)]),
+        ("IV", "Usar el modelo", "Estaciones 8 y 9: escribir y examinarse. Y todo conectado, y el orden para construirlo tú.",
+         [L.estacion(8), L.estacion(9), L.conecta, L.construyelo]),
+        ("V", "Escalar y lo que queda", "La fase 3 en GPU, preparada y ensayada, y el camino hasta un chat.", [cap_5.fase3, cap_5.pendiente]),
+        ("VI", "Cómo lo hicimos", "El método: promesas primero, fichas, páginas visuales y certificaciones.", [cap_5.metodologia]),
+    ]
+
+
+def apendices():
+    return [cap_5.comandos, LIBRO.mapa_codigo, LIBRO.glosario_nuevo, LIBRO.preguntas_que_quedan]
 
 
 def preparar_fuentes() -> str:
@@ -64,10 +68,10 @@ def preparar_fuentes() -> str:
 def cuerpo(d, f) -> tuple[str, list]:
     """El HTML de todo el libro y la lista de títulos (nivel, texto, marca) para el índice."""
     piezas, titulos, n = [], [], 0
-    prologo_titulo, prologo_html = cap_1.prologo(d, f)
+    prologo_titulo, prologo_html = LIBRO.prologo(d, f)
     piezas.append(f'<section class="capitulo"><h1 id="prologo">{e(prologo_titulo)}</h1>{prologo_html}</section>')
     titulos.append(("c", prologo_titulo, prologo_titulo))
-    for romano, nombre, resumen, capitulos in PARTES:
+    for romano, nombre, resumen, capitulos in partes():
         marca = f"PARTE {romano}"
         piezas.append(f'<section class="parte"><div class="etiqueta">{marca}</div><div class="nombre">{e(nombre)}</div><div class="resumen">{e(resumen)}</div></section>')
         titulos.append(("p", f"Parte {romano} · {nombre}", marca))
@@ -80,7 +84,7 @@ def cuerpo(d, f) -> tuple[str, list]:
             for h2 in re.findall(r"<h2>(.*?)</h2>", html):
                 texto = re.sub("<[^>]+>", "", h2)
                 titulos.append(("s", texto, texto))
-    for apendice in APENDICES:
+    for apendice in apendices():
         titulo, html = apendice(d, f)
         piezas.append(f'<section class="capitulo"><h1>{e(titulo)}</h1>{html}</section>')
         titulos.append(("c", titulo, titulo))
@@ -103,14 +107,14 @@ def indice(titulos, paginas) -> str:
 def portada(d) -> str:
     return f"""<section class="portada"><div class="arriba"><div class="t1">Un modelo de lenguaje<br>desde cero</div>
 <div class="barra"></div><div class="t2">Cómo funciona y cómo se construye, pieza a pieza,<br>con código, dibujos y números reales</div></div>
-<div class="abajo">Proyecto llm-desde-cero · fases 1, 2 y 4 certificadas, fase 3 preparada<br>Edición del {date.today().strftime('%d/%m/%Y')}</div></section>"""
+<div class="abajo">Proyecto llm-desde-cero · las nueve estaciones de la fábrica, explicadas y en código<br>model.urielsdm.com · Edición del {date.today().strftime('%d/%m/%Y')}</div></section>"""
 
 
 def html_completo(d, f, fuentes, paginas=None) -> str:
     texto, titulos = cuerpo(d, f)
     paginas = paginas or [None] * len(titulos)
     return f"""<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Un modelo de lenguaje desde cero</title>
-<style>{css(fuentes)}</style></head><body>{portada(d)}{indice(titulos, paginas)}{texto}</body></html>""", titulos
+<style>{css(fuentes)}{css_libro()}{css_web()}</style></head><body>{portada(d)}{indice(titulos, paginas)}{texto}</body></html>""", titulos
 
 
 def imprimir(html_path: Path, pdf_path: Path) -> None:
@@ -133,6 +137,9 @@ def buscar_paginas(pdf_path: Path, titulos) -> list:
 
 
 def main() -> None:
+    global LIBRO
+    print("Datos del modelo y bloques de la web…", flush=True)
+    LIBRO = Libro()
     d = json.loads((AQUI / "datos.json").read_text(encoding="utf-8"))
     print("Figuras…", flush=True)
     f = figuras.todas(d)

@@ -17,8 +17,10 @@ def css(font_dir: str) -> str:
             ("Titulo", "DejaVuSans.ttf", 400, "normal"), ("Titulo", "DejaVuSans-Bold.ttf", 700, "normal"),
             ("Codigo", "DejaVuSansMono.ttf", 400, "normal"), ("Codigo", "DejaVuSansMono-Bold.ttf", 700, "normal"),
         ])
-    return fonts + """
-@page { size: A4; margin: 20mm 19mm 20mm 19mm; }
+    return fonts + "@page { size: A4; margin: 20mm 19mm 20mm 19mm; }\n@scope (html) to (.web) {" + REGLAS + "}"
+
+
+REGLAS = """
 :root { --azul: #257de0; --naranja: #f47230; --aqua: #00a888; --amarillo: #f2a600; --morado: #8a63d2; --tinta: #1e1e1c; --gris: #6b6b66; --borde: #d9d9d3; --suave: #f6f6f3; }
 * { box-sizing: border-box; }
 html { font-family: 'Texto', serif; font-size: 10.4pt; line-height: 1.52; color: var(--tinta); }
