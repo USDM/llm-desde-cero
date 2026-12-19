@@ -173,7 +173,8 @@ svg .lin { fill: none; stroke: var(--c); stroke-width: 1.6; } svg .vp { fill: va
 .cta a:hover, .sig:hover { background: #174fa8; }
 
 /* ── bloques ── */
-.bloque { padding: 44px 0 24px; scroll-margin-top: 86px; }
+.bloque { padding: 44px 0 24px; scroll-margin-top: 86px; position: relative; }
+.ancla { position: absolute; top: 0; scroll-margin-top: 86px; }
 .bloque + .bloque { border-top: 1px solid var(--linea); }
 .bloque .ceja { color: var(--c); font-size: 12.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .bloque h2 { font-size: 30px; letter-spacing: -.02em; line-height: 1.15; margin: 6px 0 8px; }
@@ -416,7 +417,9 @@ D.bloques.forEach((b, k) => {
   const nombreB = x => (x.num ? x.num + ' · ' : '') + x.corto;
   const lado = (et, x) => `<div class="lado"><span class="lb">${et}</span><b>${x[0]}</b><small>${x[1]}</small></div>`;
   const es = b.entra ? `<div class="es">${lado('Entra', b.entra)}<span class="fl">→</span>${lado('Sale', b.sale)}</div>` : '';
-  sec.innerHTML = `<div class="ceja">${ceja}</div><h2>${b.titulo}</h2>
+  // ancla fija de cada estación (la usa la portada del sitio): estacion-1 … estacion-9
+  const ancla = b.estacion <= 9 && b.paso_de[0] === 1 ? `<span class="ancla" id="estacion-${b.estacion}"></span>` : '';
+  sec.innerHTML = `${ancla}<div class="ceja">${ceja}</div><h2>${b.titulo}</h2>
     <div class="q prob"><span class="lb">Problema</span><p>${b.problema}</p></div>
     <div class="q"><span class="lb">Qué</span><p>${b.que}</p></div>
     ${es}
@@ -515,6 +518,9 @@ const enfoque = () => {
 };
 addEventListener('scroll', enfoque, { passive: true }); enfoque();
 ponModo(modoGuardado === 'detalle' ? 'detalle' : 'esencial', false);
+// si se llega con un ancla (#estacion-4, #mirar…), ir a ella cuando la página ya tiene su alto final
+const irAncla = () => { const a = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1))); if (a) a.scrollIntoView({ behavior: 'instant' }); };
+irAncla(); if (document.fonts) document.fonts.ready.then(irAncla);
 
 // ── preguntas, diccionario y pie ──
 for (const [p, r] of D.preguntas) $('#faq').append(h('details', 'card', `<summary>${esc(p)}</summary><div class="cuerpo">${r}</div>`));
