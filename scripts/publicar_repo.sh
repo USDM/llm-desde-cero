@@ -17,7 +17,7 @@ for rama in "${ramas[@]}"; do
   correos=$(git log "$ref" --format='%ae%n%ce' | sort -u | grep -Ev "$NOREPLY_RE" || true)
   [ -z "$correos" ] || { echo "✗ $rama: hay commits con correos que no son noreply: $correos"; exit 1; }
   # Patrones genéricos a propósito: el script no nombra ningún dato concreto.
-  otros=$(git log "$ref" -p --format='%B' | grep -Eo '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z0-9.-]+' | sort -u \
+  otros=$(git log "$ref" -p --format='%B' | grep -Eo '[A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b' | sort -u \
           | grep -Ev '@users\.noreply\.github\.com$|^noreply@(github|anthropic)\.com$|@example\.(com|org)$' || true)
   [ -z "$otros" ] || { echo "✗ $rama: el historial menciona correos: $otros"; exit 1; }
   if git log "$ref" -p --format='%B' | grep -Eq '[a-z0-9-]+\.ts\.net'; then
