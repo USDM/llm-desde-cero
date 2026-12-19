@@ -28,4 +28,4 @@ El proyecto se construyó en pull requests pequeños, cada uno con su descripci�
 | [#46](pr-46.md) | TK-gpu-2 — El mismo código entrena en la GPU (y en la CPU da los mismos números) | integrado el 2026-12-18 |
 | [#47](pr-47.md) | TK-gpu-3 — Todos los cuentos de TinyStories, listos para entrenar | integrado el 2026-12-18 |
 | [#48](pr-48.md) | TK-gpu-4 — Todo listo para alquilar: prueba de humo, barrido y guía | integrado el 2026-12-18 |
-| [#49](pr-49.md) | Libro del proyecto en PDF: un modelo de lenguaje desde cero | abierto |
+| [#49](pr-49.md) | Libro del proyecto en PDF: un modelo de lenguaje desde cero | integrado el 2026-12-19 |
