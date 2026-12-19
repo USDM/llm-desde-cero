@@ -208,29 +208,66 @@ def bloques(d):
                 "detalle": f"Tamaño = ‖x‖ (raíz de la suma de los cuadrados). Correcciones del bloque 1 para «girl»: atención +{nf(M['correcciones'][0]['atencion'][gi], 1)}, {termino('swiglu')} +{nf(M['correcciones'][0]['swiglu'][gi], 1)}. Código: <code>TransformerBlock</code> (<a href=\"codigo-bloque.html\">paso a paso</a>)."})
 
     she = M["she"]
-    def mapa(layer, head):
-        m = M["atencion"][layer][head]
-        n = she + 1
-        celdas = []
+    A = M["atencion"]
+
+    def pct(p):
+        return f"{p * 100:.0f} %"
+
+    def mirada(i, L, h, intro=False, hasta=None):
+        """La fila de atención de la pieza i (bloque L, cabeza h) dibujada sobre el propio texto."""
+        fila_a = A[L][h][i]
+        hasta = min(len(T), hasta or i + 7)
+        chips = []
+        for j in range(hasta):
+            if j > i:
+                chips.append(f'<span class="mt fut"><span class="pz">{E(vis(T[j]))}</span><small></small></span>')
+                continue
+            a = 0 if intro else math.sqrt(fila_a[j])
+            p = "" if intro or fila_a[j] < 0.03 else pct(fila_a[j])
+            chips.append(f'<span class="mt {"yo" if j == i else ""}"><span class="pz {"osc" if a > .6 else ""}" style="--a:{a:.3f}">{E(vis(T[j]))}</span><small>{p}</small></span>')
+        if hasta < len(T):
+            chips.append('<span class="mt fut"><span class="pz">…</span><small></small></span>')
+        cab = (f'«{E(vis(T[i]))}» va a mirar hacia atrás: puede mirar a estas <b>{i + 1} piezas</b>, ella incluida.' if intro else
+               f'<b>Bloque {L + 1}, cabeza {h}</b> · «{E(vis(T[i]))}» reparte su 100 % así:')
+        html_ = f'<div class="cab-esc">{cab}</div><div class="mira">{"".join(chips)}</div>'
+        if not intro:
+            mejores = sorted(range(i + 1), key=lambda j: -fila_a[j])[:3]
+            html_ += "".join(barra(ch(T[j]), fila_a[j], 1, pct(fila_a[j]), "on" if k == 0 else "") for k, j in enumerate(mejores))
+        html_ += ('<div class="ley-m"><span><i class="lm yo"></i>la que mira</span><span><i class="lm grad"></i>más oscuro, más atención</span>'
+                  '<span><i class="lm fut"></i>viene después: no puede mirarla</span></div>')
+        return html_
+
+    def mapa(L, h, n, marca):
+        m = A[L][h]
+        celdas = ['<span class="hq">mira ↓ · a →</span>'] + [f'<span class="hcol">{E(vis(T[j]))}</span>' for j in range(n)]
         for i in range(n):
-            celdas.append(f'<span class="hl {"she" if i == she else ""}">{E(vis(T[i]))}</span>')
+            celdas.append(f'<span class="hrow {"mar" if i == marca else ""}">{E(vis(T[i]))}</span>')
             for j in range(n):
                 v = m[i][j]
-                celdas.append(f'<span class="hc" title="«{E(T[i].strip())}» → «{E(T[j].strip())}»: {v * 100:.0f} %" style="--a:{0 if j > i else math.sqrt(v):.3f}" data-f="{1 if j > i else 0}"></span>')
-        return f'<div class="heat" style="grid-template-columns: 74px repeat({n}, 1fr)">' + "".join(celdas) + "</div>"
-    def top_she(layer, head):
-        row = M["atencion"][layer][head][she]
-        best = sorted(range(len(row)), key=lambda j: -row[j])[:2]
-        return ", ".join(f"«{vis(T[j])}» {row[j] * 100:.0f} %" for j in best)
-    casos = [(0, 0, "Bloque 1, cabeza 0", f"Al principio la atención está repartida: «She» mira un poco a todo ({top_she(0, 0)})."),
-             (2, 0, "Bloque 3, cabeza 0", f"Muchas cabezas dejan casi toda la atención en un punto «.»: es su sitio de descanso cuando no encuentran nada útil ({top_she(2, 0)})."),
-             (3, 1, "Bloque 4, cabeza 1", f"Esta cabeza hace que «She» se mire a sí misma ({top_she(3, 1)}).")]
-    pasos = [{"html": f'<div class="cab-esc">{c[2]} · cada fila, una palabra; cuanto más oscuro, más la mira</div>' + mapa(c[0], c[1]), "fijate": c[3] + (" En el bloque 1, «She» todavía dejaba un 20 % en «Zuzanna»; en el último, casi nada. Un modelo así de pequeño apenas sabe a quién se refiere un pronombre." if k == 2 else "")} for k, c in enumerate(casos)]
+                txt = f"{v * 100:.0f}" if j <= i and v >= 0.1 else ""
+                celdas.append(f'<span class="hcel {"fut" if j > i else ""} {"mar" if i == marca else ""} {"osc" if math.sqrt(v) > .6 else ""}" style="--a:{0 if j > i else math.sqrt(v):.3f}">{txt}</span>')
+        return f'<div class="hm" style="grid-template-columns: 70px repeat({n}, minmax(0, 1fr))">' + "".join(celdas) + "</div>"
+
+    named, anna2 = M["named"], 39
+    assert T[named] == " named" and T[anna2] == "anna" and T[she] == " She"
+    a_ng1, a_ng2 = A[1][2][named][named - 1], A[3][3][named][named - 1]
+    a_au = A[3][2][anna2][37]
+    a_sp = A[2][0][she][21]
+    a_sz = sum(A[2][0][she][8:12])
+    assert a_ng1 > .6 and a_ng2 > .7 and T[37] == "u" and a_au > .6 and T[21] == "." and a_sp > .8 and a_sz < .02
+    pasos = [
+        {"html": mirada(named, 1, 2, intro=True), "fijate": None},
+        {"html": mirada(named, 1, 2), "fijate": f"En el bloque 2, esta cabeza manda el <b>{pct(a_ng1)}</b> de la atención de «␣named» a «␣girl»: «llamada» se refiere a la niña. Así «␣named» se lleva a su lista información de «␣girl»."},
+        {"html": mirada(named, 3, 3), "fijate": f"En el bloque 4, otra cabeza hace lo mismo (<b>{pct(a_ng2)}</b>). Nadie le dijo que buscara el sustantivo: cada cabeza aprende sola qué le sirve."},
+        {"html": mirada(anna2, 3, 2, hasta=len(T)), "fijate": f"La segunda «anna» mira a «u» (<b>{pct(a_au)}</b>), dos piezas antes: un trozo de su propio nombre, «␣Z·u·z·anna»."},
+        {"html": mirada(she, 2, 0), "fijate": f"Cuando una cabeza no encuentra nada útil, deja la atención en un sitio neutro, como el punto «.» (<b>{pct(a_sp)}</b>). A «Zuzanna» casi no llega nada: el modelo es tan pequeño que apenas sabe a quién se refiere «She»."},
+        {"html": '<div class="cab-esc"><b>Bloque 2, cabeza 2</b> · todas las palabras a la vez, en porcentaje: cada fila es una palabra mirando hacia atrás</div>' + mapa(1, 2, 12, named),
+         "fijate": "La fila marcada es la del paso 2: «␣named» con su 68 % a «␣girl». Cada fila suma 100 %, y el triángulo vacío de la derecha es la máscara: nadie mira hacia delante."},
+    ]
     out.append({"id": "mirar", "estacion": 4, "titulo": "Cada palabra mira a las anteriores",
-                "que_es": f"En la {termino('atencion', 'atención')}, cada palabra reparte el 100 % de su interés entre ella misma y las anteriores (nunca las posteriores: lo impide la {termino('mascara', 'máscara')}). Lo hace 4 veces a la vez, en 4 {termino('cabeza', 'cabezas')}.",
-                "variantes": {"": pasos}, "variante": "", "resaltar": [she],
-                "por_que": "Es la única pieza donde las palabras se pasan información. Cada cabeza aprende por su cuenta qué buscar.",
-                "detalle": "Mapas reales del modelo entrenado (pasa el ratón por una casilla para ver el porcentaje). Código: <code>MultiHeadSelfAttention</code> (<a href=\"codigo-atencion.html\">la cuenta</a> · <a href=\"codigo-atencion-cabezas.html\">con cabezas</a>)."})
+                "que_es": "", "por_que": "",
+                "variantes": {"": pasos}, "variante": "", "resaltar": [named, named - 1],
+                "detalle": "Hay 16 cabezas (4 bloques × 4 cabezas) y cada una reparte la atención a su manera; aquí se ven cuatro casos reales. Los porcentajes salen del modelo entrenado. Código: <code>MultiHeadSelfAttention</code> (<a href=\"codigo-atencion.html\">la cuenta</a> · <a href=\"codigo-atencion-cabezas.html\">con cabezas</a>)."})
 
     def lente(rows):
         pasos = []

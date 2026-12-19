@@ -99,6 +99,26 @@ svg .lin { fill: none; stroke: var(--c); stroke-width: 1.6; } svg .vp { fill: va
 .cadena { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
 .rejilla { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 8px; }
 .heat { max-width: 640px; }
+.mira { display: flex; flex-wrap: wrap; gap: 10px 5px; margin: 4px 0 16px; }
+.mt { display: inline-flex; flex-direction: column; align-items: center; gap: 3px; }
+.mt .pz { background: color-mix(in srgb, var(--c) calc(var(--a) * 100%), #f1f1f4); border-color: transparent; }
+.mt .pz.osc { color: #fff; font-weight: 600; }
+.mt small { font-size: 11.5px; font-weight: 700; color: var(--c); min-height: 15px; }
+.mt.yo .pz { outline: 2.5px solid var(--naranja); outline-offset: 2px; }
+.mt.fut .pz { background: #fff; border: 1.5px dashed #d8d8dd; color: #b8b8be; }
+.ley-m { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; font-size: 12.5px; color: var(--gris); }
+.ley-m span { display: inline-flex; align-items: center; gap: 6px; }
+.lm { display: inline-block; width: 18px; height: 12px; border-radius: 3px; }
+.lm.yo { outline: 2px solid var(--naranja); background: #f1f1f4; } .lm.grad { background: linear-gradient(90deg, #f1f1f4, var(--c)); } .lm.fut { border: 1.5px dashed #d0d0d6; }
+.hm { display: grid; gap: 2px; max-width: 480px; font: 11px var(--mono); }
+.hq { font: 10.5px var(--sans); color: var(--gris); align-self: end; }
+.hcol { writing-mode: vertical-rl; transform: rotate(180deg); white-space: pre; color: var(--gris); text-align: left; padding-bottom: 4px; justify-self: center; }
+.hrow { white-space: pre; text-align: right; padding-right: 6px; color: var(--gris); align-self: center; }
+.hrow.mar { color: var(--naranja); font-weight: 700; }
+.hcel { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; border-radius: 4px; font-size: 10.5px; background: color-mix(in srgb, var(--c) calc(var(--a) * 100%), #f4f4f6); }
+.hcel.osc { color: #fff; font-weight: 600; }
+.hcel.fut { background: repeating-linear-gradient(45deg, #fafafa 0 3px, #f0f0f2 3px 6px); }
+.hcel.mar { box-shadow: inset 0 0 0 2px var(--naranja); }
 .caja { display: flex; gap: 12px; padding: 9px 12px; border-radius: 10px; border: 1.5px solid var(--linea); background: #fff; font-size: 14px; }
 .caja .cn { flex: 0 0 22px; height: 22px; border-radius: 50%; color: #fff; font-size: 11.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; margin-top: 1px; }
 .caja .nota { font-size: 12.5px; margin-top: 2px; }
