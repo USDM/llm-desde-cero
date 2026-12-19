@@ -107,7 +107,7 @@ def indice(titulos, paginas) -> str:
 def portada(d) -> str:
     return f"""<section class="portada"><div class="arriba"><div class="t1">Un modelo de lenguaje<br>desde cero</div>
 <div class="barra"></div><div class="t2">Cómo funciona y cómo se construye, pieza a pieza,<br>con código, dibujos y números reales</div></div>
-<div class="abajo">Proyecto llm-desde-cero · las nueve estaciones de la fábrica, explicadas y en código<br>model.urielsdm.com · Edición del {date.today().strftime('%d/%m/%Y')}</div></section>"""
+<div class="abajo">Proyecto llm-desde-cero · las nueve estaciones de la fábrica, explicadas y en código<br>Web: <a href="https://model.urielsdm.com">model.urielsdm.com</a> · Código: <a href="https://github.com/USDM/llm-desde-cero">github.com/USDM/llm-desde-cero</a><br>Edición del {date.today().strftime('%d/%m/%Y')}</div></section>"""
 
 
 def html_completo(d, f, fuentes, paginas=None) -> str:

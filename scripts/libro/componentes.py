@@ -102,7 +102,8 @@ pre .com { color: #9fb6a0; } pre .kw { color: #8fc3ff; } pre .str { color: #f2c2
 .portada .t1 { font-family: 'Titulo'; font-size: 40pt; font-weight: 700; line-height: 1.05; }
 .portada .t2 { font-family: 'Titulo'; font-size: 15pt; color: var(--gris); margin-top: 6mm; }
 .portada .barra { height: 3mm; width: 60mm; background: linear-gradient(90deg, var(--azul), var(--aqua), var(--amarillo), var(--naranja)); margin: 10mm 0; border-radius: 2mm; }
-.portada .abajo { font-family: 'Titulo'; font-size: 10pt; color: var(--gris); }
+.portada .abajo { font-family: 'Titulo'; font-size: 10pt; color: var(--gris); line-height: 1.6; }
+.portada .abajo a { color: var(--azul); text-decoration: none; }
 .nota { font-size: 8.8pt; color: var(--gris); }
 .cols2 { column-count: 2; column-gap: 7mm; }
 """
