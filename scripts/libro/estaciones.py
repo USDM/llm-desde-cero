@@ -310,6 +310,10 @@ así se sigue el hilo. Cuando un bloque usa algo que no viene del anterior (por 
 <p>Todo esto existe también como páginas web con los dibujos animados, en <a href="{WEB}">{WEB.replace("https://", "")}</a>:
 la fábrica entera en <a href="{WEB}global.html">global.html</a> y cada función animada línea a línea en las páginas
 <code>codigo-….html</code> que se citan en cada bloque.</p>
+<h2>El código completo</h2>
+<p>Todo el código del modelo, las pruebas, los scripts que generan estas páginas y este libro, y la historia de cómo se
+construyó, PR a PR, están en <a href="https://github.com/USDM/llm-desde-cero">github.com/USDM/llm-desde-cero</a> (licencia MIT para el código y CC BY 4.0
+para el libro y las páginas). Con <code>uv sync</code> y <code>uv run pytest</code> se instala y se comprueba todo.</p>
 <h2>Si quieres escribirlo tú</h2>
 <p>Lee cada bloque hasta «Escríbelo en código» y escribe esa función antes de pasar al siguiente. El capítulo «Constrúyelo tú»,
 al final de la parte IV, da el orden exacto, de la primera función a la última.</p>
