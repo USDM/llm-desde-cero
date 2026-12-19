@@ -47,7 +47,7 @@ ESTACIONES = [
     (5, "Apostar", "Apostar", "Salida", "azul", "un porcentaje para cada una de <b>10.000 piezas</b>", "lee"),
     (6, "Nota", "Poner nota", "Pérdida", "naranja", "cuánto falló: <b>4,92</b> de media", "lee"),
     (7, "Aprender", "Aprender", "Gradiente + AdamW", "verde", "<b>3,4 millones</b> de números se ajustan un poco", "entrena"),
-    (8, "Escribir", "Escribir", "Generar", "amarillo", "el modelo continúa el texto: <b>30 palabras</b>", "usa"),
+    (8, "Escribir", "Escribir", "Generar", "amarillo", "el modelo continúa el texto: <b>30 piezas</b>", "usa"),
     (9, "Examen", "Examinarse", "Evaluar", "amarillo", "duda entre unas <b>24 palabras</b> (perplejidad 23,6)", "usa"),
 ]
 
@@ -134,6 +134,7 @@ def bloques(d):
                 nota += f" · ya no quedan parejas conocidas: <b>{len(s['piezas'])} pieza{'s' if len(s['piezas']) > 1 else ''}</b>"
             lineas.append(fila(f'<span class="rk">{k + 1}</span>', f'<span class="pzs">{piezas_html}</span><span class="nota">{nota}</span>', ""))
             html_ = "".join(l.replace('class="fila "', 'class="fila on"') if j == len(lineas) - 1 else l for j, l in enumerate(lineas))
+            html_ += "".join(fila(f'<span class="rk">{j + 1}</span>', '<span class="pzs">' + '<span class="pz fantasma"></span>' * len(steps[j]["piezas"]) + "</span>", "fantasma") for j in range(k + 1, len(steps)))
             fin = k == len(steps) - 1
             fijate = None
             if fin:
@@ -375,6 +376,15 @@ def bloques(d):
                 "variantes": {"": pasos}, "variante": "", "resaltar": [gi, gi + 1],
                 "por_que": "Cada estación se explicó por separado. Aquí se ve que la salida de cada una es justo la entrada de la siguiente.",
                 "detalle": "Las fórmulas completas, con todos los decimales, están en el capítulo 16 del libro y en las páginas de «El código, paso a paso»."})
+    orden = ["aprender-fusiones", "cortar", "pegar", "numeros", "lotes", "significado", "mirar", "sumar", "formar",
+             "apostar", "nota", "paso", "curva", "escribir", "examen", "conecta"]
+    out.sort(key=lambda b: orden.index(b["id"]))
+    for b in out:
+        f = fichas(d)[b["id"]]
+        b.update({k: v for k, v in f.items() if k != "mas"})
+        if f.get("mas"):
+            b["detalle"] = f"<p>{f['mas']}</p>" + b["detalle"]
+        del b["que_es"], b["por_que"]
     return out
 
 
@@ -396,3 +406,139 @@ MAPA = [
     (8, "Escribir", "src/llm/model/generation.py · attention.py", "choose_next_token · filter_logits · generate · KVCache", [("codigo-elegir-palabra.html", "elegir"), ("codigo-filtros.html", "filtros"), ("codigo-cache.html", "caché")]),
     (9, "Examen", "src/llm/evaluation.py · evaluate.py", "perplexity · build_cloze_exam · score_cloze_exam", [("codigo-perplejidad.html", "perplejidad")]),
 ]
+
+
+def fichas(d):
+    """La ficha de cada bloque: problema, qué, entra → sale y para qué. Una frase cada una.
+
+    Las cifras de «entra» y «sale» salen de los datos reales; las que se escriben a mano se comprueban aquí.
+    Regla: lo que sale de un bloque entra en el siguiente con las mismas palabras y la misma cifra; lo que
+    viene de otro sitio va como «usa…».
+    """
+    tk, M, EN, G = d["tokenizador"], d["modelo"], d["entrenamiento"], d["generar"]
+    res = d["evaluar"]["results"][-1]
+    n_letras, n_palabras, n_piezas = len(d["texto"]), len(tk["pretokens"]), len(d["tokens"])
+    assert n_letras == tk["bytes_texto"] == 154 and n_palabras == 38 and n_piezas == 44
+    assert tk["cuentos"] == 27631 and tk["fusiones"] == 9743 and tk["vocab"] == 10000
+    assert d["config"]["d_model"] == 128 and d["ajustes"]["batch_size"] == 32 and d["config"]["context_length"] == 128
+    assert d["ids"][M["seguir"]["posicion"]] == 473 and d["paso"] == 702 and G["tokens"] == 30 == len(G["pasos"])
+    assert d["evaluar"]["windows"] == 512 and d["evaluar"]["questions"] == 100
+    gi = M["seguir"]["posicion"]
+    norma0, norma4 = nf(M["normas"][0][gi], 1), nf(M["normas"][4][gi], 1)
+    nota, nota_despues = nf(M["perdida_media"], 2), nf(EN["paso"]["perdida_despues"], 2)
+    assert nota == nf(EN["paso"]["perdida_antes"], 2)
+    posiciones = len(M["posiciones"]) - 1
+    letras_corpus = nf(tk["corpus_bytes"] / 1e6, 1)
+    cuentos, fus, voc = nf(tk["cuentos"]), nf(tk["fusiones"]), nf(tk["vocab"])
+    escrito = G["texto"].strip()
+    u = lambda texto: f"usa {texto}"
+
+    return {
+        "aprender-fusiones": dict(
+            problema="Con letras sueltas los textos serían larguísimos; con palabras enteras, una palabra nueva no se podría escribir.",
+            que=f"Cuenta qué pareja de piezas vecinas aparece más en los cuentos, la convierte en una pieza nueva (una {termino('fusion')}) y repite.",
+            entra=(f"{cuentos} cuentos", f"{letras_corpus} millones de letras"),
+            sale=(f"{fus} fusiones", f"un vocabulario de {voc} piezas · lo usan los pasos 1c y 1d"),
+            para_que="Que el texto ocupe pocas piezas y que cualquier texto se pueda escribir."),
+        "cortar": dict(
+            problema="Sin cortar antes, las fusiones pegarían el final de una palabra con el principio de la siguiente.",
+            que=f"Una regla fija separa el texto en {termino('pretoken', 'palabras')}, cada una con su espacio delante y los signos aparte.",
+            entra=(f"{n_letras} letras", "el texto que vamos a seguir"),
+            sale=(f"{n_palabras} palabras", "lo que entra en el paso 1c"),
+            para_que="Tener trozos pequeños e independientes: una palabra repetida, como «␣the», se parte una sola vez."),
+        "pegar": dict(
+            problema="Hay que partir cada palabra exactamente igual que cuando el modelo aprendió.",
+            que=f"En cada vuelta se pega la pareja de piezas de {termino('rango')} más bajo, hasta que no queda ninguna conocida.",
+            entra=(f"{n_palabras} palabras, en letras sueltas", f"lo que salió del paso 1b · {u(f'las {fus} fusiones del paso 1a')}"),
+            sale=(f"{n_piezas} piezas", "lo que entra en el paso 1d"),
+            para_que="Las palabras comunes acaban en una sola pieza y las raras se escriben con trozos: cualquier texto se puede partir.",
+            mas="Aplicar las fusiones en el mismo orden en que se aprendieron da exactamente las piezas que el modelo vio al entrenar."),
+        "numeros": dict(
+            problema="El modelo solo sabe hacer cuentas: necesita números, no letras.",
+            que=f"Cada pieza se cambia por su número del {termino('vocabulario', 'vocabulario')}.",
+            entra=(f"{n_piezas} piezas", f"lo que salió del paso 1c · {u(f'el vocabulario de {voc} piezas del paso 1a')}"),
+            sale=(f"{n_piezas} números", "lo que entra en la estación 3"),
+            para_que=f"Tener la lista de {n_piezas} números, que es lo único que el modelo verá."),
+        "lotes": dict(
+            problema="El modelo aprende adivinando la pieza siguiente, y para eso necesita millones de ejemplos con su respuesta.",
+            que=f"Los cuentos pasan a números y salen en {termino('lote', 'lotes')} de 32 trozos al azar; un 5 % queda para la {termino('validacion', 'validación')}.",
+            entra=(f"{cuentos} cuentos", f"los mismos del paso 1a · {u('el tokenizador de la estación 1')}"),
+            sale=("lotes de 32 trozos", "de 128 piezas cada uno · lo que entra en el paso 7b"),
+            para_que="Cada trozo de 128 piezas trae 128 preguntas con su respuesta, sin que nadie tenga que escribirlas.",
+            mas="El 95 % de los cuentos sirve para aprender y el 5 % se guarda para medir: es como un examen con preguntas que el alumno no ha visto."),
+        "significado": dict(
+            problema="Un número como 473 no dice nada de «girl»: es solo su puesto en el vocabulario.",
+            que=f"El modelo tiene una tabla (el {termino('embedding')}) con una fila de 128 números por pieza, y cada número lee su fila.",
+            entra=(f"{n_piezas} números", f"lo que salió del paso 1d · {u('la tabla del modelo entrenado')}"),
+            sale=(f"{n_piezas} listas de 128 números", "lo que entra en el paso 4a"),
+            para_que="Una lista de 128 números sí puede guardar cómo se usa cada pieza, y con ella se puede calcular.",
+            mas=f"Cada lista es un {termino('vector')}. Convertir un número en su lista no tiene ninguna cuenta: es leer una fila."),
+        "mirar": dict(
+            problema="Cada lista solo sabe de su propia pieza: «␣named» no sabe que justo antes venía «␣girl».",
+            que=f"En la {termino('atencion', 'atención')}, cada palabra reparte el 100 % de su interés entre ella y las anteriores, con 4 {termino('cabeza', 'cabezas')}.",
+            entra=(f"{n_piezas} listas de 128 números", "lo que salió de la estación 3"),
+            sale=(f"{n_piezas} listas con contexto", "cada una con lo que tomó de las anteriores · lo que entra en el paso 4b"),
+            para_que="Es la única pieza donde las palabras se pasan información; cada cabeza aprende sola qué buscar.",
+            mas=f"Nunca mira a las palabras que vienen después: lo impide la {termino('mascara', 'máscara')}. Si no, al entrenar copiaría la respuesta."),
+        "sumar": dict(
+            problema="Una sola mirada no basta, y si cada ronda reemplazara la lista se perdería lo que ya sabía.",
+            que=f"Mirar y procesar se repite en 4 {termino('bloque', 'bloques')}, y cada uno suma su corrección a la lista que ya había.",
+            entra=(f"{n_piezas} listas con contexto", f"lo que salió del paso 4a · {u('los 4 bloques del modelo entrenado')}"),
+            sale=(f"{n_piezas} listas tras 4 bloques", f"la de «␣girl» crece de tamaño {norma0} a {norma4} · lo que entra en el paso 4c"),
+            para_que="La lista acumula qué palabra es, qué tiene alrededor y qué es probable que venga después.",
+            mas=f"En cada bloque, primero se mira a las anteriores (atención, paso 4a) y luego se procesa cada palabra por separado ({termino('swiglu')}); las dos correcciones se suman."),
+        "formar": dict(
+            problema="Dentro de los bloques no se ve nada: solo hay listas de números que nadie puede leer.",
+            que="Le pedimos al modelo su apuesta tras cada bloque, como si terminara ahí, y miramos sus 3 favoritas.",
+            entra=(f"{n_piezas} listas tras 4 bloques", "lo que salió del paso 4b · y las de cada bloque intermedio"),
+            sale=(f"{n_piezas} listas tras 4 bloques", "sin cambios: este paso solo mira dentro · lo que entra en la estación 5"),
+            para_que="Ver en qué ronda aparece cada idea: primero que viene un nombre, después qué nombre.",
+            mas="Las favoritas salen de aplicar a la lista de cada ronda la norma final y la capa de salida de la estación 5."),
+        "apostar": dict(
+            problema="Todo lo anterior son listas de números; falta convertirlas en una respuesta: qué pieza viene después.",
+            que=f"En cada posición, el modelo da a cada una de las {voc} piezas un {termino('porcentaje')} de ser la siguiente.",
+            entra=(f"{n_piezas} listas tras 4 bloques", f"lo que salió del paso 4c · {u('la capa de salida del modelo entrenado')}"),
+            sale=(f"{n_piezas} apuestas", f"de {voc} porcentajes cada una · lo que entra en la estación 6"),
+            para_que="Estos porcentajes son la respuesta del modelo: con ellos se pone nota y con ellos se escribe.",
+            mas=f"La última posición no tiene pieza siguiente que comprobar: por eso la nota de la estación 6 usa {posiciones}."),
+        "nota": dict(
+            problema="Para mejorar hace falta un solo número que diga cuánto se equivoca el modelo.",
+            que=f"La {termino('perdida', 'pérdida')} mira solo el porcentaje que el modelo dio a la pieza correcta: casi 0 si acertó, alta si no.",
+            entra=(f"{n_piezas} apuestas", f"lo que salió de la estación 5 · {u('la pieza que de verdad venía en cada posición')}"),
+            sale=(f"una nota: {nota}", f"la media de {posiciones} posiciones · lo que entra en el paso 7a"),
+            para_que="Bajar ese número es exactamente lo que hace el entrenamiento.",
+            mas=f"Una nota de 0 sería dar el 100 % a la correcta siempre; adivinar al azar entre {voc} piezas da {nf(math.log(tk['vocab']), 2)}."),
+        "paso": dict(
+            problema="La nota dice cuánto se equivoca el modelo, pero no qué números cambiar ni cuánto.",
+            que=f"El {termino('gradiente')} dice hacia dónde mover cada número, se frenan las flechas demasiado grandes y {termino('adamw', 'AdamW')} da un paso prudente.",
+            entra=(f"una nota: {nota}", "lo que salió de la estación 6"),
+            sale=("un paso de aprendizaje", f"con el mismo texto, la nota baja a {nota_despues} · lo que entra en el paso 7b"),
+            para_que="Mover todos los números un poquito en la buena dirección es, literalmente, aprender.",
+            mas="Partimos del modelo ya entrenado y le damos un paso más usando solo el texto de Zuzanna, para ver qué pasa por dentro."),
+        "curva": dict(
+            problema="Un paso con un solo texto cambia muy poco; para aprender a escribir hace falta repetirlo con muchos cuentos.",
+            que=f"Se repite el paso 7a {d['paso']} veces con lotes distintos, y cada 100 se mide con cuentos no vistos.",
+            entra=("un paso de aprendizaje", f"lo que salió del paso 7a · {u('los lotes de 32 trozos de la estación 2')}"),
+            sale=("el modelo entrenado", f"tras {d['paso']} pasos · lo usan las estaciones 8 y 9"),
+            para_que="Que la nota baje también con cuentos que nunca vio: el modelo aprende a escribir, no memoriza.",
+            mas=f"Cuentos no vistos: los del 5 % de validación de la estación 2. Su nota pasa de {nf(EN['validacion'][0][1], 2)} a {nf(EN['validacion'][-1][1], 2)}."),
+        "escribir": dict(
+            problema="El modelo solo sabe adivinar la pieza siguiente, y un texto necesita muchas.",
+            que="El modelo apuesta, se elige una pieza con algo de azar, se añade al texto y se vuelve a empezar.",
+            entra=(f"{n_piezas} piezas", f"nuestro texto, del paso 1c · {u('el modelo entrenado del paso 7b')}"),
+            sale=(f"{G['tokens']} piezas nuevas", f"«{E(escrito[:34])}…»"),
+            para_que="Así, un modelo que solo adivina una pieza escribe cuentos enteros.",
+            mas=f"Antes de elegir, las puntuaciones se dividen por la {termino('temperatura')} ({nf(G['temperatura'], 1)}) y los {termino('filtros', 'filtros')} dejan solo las razonables; la {termino('cache', 'caché')} evita repetir cuentas."),
+        "examen": dict(
+            problema="Un texto suelto es una muestra muy pequeña para saber si el modelo de verdad aprendió.",
+            que=f"Se pone nota como en la estación 6, pero con 512 trozos de {termino('validacion', 'validación')}, y se cuenta como {termino('perplejidad')}.",
+            entra=("512 trozos no vistos", f"del 5 % apartado en la estación 2 · {u('el modelo entrenado del paso 7b')}"),
+            sale=(f"duda entre unas {nf(res['perplexity'], 0)} palabras", f"perplejidad {nf(res['perplexity'], 1)} · acierta la palabra exacta un {res['top1'] * 100:.0f} %"),
+            para_que="Tener un número fiable para saber si el modelo mejora y para compararlo con otros.",
+            mas=f"Además se le pone un examen de {d['evaluar']['questions']} palabras tapadas."),
+        "conecta": dict(
+            problema="Cada estación se explicó por separado, y cuesta ver cómo encaja una con otra.",
+            que="Seguimos «␣girl» → «␣named», una predicción que el modelo hace bien, desde las letras hasta el número que la corrige.",
+            entra=None, sale=None,
+            para_que="Ver que la salida de cada estación es justo la entrada de la siguiente."),
+    }
