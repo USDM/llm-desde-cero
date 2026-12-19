@@ -26,6 +26,12 @@ for rama in "${ramas[@]}"; do
   if git grep -IlE '/home/[a-z]' "$ref" -- ':!*.pdf' | grep -q .; then
     echo "✗ $rama: hay archivos con rutas de una máquina (/home/…):"; git grep -IlE '/home/[a-z]' "$ref" -- ':!*.pdf'; exit 1
   fi
+  # Los PDF son binarios y git grep no mira dentro: se revisa cada versión que haya existido en el historial.
+  for blob in $(git rev-list --objects "$ref" | awk '$2 ~ /\.pdf$/ {print $1}' | sort -u); do
+    if git cat-file -p "$blob" | grep -aqE '/home/[a-z]|[a-z0-9-]+\.ts\.net'; then
+      echo "✗ $rama: una versión de un PDF del historial ($blob) contiene rutas de una máquina o direcciones de Tailscale"; exit 1
+    fi
+  done
   git push publico "$ref:refs/heads/$rama"
   echo "✓ $rama publicada en $PUBLICO"
 done

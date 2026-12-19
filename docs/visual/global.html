@@ -402,7 +402,7 @@ for (const [titulo, momento] of [['Solo al entrenar', 'entrena'], ['Con el model
   const g = h('div', 'g', `<div class="mini grupo-t">${titulo}</div>`); const f = h('div', 'fil');
   D.estaciones.filter(e => e.momento === momento).forEach(e => f.append(tarjeta(e))); g.append(f); $('#mapa2').append(g);
 }
-$('#mapa2').append(h('div', 'cta', `<div class="x">Unos 15 minutos.<br>Puedes saltar a cualquier estación.</div><a href="#${D.bloques[0].id}">Empezar por la estación 1 →</a>`));
+$('#mapa2').append(h('div', 'cta', `<div class="x">Unos 20 minutos.<br>Puedes saltar a cualquier estación.</div><a href="#${D.bloques[0].id}">Empezar por la estación 1 →</a>`));
 
 // ── bloques ──
 const ESTADO = [];
